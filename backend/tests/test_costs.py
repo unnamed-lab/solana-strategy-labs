@@ -1,0 +1,115 @@
+from __future__ import annotations
+
+import pytest
+
+from strategy_lab.engine.costs import CostModel, OrderRejected, SlippageModel
+
+
+def volume_model() -> CostModel:
+    return CostModel()
+
+
+def test_slippage_is_the_base_plus_impact_times_participation() -> None:
+    # given: 1,000 USD into a bar that traded 100,000 USD
+    model = volume_model()
+
+    # when
+    bps = model.slippage_bps(1_000, 100_000)
+
+    # then: 5 bps base plus 100 bps per unit of participation, at 1%
+    assert bps == pytest.approx(6.0)
+
+
+def test_a_buy_pays_up_and_a_sell_gives_up_the_same_slippage() -> None:
+    # given
+    model = volume_model()
+
+    # when
+    buy = model.buy_price(100.0, 1_000, 100_000)
+    sell = model.sell_price(100.0, 1_000, 100_000)
+
+    # then
+    assert buy == pytest.approx(100.06)
+    assert sell == pytest.approx(99.94)
+
+
+def test_the_fee_is_bps_on_notional_plus_a_flat_network_fee() -> None:
+    # given
+    model = volume_model()
+
+    # when
+    fee = model.fee_usd(1_000)
+
+    # then: 30 bps of 1,000 is 3.00, plus 0.02
+    assert fee == pytest.approx(3.02)
+
+
+def test_an_order_above_the_participation_limit_is_refused() -> None:
+    # given: 6,000 into 100,000 is 6%, above the 5% ceiling
+    model = volume_model()
+
+    # when / then
+    with pytest.raises(OrderRejected, match="above the 5% limit"):
+        model.slippage_bps(6_000, 100_000)
+
+
+def test_an_order_into_a_bar_with_no_volume_is_refused() -> None:
+    # given
+    model = volume_model()
+
+    # when / then
+    with pytest.raises(OrderRejected, match="no volume"):
+        model.slippage_bps(100, 0)
+
+
+def test_a_non_positive_notional_is_refused() -> None:
+    # given
+    model = volume_model()
+
+    # when / then
+    with pytest.raises(OrderRejected, match="must be positive"):
+        model.slippage_bps(0, 100_000)
+
+
+def test_the_cpmm_model_uses_twice_the_order_over_liquidity() -> None:
+    # given: 1,000 into 200,000 of liquidity is 0.5%, so 100 bps of impact
+    model = CostModel(
+        slippage_model=SlippageModel.CPMM_LIQUIDITY,
+        liquidity_usd=200_000,
+        base_slippage_bps=5.0,
+    )
+
+    # when
+    bps = model.slippage_bps(1_000, 100_000)
+
+    # then
+    assert bps == pytest.approx(105.0)
+
+
+def test_the_cpmm_model_needs_a_liquidity_snapshot() -> None:
+    # given / when / then
+    with pytest.raises(ValueError, match="liquidity snapshot"):
+        CostModel(slippage_model=SlippageModel.CPMM_LIQUIDITY)
+
+
+def test_a_forced_exit_applies_the_haircut_on_top_of_slippage() -> None:
+    # given
+    model = CostModel(dead_pool_haircut=0.02)
+
+    # when
+    price = model.forced_exit_price(100.0, 1_000, 100_000)
+
+    # then
+    assert price == pytest.approx(99.94 * 0.98)
+
+
+def test_negative_fees_are_refused_at_construction() -> None:
+    # given / when / then
+    with pytest.raises(ValueError, match="fee_bps"):
+        CostModel(fee_bps=-1)
+
+
+def test_a_participation_ceiling_above_one_is_refused() -> None:
+    # given / when / then
+    with pytest.raises(ValueError, match="max_participation"):
+        CostModel(max_participation=1.5)

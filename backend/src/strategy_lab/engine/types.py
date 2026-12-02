@@ -1,0 +1,72 @@
+"""Plain result types for the engine.
+
+Nothing here performs I/O or reads a clock. The engine folds bars into these
+values, the store persists them, and the API serialises them.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import StrEnum
+
+
+class ExitReason(StrEnum):
+    STOP_LOSS = "stopLoss"
+    TAKE_PROFIT = "takeProfit"
+    TRAILING_STOP = "trailingStop"
+    SIGNAL = "signal"
+    MAX_HOLD = "maxHold"
+    POOL_ENDED = "poolEnded"
+    RISK_HALT = "riskHalt"
+
+
+class Side(StrEnum):
+    BUY = "buy"
+    SELL = "sell"
+
+
+@dataclass(frozen=True, slots=True)
+class Trade:
+    """One completed round trip, with the costs that produced its PnL."""
+
+    pool_id: str
+    entry_ts: int
+    exit_ts: int
+    entry_price: float
+    exit_price: float
+    quantity: float
+    entry_notional_usd: float
+    exit_notional_usd: float
+    fees_usd: float
+    slippage_usd: float
+    pnl_usd: float
+    exit_reason: ExitReason
+    bars_held: int
+    entry_index: int
+    exit_index: int
+
+
+@dataclass(frozen=True, slots=True)
+class EquityPoint:
+    ts: int
+    cash_usd: float
+    position_usd: float
+    equity_usd: float
+
+
+@dataclass(frozen=True, slots=True)
+class Position:
+    """An open position, marked to market on every bar."""
+
+    pool_id: str
+    entry_ts: int
+    entry_index: int
+    entry_price: float
+    quantity: float
+    entry_notional_usd: float
+    entry_fees_usd: float
+    entry_slippage_usd: float
+    stop_price: float | None
+    target_price: float | None
+    peak_high: float
+    risk_per_unit: float | None
