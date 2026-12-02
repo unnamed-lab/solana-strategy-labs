@@ -2,6 +2,26 @@
 
 Updated 3 Dec 2026. A fresh session should be able to resume from this file alone.
 
+## Handoff, 3 Dec 2026
+
+Written by the lane that produced the risk rulebook, stopped at commit `898241f`. Another lane was working in the same tree at the time, so read this before touching anything.
+
+**State of the tree.** `engine/` and `strategy/schema.py` carry uncommitted edits from the engine lane (costs with separate entry and exit slippage, a semantic validator requiring a stop for `riskPct` and for an `rMultiple` target). `backend/src/strategy_lab/risk/`, `engine/loop.py` and `strategy/compile.py` are untracked and belong to that lane. Nothing in this handoff assumes they are correct.
+
+**The gate is red**, from `risk/config.py` (RUF022 unsorted `__all__`, SIM102 nested `if`) and one format diff in `risk/sizing.py`. Nothing else. Run `pnpm check` and read the three findings, fix them, and the gate closes.
+
+**Do not tune a limit to improve a historical result.** The order is fixed in `docs/risk-rulebook.md` section 14: equity and sizing, then stops and gaps, then heat and the six states, then halt behaviour in the paper loop, then stress and reporting. The acceptance tests in section 12 are the gate for M3, not a nice-to-have.
+
+**Five things in a risk engine that are usually wrong, and where to check them:**
+
+1. `unit_risk` must price the stop fill through the cost model, and must not add slippage twice when it is already inside the fill prices. Rulebook 4.1.
+2. Sizing is two passes, not one, because costs depend on notional and notional depends on size. Record the residual. Rulebook 4.2.
+3. Heat uses the **current** stop, so a trailing stop lowers heat. A position pending a dead-pool exit contributes zero. Rulebook 5.3.
+4. Ladder bands are half-open. Exactly 5.000% is half risk, not full risk. Rulebook 5.6 and the test `test_ladder_boundary_at_five_percent_is_half_risk`.
+5. Exits are never refused by the participation cap; only entries are. `engine/costs.py` now splits `entry_slippage_bps` from `exit_slippage_bps` for this reason. Do not re-merge them.
+
+**Before starting work**, `git status` and `git log -5`. Two lanes wrote to this tree at once on 3 Dec and one lane's commit landed mid-session. If the tree is dirty with work you do not recognise, stop and ask rather than reverting it.
+
 ## Done
 
 - Read every doc in `docs/` and reconciled the stack conflict: Python backend plus Next.js, per `docs/solana-strategy-lab-build-doc.md`. Recorded in `DECISIONS.md`.
