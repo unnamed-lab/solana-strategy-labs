@@ -1,0 +1,26 @@
+# Local hooks. Run `pre-commit install` once to enable.
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.4
+    hooks:
+      - id: ruff
+        args: [--fix]
+        files: ^backend/
+      - id: ruff-format
+        files: ^backend/
+
+  - repo: local
+    hooks:
+      - id: secret-scan
+        name: secret scan
+        entry: python scripts/secret_scan.py
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: boundary-check
+        name: one door to CoinGecko, no trading SDKs
+        entry: python scripts/check_boundaries.py
+        language: system
+        pass_filenames: false
+        always_run: true

@@ -1,0 +1,46 @@
+# Secrets and local state
+.env
+.env.*
+!.env.example
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+coverage.xml
+
+# Node
+node_modules/
+.pnpm-store/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Local data and API cache (never commit CoinGecko data)
+data/
+.cache/
+*.sqlite
+*.sqlite3
+*.db
+
+# Tooling artefacts
+.playwright-mcp/
+test-results/
+playwright-report/
+screenshots/**/*.png
+!docs/**/*.png
+
+# OS
+.DS_Store
+Thumbs.db

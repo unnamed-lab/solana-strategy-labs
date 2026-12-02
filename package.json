@@ -1,0 +1,18 @@
+{
+  "name": "solana-strategy-lab",
+  "private": true,
+  "packageManager": "pnpm@12.11.2",
+  "scripts": {
+    "setup": "node scripts/run.mjs setup",
+    "check": "node scripts/run.mjs check",
+    "test": "node scripts/run.mjs test",
+    "lint": "node scripts/run.mjs lint",
+    "typecheck": "node scripts/run.mjs typecheck",
+    "dev": "node scripts/run.mjs dev",
+    "api": "node scripts/run.mjs api",
+    "seed": "node scripts/run.mjs seed",
+    "universe": "node scripts/run.mjs universe",
+    "budget": "node scripts/run.mjs budget",
+    "budget:note": "node scripts/run.mjs budget-note"
+  }
+}

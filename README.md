@@ -1,0 +1,117 @@
+# Solana Strategy Lab
+
+Survivorship-bias-free backtesting and 24/7 paper trading for Solana DEX pools.
+Define a setup in plain rules, test it against pools that died as well as pools
+that survived, and see fees, slippage and hard risk limits next to every number.
+
+**Simulation only.** No code path places a live order, holds a broker or exchange
+key, or imports a swap SDK. The UI says so on every screen.
+
+## Status
+
+Built in public during the Superteam x CoinGecko "Long Tail" hackathon, from
+2 December 2026. This README is honest about what exists today:
+
+| Area | State |
+| --- | --- |
+| Data layer: CoinGecko client, limiter, ledger, budget guard, cache, validation | Built, tested offline |
+| Universe builder (survivorship aware) | Next |
+| Indicator library, rule DSL, backtest engine, risk engine | Not started |
+| Paper trading loop, dashboard, wallet sign-in, onchain anchoring | Not started |
+
+There are no performance numbers in this README yet, and there will be none that
+a `reproduce` command cannot recompute from a stored run.
+
+## Quick start
+
+```bash
+pnpm setup          # creates .venv and installs the backend with dev tools
+cp .env.example .env   # add your own CoinGecko Analyst key
+pnpm check          # lint, types, tests, secret scan, boundary check
+pnpm seed -- --pool <solana pool address> --tf 15m --days 30   # dry run first
+pnpm budget         # what the ledger says you have spent
+```
+
+`pnpm seed` prints the planned API call count and stops. Add `--yes` to spend it.
+Nothing is fetched without a key; the client can replay recorded responses with
+`--offline`.
+
+## How the CoinGecko API is used
+
+- **Pool OHLCV** (`/onchain/networks/solana/pools/{address}/ohlcv/{timeframe}`) is
+  the input to backtests and to paper trading bars. History pages backwards with
+  `before_timestamp`, `limit=1000` per page, one range capped at six months.
+- **Pool discovery** will resolve the universe, including pools that later died.
+  Survivorship bias is the problem this project exists to remove, so the universe
+  is frozen with the criteria that produced it and hashed into every run.
+- **WebSocket** (`OnchainOHLCV`) is planned for the live display only. Closed REST
+  bars remain the source of truth for decisions.
+- **Token metadata** (market cap, pool age) will supply context filters.
+
+Attribution: data by [CoinGecko](https://www.coingecko.com), shown with the badge
+on every screen and in every export once those screens exist.
+
+### Call discipline
+
+The key is personal and non-shareable. Every request goes through one module, is
+rate limited to 400 requests per minute, is recorded in an `api_ledger` table, and
+is refused once the call budget is exhausted. Raw responses are stored locally so
+a parser fix never needs the network again. Closed candles are immutable and are
+never refetched.
+
+## How Solana is used
+
+- Solana pool data from CoinGecko drives the universe, the backtests and the paper feed.
+- Wallet sign-in (Sign In With Solana) will scope saved strategies and runs to a
+  wallet address. No private key is ever requested or stored.
+- A finished run will be anchored onchain as a memo containing its result hash,
+  with a public verify page that recomputes the hash and reports match or
+  mismatch. Devnet by default.
+
+## Architecture
+
+```
+CoinGecko REST / WebSocket
+        |
+  ingest/      client, limiter, ledger, budget guard, cache, validation
+        |
+  strategy/    indicators, rule DSL schema, compiler            (next)
+  engine/      event loop, fills, costs, metrics                (next)
+  risk/        pre-trade gate, limits, event log                (next)
+  paper/       24/7 loop over closed bars                       (next)
+        |
+  api/         FastAPI
+  web/         Next.js dashboard                                (next)
+```
+
+Rule that keeps the numbers trustworthy: the engine is a pure function of
+`(config, data)`. No clock, no network, no randomness inside it. A run manifest
+records the strategy hash, universe hash, per-pool candle hash, cost model, risk
+config and call count, so `reproduce` can recompute any published number.
+
+## Methodology and honest limits
+
+- A signal is evaluated on a bar close and can only fill at the next bar's open.
+- A coarser timeframe is read only after its last base bar has closed.
+- A missing bar means no trades. Gaps are flagged and never forward-filled.
+- Costs are explicit: fee basis points per side, a flat network fee, and a
+  slippage model that rejects orders above a share of bar volume.
+- Splits are time based, and train and out-of-sample results are always shown
+  side by side, never blended.
+- Known limits today: single-venue fills, bar granularity, and USD candles that
+  mix a token's move with SOL's on SOL-quoted pools.
+
+## Reproducibility
+
+Planned: `pnpm cli reproduce <runId>` re-runs a stored run from cache and asserts
+the result hash matches. The engine will have no randomness to seed.
+
+## Attribution, licence and disclaimer
+
+- Data by CoinGecko.
+- Licence: to be added before submission.
+- Not financial advice. Nothing here is a promise of future performance.
+
+## Built during the hackathon
+
+All code in this repository was written from 2 December 2026.

@@ -1,0 +1,51 @@
+# Decisions
+
+One line each. A new dependency or a changed assumption gets an entry here the
+day it happens.
+
+## Stack
+
+1. Python 3.13 for the data layer, engine, risk engine, paper loop and API; Next.js for the web app. The build doc wins over the older all-TypeScript plan, chosen deliberately on 2 Dec.
+2. `backend/src/strategy_lab/{ingest,strategy,engine,risk,paper,api}` is one installable package rather than root-level `ingest/`, `engine/` directories. Same component boundaries, but no chance of a generic module name shadowing a dependency.
+3. A local `.venv` with pip, not `uv`. `uv` is not installed on this machine and a piped installer is not allowed; `pnpm setup` keeps the same one-command story.
+4. SQLite through the standard library `sqlite3`. It is in the build doc and needs no native build step on Windows.
+5. httpx for the HTTP client (async, first-class MockTransport for tests). Kept inside `strategy_lab/ingest` only.
+6. FastAPI for the API surface.
+7. pydantic v2 for settings and boundary validation; the CoinGecko response is parsed by a defensive adapter rather than modelled field by field, so a new attribute never breaks ingestion.
+8. ruff (lint and format), mypy in strict mode, pytest. `pnpm check` runs all of them plus the secret scan and the boundary check.
+9. structlog for logging, configured once in the CLI. The API key is a `SecretStr`, so it cannot appear in a log line by accident.
+
+## Data layer
+
+10. One door: only `strategy_lab/ingest/client.py` imports an HTTP library. `scripts/check_boundaries.py` fails the build otherwise.
+11. Closed candles are immutable: inserts are `ON CONFLICT DO NOTHING`, so re-running a seed is idempotent and cannot rewrite history.
+12. Coverage is tracked from `fetch_log`, not from stored rows. A pool with no trades in an interval is covered and empty, and refetching it would waste quota forever.
+13. A gap means no trades. It is counted, flagged and stored; it is never forward-filled.
+14. Raw responses are stored gzipped under `.cache/http/<sha256>.json.gz`, keyed by a canonical (path, params) hash. The same key is used to replay offline, so a recorded response never needs fetching twice.
+15. Every attempt, including each retry, writes a row to `api_ledger`. A retry is a call.
+16. The budget guard refuses bulk work at the soft limit and everything at the hard limit (defaults 200k and 350k of 500k).
+17. Bulk seeding is a dry run unless `--yes` is passed, and plans above 2,000 calls also need `--i-know-the-cost`.
+18. Timeframes are limited to those the OHLCV endpoint documents: 1m, 5m, 15m, 1h, 4h, 12h, 1d. Coarser frames will be derived locally by resampling, never fetched.
+19. A single range is capped at six months, which is the documented API limit, and checked before any call is made.
+20. Tests never touch the network. The client is tested with `httpx.MockTransport`, and offline replay is tested against a raw store written by the test itself.
+21. Indicators live in a registry of metadata (`IndicatorSpec`) plus a separate implementation map, not in a hardcoded switch inside the compiler. The DSL compiler, builder forms, generated reference doc and tests all read the registry, so adding an indicator never edits the compiler or the frontend. Recorded in build doc section 14.
+22. Only indicators that pass the causality probe (mutate a future bar, assert earlier outputs unchanged) and a reference comparison can register. `INCREMENTAL` specs must also provide an incremental `update` state machine for the paper worker. `BATCH_ONLY` specs are registered but refused in paper mode.
+23. TA-Lib is not a dependency yet. If it is added, functions are bridged as namespaced `tl_*` specs in `WINDOW` mode (bounded trailing recomputation, capped at 2,000 bars) with an explicit denylist that defaults to denied, and the abstract metadata keys are read from the installed version rather than assumed.
+24. User-supplied indicator code is out of scope for the hackathon. If it ships later it runs sandboxed and is marked unaudited until it passes the same probe.
+
+## Open questions, answered against the CoinGecko docs on 3 Dec
+
+25. Confirmed. The Pro API takes `x-cg-pro-api-key` as a header (recommended) or `x_cg_pro_api_key` as a query parameter, against `https://pro-api.coingecko.com/api/v3`. The Demo API is a different pair: `x-cg-demo-api-key` or `x_cg_demo_api_key` against `https://api.coingecko.com/api/v3`. Mixing the two returns 10010 for a Pro key on the wrong host and 10011 for a Demo key. We send the header only, so the key never appears in a URL.
+26. Confirmed by inference rather than by a sentence. The REST docs say `before_timestamp` returns the candle that contains the timestamp and that the candle covers its full interval, which only holds if the row timestamp is the candle's start, and every documented day timestamp divides exactly by 86,400. The WebSocket field is documented explicitly as candle open time. A one-call check that every timestamp divides by its interval goes into the first live smoke test.
+27. Confirmed. The documented example returns newest first, and the paging recipe of oldest timestamp minus one assumes descending order. We still sort ascending on insert, so the assumption is not load bearing.
+28. Both confirmed. `limit` is documented as a maximum of 1,000 and defaults to 100. `include_empty_intervals` does exist, defaults to false, and fills a gap with the previous close and zero volume, which is forward filling. We leave it off, so a gap stays a gap.
+29. A Demo key is enough for a judge to seed a small universe and not enough for the live stream. Demo is 10,000 credits a month at 100 calls a minute with pool OHLCV capped at 6 months, so a handful of Solana pools over a few months costs a few hundred calls. Demo has no WebSocket, no commercial licence and data freshness "from 60 sec", so the live paper view needs Basic or above and the README must say which features need which plan.
+
+## Facts confirmed on 3 Dec, and what changed because of them
+
+30. The Pro OHLCV endpoint now documents a `second` timeframe with aggregates 1, 15 and 30; the Demo API does not offer it. We still do not use it, so entry 18 stands for strategy timeframes.
+31. The WebSocket offers 1s, 1m, 5m, 15m, 1h, 2h, 4h, 8h, 12h and 1d. REST offers no 2h or 8h, so those two are never fetched and a strategy that wants them resamples from 1h or 4h. The timeframe enum already omits them, which is correct.
+32. A stream subscription is counted per unique pool, interval and token triple, and the Demo plan has none at all. Paper trading therefore needs a Basic key or better for the live view, while the engine itself still runs off REST closed candles on a Demo key.
+33. Credits and the rate limit are different counters. A 200 costs one credit; a 4xx or 5xx costs no credit but still counts against the per-minute limit. The ledger keeps counting every attempt (entry 15 stands), and `pnpm budget` must label attempts apart from credits so reported spend is not over-read.
+34. Onchain endpoints accept `include_inactive_source=true` and return `last_trade_timestamp`, which is the documented way to find pools that stopped trading. The universe builder should use it for dead pools rather than inferring death from a quiet OHLCV tail alone. To wire with the universe work.
+35. The documented example for a day request is a USDT/WETH pool on `eth`, confirming the response shape (`data.attributes.ohlcv_list`, `meta.base`, `meta.quote`) and that the network id is the GeckoTerminal slug, which makes `solana` the id for Solana. The parser tolerates missing attributes, per entry 7.
