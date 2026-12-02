@@ -38,7 +38,7 @@ def ledger(connection: sqlite3.Connection) -> ApiLedger:
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     return Settings(
-        coingecko_api_key="CG-test-key-not-real",
+        coingecko_api_key="placeholder-test-key",
         coingecko_base_url="https://data.example.test/api/v3",
         db_path=tmp_path / "test.sqlite",
         cache_dir=tmp_path / "cache",

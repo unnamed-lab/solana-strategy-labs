@@ -243,8 +243,8 @@ async def test_api_key_goes_in_a_header_never_the_url(
         await client.fetch_pool_ohlcv(POOL, Timeframe.M15, start=0, end=9000)
 
     # then
-    assert seen[0].headers["x-cg-pro-api-key"] == "CG-test-key-not-real"
-    assert "CG-test-key" not in str(seen[0].url)
+    assert seen[0].headers["x-cg-pro-api-key"] == "placeholder-test-key"
+    assert "placeholder-test-key" not in str(seen[0].url)
 
 
 async def test_bulk_fetch_is_refused_at_the_soft_budget_limit(

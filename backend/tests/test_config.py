@@ -28,24 +28,24 @@ def test_blank_key_counts_as_missing() -> None:
 
 def test_key_is_masked_in_repr() -> None:
     # given
-    settings = Settings(coingecko_api_key="CG-super-secret-value")
+    settings = Settings(coingecko_api_key="placeholder-super-secret")
 
     # when
     rendered = repr(settings)
 
     # then
-    assert "CG-super-secret-value" not in rendered
+    assert "placeholder-super-secret" not in rendered
 
 
 def test_key_is_returned_only_when_asked_for() -> None:
     # given
-    settings = Settings(coingecko_api_key="CG-super-secret-value")
+    settings = Settings(coingecko_api_key="placeholder-super-secret")
 
     # when
     key = settings.require_api_key()
 
     # then
-    assert key == "CG-super-secret-value"
+    assert key == "placeholder-super-secret"
 
 
 def test_relative_paths_resolve_against_the_repository_root() -> None:
