@@ -1,6 +1,6 @@
 # Progress
 
-Updated 2 Dec 2026. A fresh session should be able to resume from this file alone.
+Updated 3 Dec 2026. A fresh session should be able to resume from this file alone.
 
 ## Done
 
@@ -17,22 +17,28 @@ Updated 2 Dec 2026. A fresh session should be able to resume from this file alon
 
 - `docs/strategy-catalogue.md`: the full strategy, pattern and indicator catalogue (twenty families, candlestick and chart patterns, indicator catalogue, risk methods, evaluation tests), annotated with a scope tag and a reason code per entry for this product, plus a priority-ordered indicator backlog and the checklist for adding a strategy. `AGENTS.md` section 2.1 now points at it.
 
+- `docs/risk-rulebook.md`: the risk engine implementation contract. A multi-asset, leverage-capable risk specification filtered down to this lab: nine of its fifteen acceptance tests kept as written, three adapted, three replaced by structural tests, and the rest rejected with a reason code so a judge gets an answer instead of a gap. Decided in `DECISIONS.md` entries 36 to 46. The additions over build doc 5.4 are portfolio heat, a weekly loss window, the drawdown ladder, six risk states, risk-budget breach metrics, and the rule that exits are never refused by the participation cap. Catalogue reason codes gained R8 and R9 for the two new `out` reasons.
+
 ## In progress
 
-- Nothing red. Next up is M2: the rule DSL schema and the single-pool engine loop.
+- M2 engine loop. `engine/{types,costs,metrics,resample}.py` are landed with tests (commit `67c4c15`). Still to write: `engine/loop.py`, the signal-at-close and fill-at-next-open step, and the lookahead truncation test.
+- The working tree carries uncommitted edits to `engine/costs.py` (separate entry and exit slippage, the exit-refusal fix) and `strategy/schema.py` (riskPct and rMultiple both require a stop loss). Both match the rulebook and are green.
 
 ## Next actions
 
-1. Add `strategy/schema.py`: the rule DSL as pydantic models (entry and exit condition trees, stops, sizing, timeframes), with zod-equivalent field-path errors and round-trip JSON tests.
-2. Add `strategy/registry/` per build doc section 14: `IndicatorSpec`, registration checks, and the causality probe, wrapping the existing indicator functions rather than rewriting them.
+1. Add `strategy/schema.py` cross-field rules beyond the stop requirement: reject a strategy whose entry has no stop, no target and no `maxHoldBars` when the run profile sets `require_defined_risk`.
+2. Wire `strategy/registry/` per build doc section 14: `IndicatorSpec`, registration checks and the causality probe, wrapping the existing indicator functions rather than rewriting them.
 3. Add the golden backtest fixture: a 20 bar synthetic series with a known buy and sell, PnL computed by hand including fees and slippage.
-4. Add the single-pool engine loop: signal at bar close, fill at next bar open, costs, marked equity, metrics, plus the lookahead truncation test.
-5. Add `ingest/universes.py` wiring: pool discovery and a frozen universe with `universe_hash` including dead pools, against fixtures until the key exists.
-6. Make the client plan-aware: pick the host and the header name from the key type (Pro key to `pro-api` with `x-cg-pro-api-key`, Demo key to `api` with `x-cg-demo-api-key`), so a judge can seed from the README with a free key. Map 10002, 10010 and 10011 to a plain message that names the mismatch.
+4. Add `engine/loop.py`: one `step()` fold over merged bars, signal at bar close, fill at next open, the documented intra-bar event order from rulebook 6.5, marked equity, and the lookahead truncation test.
+5. Add `risk/` as M3 in the order rulebook section 14 sets: equity and sizing first, then stops and gaps, then heat and the six states. Every acceptance test in rulebook section 12 exists before a limit is tuned.
+6. Add `ingest/universes.py` wiring: pool discovery and a frozen universe with `universe_hash` including dead pools, against fixtures until the key exists.
+7. Make the client plan-aware: pick the host and the header name from the key type (Pro key to `pro-api` with `x-cg-pro-api-key`, Demo key to `api` with `x-cg-demo-api-key`), so a judge can seed from the README with a free key. Map 10002, 10010 and 10011 to a plain message that names the mismatch.
 
 ## Blocked
 
 - No CoinGecko key yet. Everything is built against fixtures and the offline replay path, so nothing is blocked; live seeding needs the key in `.env`.
+- `pnpm check` was red when the risk rulebook landed, by explicit instruction, because a second session was writing `backend/src/strategy_lab/risk/` at the same time and its two files failed lint and format. Nothing in the rulebook commit causes it. Fix the three findings in `risk/config.py` and `risk/sizing.py` and the gate goes green.
+- Two sessions were editing this tree at once on 3 Dec. Before a lane starts, check `git status` and `git log` for work that is not yours. The M2 slice landed as `67c4c15` mid-session, and `engine/costs.py` and `strategy/schema.py` carry uncommitted edits from that other lane.
 
 ## Boundaries that must not be crossed
 

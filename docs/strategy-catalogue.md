@@ -40,6 +40,8 @@ Every entry carries one tag. The tag is about this repo, not about whether the i
 | R5 | Needs a listed equity or forex universe. Wrong product. |
 | R6 | Subjective pattern with no reproducible definition, so it cannot pass the causality and reference gates as stated. |
 | R7 | Needs multi-venue execution, low latency or an arbitrage leg. Simulation-only spot cannot demonstrate it. |
+| R8 | Needs a venue field the data layer does not carry: mark price, margin tier, minimum order value, borrow availability. |
+| R9 | Structurally absent by design. Adding a code path for it would break the simulation-only, spot-only boundary. |
 
 ### 0.3 Product constraints that filter every entry below
 
