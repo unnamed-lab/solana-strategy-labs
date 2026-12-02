@@ -1,0 +1,48 @@
+"""Shared test fixtures.
+
+Every test runs against a temporary SQLite file and a temporary cache. No test
+touches the network: the suite must pass with outbound traffic blocked.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from strategy_lab.config import Settings
+from strategy_lab.ingest.cache import CandleCache
+from strategy_lab.ingest.ledger import ApiLedger
+from strategy_lab.store import connect
+
+
+@pytest.fixture
+def connection(tmp_path: Path) -> Iterator[sqlite3.Connection]:
+    conn = connect(tmp_path / "test.sqlite")
+    yield conn
+    conn.close()
+
+
+@pytest.fixture
+def cache(connection: sqlite3.Connection) -> CandleCache:
+    return CandleCache(connection)
+
+
+@pytest.fixture
+def ledger(connection: sqlite3.Connection) -> ApiLedger:
+    return ApiLedger(connection)
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    return Settings(
+        coingecko_api_key="CG-test-key-not-real",
+        coingecko_base_url="https://data.example.test/api/v3",
+        db_path=tmp_path / "test.sqlite",
+        cache_dir=tmp_path / "cache",
+        coingecko_budget_soft=10,
+        coingecko_budget_hard=20,
+        coingecko_max_rpm=6_000,
+    )

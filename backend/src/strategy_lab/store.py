@@ -1,0 +1,140 @@
+"""SQLite schema and connection handling.
+
+One database holds the cache, the run registry, the API ledger and the paper
+sessions. Every table that records an outcome also records the inputs that
+produced it, so a result can always be recomputed rather than trusted.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+SCHEMA_VERSION = 1
+
+SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS schema_meta (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS pools (
+  pool_id     TEXT PRIMARY KEY,
+  network     TEXT NOT NULL,
+  address     TEXT NOT NULL,
+  dex         TEXT,
+  base_token  TEXT,
+  quote_token TEXT,
+  created_at  INTEGER,
+  meta_json   TEXT NOT NULL DEFAULT '{}',
+  fetched_at  INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS candles (
+  pool_id TEXT    NOT NULL,
+  tf      TEXT    NOT NULL,
+  ts      INTEGER NOT NULL,
+  o       REAL    NOT NULL,
+  h       REAL    NOT NULL,
+  l       REAL    NOT NULL,
+  c       REAL    NOT NULL,
+  v       REAL    NOT NULL,
+  flags   INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (pool_id, tf, ts)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS fetch_log (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  pool_id   TEXT    NOT NULL,
+  tf        TEXT    NOT NULL,
+  from_ts   INTEGER NOT NULL,
+  to_ts     INTEGER NOT NULL,
+  rows      INTEGER NOT NULL,
+  source    TEXT    NOT NULL DEFAULT 'rest',
+  fetched_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS fetch_log_pool_tf ON fetch_log (pool_id, tf, from_ts);
+
+CREATE TABLE IF NOT EXISTS api_ledger (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts          INTEGER NOT NULL,
+  endpoint    TEXT    NOT NULL,
+  params_hash TEXT    NOT NULL,
+  status      TEXT    NOT NULL,
+  source      TEXT    NOT NULL DEFAULT 'rest'
+);
+
+CREATE INDEX IF NOT EXISTS api_ledger_ts ON api_ledger (ts);
+
+CREATE TABLE IF NOT EXISTS budget_notes (
+  id     INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts     INTEGER NOT NULL,
+  calls  INTEGER NOT NULL,
+  reason TEXT    NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS universes (
+  id            TEXT PRIMARY KEY,
+  criteria_json TEXT NOT NULL,
+  pool_ids_json TEXT NOT NULL,
+  universe_hash TEXT NOT NULL,
+  created_at    INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS runs (
+  id             TEXT PRIMARY KEY,
+  owner          TEXT,
+  strategy_hash  TEXT NOT NULL,
+  universe_hash  TEXT NOT NULL,
+  manifest_json  TEXT NOT NULL,
+  status         TEXT NOT NULL,
+  result_hash    TEXT,
+  started_at     INTEGER NOT NULL,
+  finished_at    INTEGER,
+  result_json    TEXT
+);
+
+CREATE TABLE IF NOT EXISTS trades (
+  run_id TEXT    NOT NULL,
+  seq    INTEGER NOT NULL,
+  pool_id TEXT   NOT NULL,
+  payload_json TEXT NOT NULL,
+  PRIMARY KEY (run_id, seq)
+);
+
+CREATE TABLE IF NOT EXISTS equity_points (
+  run_id TEXT    NOT NULL,
+  ts     INTEGER NOT NULL,
+  equity REAL    NOT NULL,
+  PRIMARY KEY (run_id, ts)
+);
+
+CREATE TABLE IF NOT EXISTS risk_events (
+  run_id TEXT    NOT NULL,
+  seq    INTEGER NOT NULL,
+  payload_json TEXT NOT NULL,
+  PRIMARY KEY (run_id, seq)
+);
+"""
+
+
+def connect(path: Path | str, *, read_only: bool = False) -> sqlite3.Connection:
+    """Open the database, creating parent directories and applying the schema."""
+    if isinstance(path, Path) and str(path) != ":memory:":
+        path.parent.mkdir(parents=True, exist_ok=True)
+    if read_only and isinstance(path, Path) and not path.exists():
+        raise FileNotFoundError(f"No database at {path}")
+
+    connection = sqlite3.connect(path, isolation_level=None)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA journal_mode = WAL")
+    connection.execute("PRAGMA foreign_keys = ON")
+    connection.execute("PRAGMA busy_timeout = 5000")
+    connection.executescript(SCHEMA_SQL)
+    connection.execute(
+        "INSERT INTO schema_meta (key, value) VALUES ('version', ?) "
+        "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        (str(SCHEMA_VERSION),),
+    )
+    return connection
