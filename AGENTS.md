@@ -29,7 +29,7 @@ Simulation only. No code path places a live order, holds a brokerage or exchange
 
 At the start of each session:
 
-1. Read this file, `PROGRESS.md` and `DECISIONS.md`.
+1. Read this file, `PROGRESS.md` and `DECISIONS.md`. Consult `docs/strategy-catalogue.md` before adding a strategy or an indicator: it holds the full strategy and pattern catalogue with a scope tag and a reason code for every entry, the indicator backlog in priority order, and the checklist for adding one.
 2. List every skill, plugin, MCP server, subagent and slash command available to you.
 3. Map each task below to the strongest tool for it. Default to the tool, not to doing it by hand.
 4. If a capability is missing, search for a skill that provides it (find-skills, or the agent's own skill search) before building it.

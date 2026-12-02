@@ -15,6 +15,8 @@ Updated 2 Dec 2026. A fresh session should be able to resume from this file alon
 - Build doc gained section 14 (indicator registry, streaming modes, causality probe, TA-Lib bridge gate), with the corresponding decisions recorded in `DECISIONS.md` entries 21 to 24.
 - The five open CoinGecko questions are answered in `DECISIONS.md` entries 25 to 29, with six follow-on facts in entries 30 to 35. The auth header, the 1,000 limit, the empty-interval flag and the plan limits all match what the code already assumes. Two gaps surfaced: the client only speaks the Pro API (a judge with a free Demo key gets error 10002 or 10011), and the Demo plan has no WebSocket, so the live view needs a paid key while the engine does not.
 
+- `docs/strategy-catalogue.md`: the full strategy, pattern and indicator catalogue (twenty families, candlestick and chart patterns, indicator catalogue, risk methods, evaluation tests), annotated with a scope tag and a reason code per entry for this product, plus a priority-ordered indicator backlog and the checklist for adding a strategy. `AGENTS.md` section 2.1 now points at it.
+
 ## In progress
 
 - Nothing red. Next up is M2: the rule DSL schema and the single-pool engine loop.
