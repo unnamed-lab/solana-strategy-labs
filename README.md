@@ -15,8 +15,9 @@ Built in public during the Superteam x CoinGecko "Long Tail" hackathon, from
 | Area | State |
 | --- | --- |
 | Data layer: CoinGecko client, limiter, ledger, budget guard, cache, validation | Built, tested offline |
-| Universe builder (survivorship aware) | Next |
-| Indicator library, rule DSL, backtest engine, risk engine | Not started |
+| Universe builder, survivorship aware, frozen and hashed | Built, tested offline; live discovery needs an Analyst key |
+| Indicator registry (20 indicators), rule DSL, single-pool engine, risk engine | Built, tested offline |
+| Portfolio backtest across a universe, run registry, `reproduce` | Next |
 | Paper trading loop, dashboard, wallet sign-in, onchain anchoring | Not started |
 
 There are no performance numbers in this README yet, and there will be none that
@@ -26,24 +27,27 @@ a `reproduce` command cannot recompute from a stored run.
 
 ```bash
 pnpm setup          # creates .venv and installs the backend with dev tools
-cp .env.example .env   # add your own CoinGecko Analyst key
+cp .env.example .env   # add your own CoinGecko key, set COINGECKO_PLAN
 pnpm check          # lint, types, tests, secret scan, boundary check
+pnpm universe -- --days 90   # dry run: prints the discovery plan and stops
 pnpm seed -- --pool <solana pool address> --tf 15m --days 30   # dry run first
 pnpm budget         # what the ledger says you have spent
 ```
 
-`pnpm seed` prints the planned API call count and stops. Add `--yes` to spend it.
-Nothing is fetched without a key; the client can replay recorded responses with
-`--offline`.
+`pnpm universe` and `pnpm seed` print the planned API call count and stop. Add
+`--yes` to spend it. Nothing is fetched without a key; the client can replay
+recorded responses with `--offline`.
 
 ## How the CoinGecko API is used
 
 - **Pool OHLCV** (`/onchain/networks/solana/pools/{address}/ohlcv/{timeframe}`) is
   the input to backtests and to paper trading bars. History pages backwards with
   `before_timestamp`, `limit=1000` per page, one range capped at six months.
-- **Pool discovery** will resolve the universe, including pools that later died.
-  Survivorship bias is the problem this project exists to remove, so the universe
-  is frozen with the criteria that produced it and hashed into every run.
+- **Pool discovery** (`/onchain/pools/megafilter`, newest first) resolves the
+  universe, including pools that later died. Survivorship bias is the problem this
+  project exists to remove, so the universe is frozen with the criteria that
+  produced it and hashed into every run. The API's reserve and volume filters are
+  deliberately not sent: they filter on today and would drop exactly those pools.
 - **WebSocket** (`OnchainOHLCV`) is planned for the live display only. Closed REST
   bars remain the source of truth for decisions.
 - **Token metadata** (market cap, pool age) will supply context filters.
