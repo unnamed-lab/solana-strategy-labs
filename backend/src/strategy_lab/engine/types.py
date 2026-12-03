@@ -44,6 +44,10 @@ class Trade:
     bars_held: int
     entry_index: int
     exit_index: int
+    stop_price: float | None = None
+    planned_risk_usd: float | None = None
+    participation_exceeded_usd: float = 0.0
+    gap_loss_usd: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,3 +74,4 @@ class Position:
     target_price: float | None
     peak_high: float
     risk_per_unit: float | None
+    planned_risk_usd: float | None = None

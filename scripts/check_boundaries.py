@@ -19,6 +19,9 @@ SRC = ROOT / "backend" / "src"
 
 HTTP_LIBRARIES = {"httpx", "requests", "aiohttp", "urllib3"}
 HTTP_ALLOWED_DIR = SRC / "strategy_lab" / "ingest"
+RISK_DIR = SRC / "strategy_lab" / "risk"
+SIZING_TYPES = {"RiskPercentSizing", "PercentEquitySizing", "FixedUsdSizing"}
+SIZING_DEFINITION = SRC / "strategy_lab" / "strategy" / "schema.py"
 COINGECKO_HOSTS = ("pro-api.coingecko.com", "api.coingecko.com", "stream.coingecko.com")
 HOST_ALLOWED_FILES = {SRC / "strategy_lab" / "config.py"}
 TRADING_SDKS = {
@@ -49,6 +52,14 @@ def imported_modules(tree: ast.AST) -> set[str]:
     return modules
 
 
+def imported_names(tree: ast.AST) -> set[str]:
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            names.update(alias.name for alias in node.names)
+    return names
+
+
 def main() -> int:
     problems: list[str] = []
 
@@ -70,7 +81,9 @@ def main() -> int:
                 )
 
         for sdk in TRADING_SDKS & modules:
-            problems.append(f"{relative}: imports trading SDK {sdk}. This project is simulation only")
+            problems.append(
+                f"{relative}: imports trading SDK {sdk}. This project is simulation only"
+            )
 
         text = path.read_text(encoding="utf-8")
         if path not in HOST_ALLOWED_FILES and path.is_relative_to(SRC):
@@ -79,6 +92,19 @@ def main() -> int:
                     problems.append(
                         f"{relative}: names {host}. Host names live in config.py and .env only"
                     )
+
+        # docs/risk-rulebook.md 0.3: risk decides size, nobody else does the arithmetic.
+        if path != SIZING_DEFINITION and not path.is_relative_to(RISK_DIR):
+            for name in sorted(SIZING_TYPES & imported_names(tree)):
+                problems.append(
+                    f"{relative}: imports {name} outside strategy_lab/risk. "
+                    "Sizing intent is turned into a quantity only by risk/sizing.py"
+                )
+            if "quantity_increment" in text:
+                problems.append(
+                    f"{relative}: uses quantity_increment outside strategy_lab/risk. "
+                    "Sizing intent is turned into a quantity only by risk/sizing.py"
+                )
 
     if problems:
         print("boundary check: FAILED")

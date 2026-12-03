@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from pydantic import SecretStr
 
 from strategy_lab.config import MissingApiKey, Settings, find_repo_root
 
@@ -20,7 +21,7 @@ def test_missing_key_raises_a_message_with_a_next_step() -> None:
 
 def test_blank_key_counts_as_missing() -> None:
     # given
-    settings = Settings(coingecko_api_key="   ")
+    settings = Settings(coingecko_api_key=SecretStr("   "))
 
     # when / then
     assert not settings.has_api_key
@@ -28,7 +29,7 @@ def test_blank_key_counts_as_missing() -> None:
 
 def test_key_is_masked_in_repr() -> None:
     # given
-    settings = Settings(coingecko_api_key="placeholder-super-secret")
+    settings = Settings(coingecko_api_key=SecretStr("placeholder-super-secret"))
 
     # when
     rendered = repr(settings)
@@ -39,7 +40,7 @@ def test_key_is_masked_in_repr() -> None:
 
 def test_key_is_returned_only_when_asked_for() -> None:
     # given
-    settings = Settings(coingecko_api_key="placeholder-super-secret")
+    settings = Settings(coingecko_api_key=SecretStr("placeholder-super-secret"))
 
     # when
     key = settings.require_api_key()

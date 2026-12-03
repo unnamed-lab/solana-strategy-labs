@@ -2,8 +2,9 @@
 
 Costs are not a detail to tune later: a strategy that only works at zero cost is
 not a strategy. Every fill here carries a fee, a flat network fee and a slippage
-model, and every model refuses an order that is too large for the bar rather
-than quietly filling it at a worse price.
+model. An entry that is too large for the bar is refused rather than quietly
+filled at a worse price; an exit is never refused, because a stop that cannot
+fill is a lie about the risk.
 
 `Candle.v` is assumed to be quote (USD) volume, because the client requests
 `currency=usd`. That assumption is recorded in DECISIONS.md.
@@ -56,28 +57,50 @@ class CostModel:
             raise OrderRejected(f"order notional must be positive, got {notional_usd}")
         if bar_volume_usd <= 0:
             raise OrderRejected("this bar has no volume, so no order can be sized against it")
-        share = notional_usd / bar_volume_usd
+        return notional_usd / bar_volume_usd
+
+    def _depth(self, bar_volume_usd: float) -> float:
+        """The volume an order is measured against: bar volume, or pool liquidity."""
+        if self.slippage_model is SlippageModel.CPMM_LIQUIDITY:
+            assert self.liquidity_usd is not None  # guaranteed by __post_init__
+            return self.liquidity_usd
+        return bar_volume_usd
+
+    def _impact_bps(self, share: float) -> float:
+        if self.slippage_model is SlippageModel.CPMM_LIQUIDITY:
+            # An x*y=k pool moves the price by about twice the order's share of
+            # the pool, so a 0.5% order costs roughly 1%.
+            return self.base_slippage_bps + 20_000.0 * share
+        return self.base_slippage_bps + self.impact_bps * share
+
+    def entry_slippage_bps(self, notional_usd: float, bar_volume_usd: float) -> float:
+        """Slippage for a new position. An entry above the ceiling is refused."""
+        share = self.participation(notional_usd, self._depth(bar_volume_usd))
         if share > self.max_participation:
             raise OrderRejected(
                 f"order is {share:.2%} of the bar's volume, above the "
                 f"{self.max_participation:.0%} limit"
             )
-        return share
+        return self._impact_bps(share)
 
-    def slippage_bps(self, notional_usd: float, bar_volume_usd: float) -> float:
-        if self.slippage_model is SlippageModel.VOLUME_PARTICIPATION:
-            share = self.participation(notional_usd, bar_volume_usd)
-            return self.base_slippage_bps + self.impact_bps * share
+    def exit_slippage_bps(self, notional_usd: float, bar_volume_usd: float) -> float:
+        """Slippage for a closing sale.
 
-        assert self.liquidity_usd is not None  # guaranteed by __post_init__
-        share = self.participation(notional_usd, self.liquidity_usd)
-        return self.base_slippage_bps + 20_000.0 * share
+        An exit is never refused for size or for a bar without volume: a stop that
+        cannot fill is a lie about the risk. It pays the impact of its share, and on
+        a bar with no volume it pays the base slippage instead.
+        """
+        if notional_usd <= 0:
+            raise OrderRejected(f"exit notional must be positive, got {notional_usd}")
+        if bar_volume_usd <= 0:
+            return self.base_slippage_bps
+        return self._impact_bps(self.participation(notional_usd, self._depth(bar_volume_usd)))
 
     def buy_price(self, open_price: float, notional_usd: float, bar_volume_usd: float) -> float:
-        return open_price * (1 + self.slippage_bps(notional_usd, bar_volume_usd) / 10_000)
+        return open_price * (1 + self.entry_slippage_bps(notional_usd, bar_volume_usd) / 10_000)
 
     def sell_price(self, open_price: float, notional_usd: float, bar_volume_usd: float) -> float:
-        return open_price * (1 - self.slippage_bps(notional_usd, bar_volume_usd) / 10_000)
+        return open_price * (1 - self.exit_slippage_bps(notional_usd, bar_volume_usd) / 10_000)
 
     def fee_usd(self, notional_usd: float) -> float:
         return abs(notional_usd) * self.fee_bps / 10_000 + self.network_fee_usd

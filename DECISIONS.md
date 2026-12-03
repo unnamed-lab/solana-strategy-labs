@@ -75,3 +75,15 @@ day it happens.
 53. Hypothetical shock injection into a price series is refused as fabrication. The worst windows from the universe's own history replace it, so every stress row is a real date range.
 54. The manifest records `code_commit` and marks a dirty tree as dirty rather than claiming a commit. This is the field a judge asks about and the one most projects omit.
 55. Reason code R10 is added for a missing calendar, session, auction, settlement or rollover model, and recorded in the catalogue table so there is still one vocabulary. Every venue here is 24/7 with epoch UTC timestamps and no settlement.
+
+## Engine, compiler and sizing, landed 3 Dec
+
+56. Sizing arithmetic lives only in `risk/sizing.py`, including the cash trim the engine needs after it re-costs at the real fill (`affordable_quantity`). The engine hands over the `RiskConfig` rather than the token increment so the boundary check can keep failing any other module that names a sizing field.
+57. An exit on a bar that traded nothing has no participation denominator, so it pays base slippage rather than being refused. Refusing would strand the position and inventing a volume would fabricate liquidity.
+58. `require_defined_risk` defaults to true: a run refuses a strategy with no stop loss, target, trailing stop or `maxHoldBars`. An exit rule alone is not a risk definition, and a result with unbounded loss is not a result a judge should see.
+59. The drawdown ladder is 0 to 5% full risk, 5 to 8% half, 8 to 10% a quarter and 10% or worse zero, with half-open bands so exactly 5.000% is half risk. It is a `RiskConfig` field with that default, hashed into the manifest, so a changed ladder is visible when a result moves.
+60. Cross-field rules in the DSL (a `riskPct` or `rMultiple` target needs a stop loss) raise at the model root rather than on a field path, because the error belongs to the strategy, not to one operand. `format_errors` reports it with an empty path and the message names both fields.
+61. Resampling moved to `strategy_lab/resample.py`. The compiler needs it and the engine loop needs the compiler, so keeping it under `engine/` made the two packages import each other; a shared pure module is the honest layering, and `engine` still re-exports it.
+62. A pool that ends while a position is open forces an exit at the last close with the configured haircut, records `POOL_ENDED`, and rewrites that bar's equity point instead of appending one. The curve then ends on a real timestamp with the exit already paid for.
+63. Every entry decision, approved or refused, is stored with its bar and reason code (`EntryDecision`), because a backtest that only shows fills hides how often the risk engine said no.
+

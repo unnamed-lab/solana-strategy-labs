@@ -440,3 +440,45 @@ def test_a_left_operand_cannot_be_a_constant() -> None:
     problems = format_errors(caught.value)
     assert problems[0].path == "entry"
     assert "left operand" in problems[0].message
+
+
+def messages_for(payload: dict[str, Any]) -> list[str]:
+    with pytest.raises(ValidationError) as caught:
+        parse_strategy(payload)
+    return [problem.message for problem in format_errors(caught.value)]
+
+
+def test_risk_sizing_without_a_stop_is_refused() -> None:
+    # given
+    payload = base_strategy()
+    payload["sizing"] = {"type": "riskPct", "pct": 1}
+
+    # when
+    messages = messages_for(payload)
+
+    # then
+    assert any("needs a stop loss" in message for message in messages)
+
+
+def test_an_r_multiple_target_without_a_stop_is_refused() -> None:
+    # given
+    payload = base_strategy()
+    payload["stops"] = {"takeProfit": {"type": "rMultiple", "r": 2}}
+
+    # when
+    messages = messages_for(payload)
+
+    # then
+    assert any("one R of risk" in message for message in messages)
+
+
+def test_a_percent_target_needs_no_stop_because_it_is_self_defined() -> None:
+    # given
+    payload = base_strategy()
+    payload["stops"] = {"takeProfit": {"type": "percent", "pct": 5}}
+
+    # when
+    parsed = parse_strategy(payload)
+
+    # then
+    assert parsed.stops.take_profit is not None

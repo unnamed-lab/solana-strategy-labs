@@ -14,7 +14,7 @@ def test_slippage_is_the_base_plus_impact_times_participation() -> None:
     model = volume_model()
 
     # when
-    bps = model.slippage_bps(1_000, 100_000)
+    bps = model.entry_slippage_bps(1_000, 100_000)
 
     # then: 5 bps base plus 100 bps per unit of participation, at 1%
     assert bps == pytest.approx(6.0)
@@ -50,7 +50,7 @@ def test_an_order_above_the_participation_limit_is_refused() -> None:
 
     # when / then
     with pytest.raises(OrderRejected, match="above the 5% limit"):
-        model.slippage_bps(6_000, 100_000)
+        model.entry_slippage_bps(6_000, 100_000)
 
 
 def test_an_order_into_a_bar_with_no_volume_is_refused() -> None:
@@ -59,7 +59,7 @@ def test_an_order_into_a_bar_with_no_volume_is_refused() -> None:
 
     # when / then
     with pytest.raises(OrderRejected, match="no volume"):
-        model.slippage_bps(100, 0)
+        model.entry_slippage_bps(100, 0)
 
 
 def test_a_non_positive_notional_is_refused() -> None:
@@ -68,7 +68,7 @@ def test_a_non_positive_notional_is_refused() -> None:
 
     # when / then
     with pytest.raises(OrderRejected, match="must be positive"):
-        model.slippage_bps(0, 100_000)
+        model.entry_slippage_bps(0, 100_000)
 
 
 def test_the_cpmm_model_uses_twice_the_order_over_liquidity() -> None:
@@ -80,7 +80,7 @@ def test_the_cpmm_model_uses_twice_the_order_over_liquidity() -> None:
     )
 
     # when
-    bps = model.slippage_bps(1_000, 100_000)
+    bps = model.entry_slippage_bps(1_000, 100_000)
 
     # then
     assert bps == pytest.approx(105.0)
@@ -113,3 +113,34 @@ def test_a_participation_ceiling_above_one_is_refused() -> None:
     # given / when / then
     with pytest.raises(ValueError, match="max_participation"):
         CostModel(max_participation=1.5)
+
+
+def test_an_exit_is_never_refused_for_size_it_pays_the_impact_instead() -> None:
+    # given: 10% of the bar, twice the entry ceiling
+    model = volume_model()
+
+    # when
+    bps = model.exit_slippage_bps(10_000, 100_000)
+
+    # then: 5 base plus 100 per unit of participation, at 10%
+    assert bps == pytest.approx(15.0)
+
+
+def test_an_exit_on_a_bar_with_no_volume_pays_the_base_slippage() -> None:
+    # given
+    model = volume_model()
+
+    # when
+    bps = model.exit_slippage_bps(500, 0)
+
+    # then
+    assert bps == pytest.approx(5.0)
+
+
+def test_an_exit_of_nothing_is_still_refused() -> None:
+    # given
+    model = volume_model()
+
+    # when / then
+    with pytest.raises(OrderRejected, match="exit notional"):
+        model.exit_slippage_bps(0, 100_000)

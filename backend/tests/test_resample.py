@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from strategy_lab.engine.resample import resample
 from strategy_lab.ingest.models import Candle, CandleFlag
+from strategy_lab.resample import resample
 from strategy_lab.timeframes import Timeframe
 
 

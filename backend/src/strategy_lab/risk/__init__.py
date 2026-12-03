@@ -1,0 +1,31 @@
+"""The risk engine: configuration, sizing decisions and account state.
+
+Only this package may turn a strategy's sizing intent into a quantity, and only
+the engine loop may call it. `scripts/check_boundaries.py` enforces the first half.
+"""
+
+from strategy_lab.risk.config import (
+    DEFAULT_LADDER,
+    AmbiguousBarPolicy,
+    DrawdownBand,
+    RiskConfig,
+    RiskState,
+)
+from strategy_lab.risk.sizing import (
+    SizingDecision,
+    SizingRejection,
+    affordable_quantity,
+    size_entry,
+)
+
+__all__ = [
+    "DEFAULT_LADDER",
+    "AmbiguousBarPolicy",
+    "DrawdownBand",
+    "RiskConfig",
+    "RiskState",
+    "SizingDecision",
+    "SizingRejection",
+    "affordable_quantity",
+    "size_entry",
+]

@@ -348,11 +348,19 @@ class Strategy(BaseModel):
     sizing: Sizing
 
     @model_validator(mode="after")
-    def check_timeframes(self) -> Strategy:
+    def check_semantics(self) -> Strategy:
         if not SEMVER.match(self.version):
             raise ValueError(
                 f"version {self.version!r} is not a semantic version, for example 1.0.0"
             )
+
+        if self.sizing.type == "riskPct" and self.stops.stop_loss is None:
+            raise ValueError(
+                "riskPct sizing needs a stop loss: without a stop there is no distance to "
+                "size the risk against"
+            )
+        if isinstance(self.stops.take_profit, RMultipleTarget) and self.stops.stop_loss is None:
+            raise ValueError("an rMultiple take profit needs a stop loss to define one R of risk")
 
         base = self.base_timeframe
         seen: set[str] = set()

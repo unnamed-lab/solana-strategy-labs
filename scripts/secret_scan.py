@@ -28,10 +28,26 @@ PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
     ("private key block", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
     ("aws access key", re.compile(r"AKIA[0-9A-Z]{16}")),
-    ("solana secret key array", re.compile(r"\[\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*,")),
+    # A Solana secret key is 64 bytes, so a real paste is a long array. Requiring
+    # twelve values keeps price-series literals in tests from tripping it.
+    (
+        "solana secret key array",
+        re.compile(r"\[" + r"\s*(?:25[0-5]|2[0-4]\d|1?\d?\d)\s*," * 12),
+    ),
 )
 
-SKIP_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".woff", ".woff2", ".pdf", ".lock"}
+SKIP_SUFFIXES = {
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".webp",
+    ".ico",
+    ".woff",
+    ".woff2",
+    ".pdf",
+    ".lock",
+}
 SKIP_PATHS = {"scripts/secret_scan.py"}
 
 

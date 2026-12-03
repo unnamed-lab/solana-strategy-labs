@@ -8,12 +8,14 @@ closed trades only.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from strategy_lab.engine.types import EquityPoint, Trade
+from strategy_lab.engine.types import EquityPoint, ExitReason, Trade
 
 LOW_CONFIDENCE_TRADES = 30
+STOP_REASONS = (ExitReason.STOP_LOSS, ExitReason.TRAILING_STOP)
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,6 +50,17 @@ class Metrics:
     fees_usd: float
     slippage_usd: float
     low_confidence: bool
+    stop_slippage_bps_mean: float | None
+    stop_slippage_bps_worst: float | None
+    gap_loss_usd: float
+    risk_budget_breach_rate: float | None
+    worst_budget_excess_usd: float | None
+    turnover: float
+    cost_contribution: float | None
+    expected_shortfall_usd: float | None
+    longest_losing_streak: int
+    ambiguous_bars: int
+    forced_exit_count: int
 
 
 def max_drawdown(equity: Sequence[EquityPoint]) -> Drawdown:
@@ -87,6 +100,7 @@ def compute_metrics(
     initial_equity_usd: float,
     bars_in_market: int,
     total_bars: int,
+    ambiguous_bars: int = 0,
 ) -> Metrics:
     if initial_equity_usd <= 0:
         raise ValueError("initial equity must be positive")
@@ -119,6 +133,51 @@ def compute_metrics(
     drawdown = max_drawdown(equity)
     final_equity = equity[-1].equity_usd if equity else initial_equity_usd
 
+    stopped = [trade for trade in trades if trade.exit_reason in STOP_REASONS]
+    stop_slippage = [
+        (trade.stop_price - trade.exit_price) / trade.stop_price * 10_000
+        for trade in stopped
+        if trade.stop_price is not None and trade.stop_price > 0
+    ]
+
+    budgeted = [
+        trade
+        for trade in stopped
+        if trade.planned_risk_usd is not None and trade.planned_risk_usd > 0
+    ]
+    excesses = [
+        max(0.0, -trade.pnl_usd - trade.planned_risk_usd)
+        for trade in budgeted
+        if trade.pnl_usd < 0 and trade.planned_risk_usd is not None
+    ]
+    breaches = sum(1 for excess in excesses if excess > 0)
+
+    sorted_pnls = sorted(trade.pnl_usd for trade in trades)
+    if sorted_pnls:
+        tail = max(1, math.ceil(len(sorted_pnls) * 0.05))
+        expected_shortfall: float | None = sum(sorted_pnls[:tail]) / tail
+    else:
+        expected_shortfall = None
+
+    longest_streak = 0
+    current_streak = 0
+    for trade in trades:
+        if trade.pnl_usd < 0:
+            current_streak += 1
+            longest_streak = max(longest_streak, current_streak)
+        else:
+            current_streak = 0
+
+    traded_notional = sum(trade.entry_notional_usd + trade.exit_notional_usd for trade in trades)
+    mean_equity = (
+        sum(point.equity_usd for point in equity) / len(equity) if equity else initial_equity_usd
+    )
+    gross_before_costs = sum(
+        trade.pnl_usd + trade.fees_usd + trade.slippage_usd for trade in trades
+    )
+    total_fees = sum(trade.fees_usd for trade in trades)
+    total_slippage = sum(trade.slippage_usd for trade in trades)
+
     return Metrics(
         total_return=(final_equity - initial_equity_usd) / initial_equity_usd,
         final_equity_usd=final_equity,
@@ -137,7 +196,20 @@ def compute_metrics(
         winning_trades=len(wins),
         losing_trades=len(losses),
         time_in_market=(bars_in_market / total_bars) if total_bars else 0.0,
-        fees_usd=sum(trade.fees_usd for trade in trades),
-        slippage_usd=sum(trade.slippage_usd for trade in trades),
+        fees_usd=total_fees,
+        slippage_usd=total_slippage,
         low_confidence=trade_count < LOW_CONFIDENCE_TRADES,
+        stop_slippage_bps_mean=(sum(stop_slippage) / len(stop_slippage)) if stop_slippage else None,
+        stop_slippage_bps_worst=max(stop_slippage) if stop_slippage else None,
+        gap_loss_usd=sum(trade.gap_loss_usd for trade in trades),
+        risk_budget_breach_rate=(breaches / len(budgeted)) if budgeted else None,
+        worst_budget_excess_usd=max(excesses) if excesses else None,
+        turnover=(traded_notional / mean_equity) if mean_equity > 0 else 0.0,
+        cost_contribution=(
+            (total_fees + total_slippage) / gross_before_costs if gross_before_costs > 0 else None
+        ),
+        expected_shortfall_usd=expected_shortfall,
+        longest_losing_streak=longest_streak,
+        ambiguous_bars=ambiguous_bars,
+        forced_exit_count=sum(1 for trade in trades if trade.exit_reason is ExitReason.POOL_ENDED),
     )
