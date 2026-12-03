@@ -39,6 +39,8 @@ Written by the lane that produced the risk rulebook, stopped at commit `898241f`
 
 - `docs/risk-rulebook.md`: the risk engine implementation contract. A multi-asset, leverage-capable risk specification filtered down to this lab: nine of its fifteen acceptance tests kept as written, three adapted, three replaced by structural tests, and the rest rejected with a reason code so a judge gets an answer instead of a gap. Decided in `DECISIONS.md` entries 36 to 46. The additions over build doc 5.4 are portfolio heat, a weekly loss window, the drawdown ladder, six risk states, risk-budget breach metrics, and the rule that exits are never refused by the participation cap. Catalogue reason codes gained R8 and R9 for the two new `out` reasons.
 
+- `docs/research-framework.md`: the implementation contract for everything around the risk engine. A supplied ten-module, multi-asset research framework filtered to this product: point-in-time pool gating, a three-state fill ledger, partial fills as a participation haircut, the portfolio allocator and its policies, rolling walk-forward with optional refit, the parameter sweep and evaluation count, the PBO reporting gate, a seeded block bootstrap, regime segmentation, per-pool attribution, the run manifest with `reproduce`, and replay parity for paper sessions. Twenty acceptance tests and a twelve-step build order. `AGENTS.md` section 2.1 now points at it. Decided in `DECISIONS.md` entries 47 to 55, including reason code R10 for the missing calendar model.
+
 ## In progress
 
 - M2 engine loop. `engine/{types,costs,metrics,resample}.py` are landed with tests (commit `67c4c15`). Still to write: `engine/loop.py`, the signal-at-close and fill-at-next-open step, and the lookahead truncation test.
@@ -53,6 +55,7 @@ Written by the lane that produced the risk rulebook, stopped at commit `898241f`
 5. Add `risk/` as M3 in the order rulebook section 14 sets: equity and sizing first, then stops and gaps, then heat and the six states. Every acceptance test in rulebook section 12 exists before a limit is tuned.
 6. Add `ingest/universes.py` wiring: pool discovery and a frozen universe with `universe_hash` including dead pools, against fixtures until the key exists.
 7. Make the client plan-aware: pick the host and the header name from the key type (Pro key to `pro-api` with `x-cg-pro-api-key`, Demo key to `api` with `x-cg-demo-api-key`), so a judge can seed from the README with a free key. Map 10002, 10010 and 10011 to a plain message that names the mismatch.
+8. The research framework build order is `docs/research-framework.md` section 14. It starts at step 1, the run manifest and `reproduce`, which needs `engine/loop.py` landed first, so it follows the M2 and M3 lanes rather than competing with them. Steps 1 to 5 are the credibility floor: manifest, fill ledger, entry clamp, allocator, universe gating.
 
 ## Blocked
 

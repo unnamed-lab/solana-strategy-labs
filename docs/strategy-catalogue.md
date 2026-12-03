@@ -42,6 +42,7 @@ Every entry carries one tag. The tag is about this repo, not about whether the i
 | R7 | Needs multi-venue execution, low latency or an arbitrage leg. Simulation-only spot cannot demonstrate it. |
 | R8 | Needs a venue field the data layer does not carry: mark price, margin tier, minimum order value, borrow availability. |
 | R9 | Structurally absent by design. Adding a code path for it would break the simulation-only, spot-only boundary. |
+| R10 | Needs an exchange calendar, session, holiday, auction, settlement cycle or rollover model. Every venue here is 24/7, every timestamp is epoch UTC, and there is no settlement. |
 
 ### 0.3 Product constraints that filter every entry below
 
