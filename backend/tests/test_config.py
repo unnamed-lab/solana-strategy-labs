@@ -75,3 +75,32 @@ def test_defaults_are_conservative() -> None:
     assert settings.coingecko_budget_soft < settings.coingecko_budget_hard
     assert settings.coingecko_max_rpm <= 500
     assert settings.solana_network == "devnet"
+
+
+def test_the_plan_decides_the_host_and_the_header() -> None:
+    # given
+    pro = Settings(coingecko_plan="pro")
+    demo = Settings(coingecko_plan="demo")
+
+    # when / then
+    assert pro.coingecko_api_base == "https://pro-api.coingecko.com/api/v3"
+    assert pro.coingecko_key_header == "x-cg-pro-api-key"
+    assert demo.coingecko_api_base == "https://api.coingecko.com/api/v3"
+    assert demo.coingecko_key_header == "x-cg-demo-api-key"
+
+
+def test_an_explicit_base_url_still_wins_over_the_plan() -> None:
+    # given
+    settings = Settings(
+        coingecko_plan="demo",
+        coingecko_base_url="https://data.example.test/api/v3/",
+    )
+
+    # when / then
+    assert settings.coingecko_api_base == "https://data.example.test/api/v3"
+
+
+def test_an_unknown_plan_is_refused() -> None:
+    # given / when / then
+    with pytest.raises(ValueError):
+        Settings.model_validate({"coingecko_plan": "analyst"})

@@ -106,3 +106,10 @@ day it happens.
 74. A pool with no creation time is excluded once a window is set, and counted as `excluded_unknown_created_at`. With no window it is kept. The window is the claim, so a row that cannot be placed inside it cannot support that claim.
 75. The frozen universe document holds the criteria, the pool rows and the hash. Alive and dead counts are printed but never written into it: activity depends on which candles have been seeded and moves as data arrives, so embedding it would make a frozen artifact change.
 76. Extra pool facts (name, base and quote symbols, reserve and 24h volume) live in the existing `meta_json` column rather than new columns. No migration, and a parser or field change cannot break the candle tables that runs depend on.
+
+## Key plans, landed 3 Dec
+
+77. `COINGECKO_PLAN` (`pro` or `demo`) selects the host and the key header together: pro sends `x-cg-pro-api-key` to `pro-api.coingecko.com`, demo sends `x-cg-demo-api-key` to `api.coingecko.com`. A Pro key on the Demo host or the reverse is the most common setup mistake and the API answers with a bare 401, so the pair is derived from one value rather than left to two independent settings. `COINGECKO_BASE_URL` stays as an override for tests and a local proxy, and an empty value means derive.
+78. A refusal is translated into the setup mistake it represents. Documented codes 10002 (key rejected), 10010 (key lacks the plan) and 10011 (key expired) each produce one plain sentence with the fix, and the message carries no key, header or request URL. Anything else falls back to the first 200 characters of the body.
+79. Discovery refuses a demo plan before spending a call, because the megafilter needs Analyst. The message points at the two things a demo key can still do: seed candles for a known pool, and run the seeded demo from stored data.
+80. Tests never read the developer's `.env`. An autouse fixture sets the settings env file to none and clears the cached settings, so a real key cannot leak into a test and a developer's host cannot change an assertion. This is a correctness rule, not hygiene: the previous plan test failed on a machine with a real `.env`.

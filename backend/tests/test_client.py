@@ -613,3 +613,87 @@ async def test_discovery_counts_as_bulk_work_for_the_budget_guard(
     async with client:
         with pytest.raises(BudgetRefused):
             await client.discover_pools(UniverseCriteria())
+
+
+# Key plan ----------------------------------------------------------------
+
+
+async def test_a_demo_key_uses_the_demo_host_and_header(
+    settings: Settings, cache: CandleCache, ledger: ApiLedger
+) -> None:
+    # given
+    demo = settings.model_copy(update={"coingecko_plan": "demo", "coingecko_base_url": ""})
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=ohlcv_body(ALL_TS))
+
+    client = build_client(demo, cache, ledger, handler)
+
+    # when
+    async with client:
+        await client.fetch_pool_ohlcv(POOL, Timeframe.M15, start=0, end=9000)
+
+    # then
+    assert seen[0].headers["x-cg-demo-api-key"] == "placeholder-test-key"
+    assert "x-cg-pro-api-key" not in seen[0].headers
+    assert seen[0].url.host == "api.coingecko.com"
+
+
+async def test_a_plan_mismatch_names_the_plan_and_the_way_out(
+    settings: Settings, cache: CandleCache, ledger: ApiLedger
+) -> None:
+    # given
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            401,
+            json={
+                "status": {
+                    "error_code": 10010,
+                    "error_message": "Your plan does not include this endpoint",
+                }
+            },
+        )
+
+    client = build_client(settings, cache, ledger, handler)
+
+    # when / then
+    async with client:
+        with pytest.raises(CoinGeckoError) as caught:
+            await client.fetch_pool_ohlcv(POOL, Timeframe.M15, start=0, end=9000)
+    message = str(caught.value)
+    assert "not included in the pro plan" in message
+    assert "Analyst" in message
+
+
+async def test_an_expired_key_says_so(
+    settings: Settings, cache: CandleCache, ledger: ApiLedger
+) -> None:
+    # given
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, json={"status": {"error_code": 10011}})
+
+    client = build_client(settings, cache, ledger, handler)
+
+    # when / then
+    async with client:
+        with pytest.raises(CoinGeckoError) as caught:
+            await client.fetch_pool_ohlcv(POOL, Timeframe.M15, start=0, end=9000)
+    assert "expired" in str(caught.value)
+
+
+async def test_discovery_is_refused_on_a_demo_key_without_spending_a_call(
+    settings: Settings, cache: CandleCache, ledger: ApiLedger
+) -> None:
+    # given
+    demo = settings.model_copy(update={"coingecko_plan": "demo", "coingecko_base_url": ""})
+    calls: list[httpx.Request] = []
+    client = build_client(demo, cache, ledger, megafilter_handler({1: []}, calls=calls))
+
+    # when / then
+    async with client:
+        with pytest.raises(DiscoveryError) as caught:
+            await client.discover_pools(UniverseCriteria())
+    assert "Analyst" in str(caught.value)
+    assert calls == []

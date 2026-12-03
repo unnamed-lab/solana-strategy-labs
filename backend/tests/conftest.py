@@ -13,10 +13,17 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr
 
-from strategy_lab.config import Settings
+from strategy_lab.config import Settings, get_settings
 from strategy_lab.ingest.cache import CandleCache
 from strategy_lab.ingest.ledger import ApiLedger
 from strategy_lab.store import connect
+
+
+@pytest.fixture(autouse=True)
+def _never_read_the_developers_env_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A test must not pick up a real key or host from the working `.env`."""
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+    get_settings.cache_clear()
 
 
 @pytest.fixture

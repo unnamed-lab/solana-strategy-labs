@@ -8,9 +8,13 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PRO_BASE_URL = "https://pro-api.coingecko.com/api/v3"
+DEMO_BASE_URL = "https://api.coingecko.com/api/v3"
 
 
 def find_repo_root(start: Path | None = None) -> Path:
@@ -39,7 +43,8 @@ class Settings(BaseSettings):
     )
 
     coingecko_api_key: SecretStr | None = None
-    coingecko_base_url: str = "https://pro-api.coingecko.com/api/v3"
+    coingecko_plan: Literal["pro", "demo"] = "pro"
+    coingecko_base_url: str = ""
     coingecko_ws_url: str = "wss://stream.coingecko.com/v1"
     coingecko_budget_soft: int = 200_000
     coingecko_budget_hard: int = 350_000
@@ -66,6 +71,23 @@ class Settings(BaseSettings):
     @property
     def db_file(self) -> Path:
         return self.db_path if self.db_path.is_absolute() else find_repo_root() / self.db_path
+
+    @property
+    def coingecko_api_base(self) -> str:
+        """The host the key belongs to, or an explicit override.
+
+        A Pro key sent to the Demo host, or the other way round, is the most
+        common setup mistake, and the API answers with an unhelpful 401. The
+        plan decides the host and the header together so they cannot disagree.
+        """
+        override = self.coingecko_base_url.strip()
+        if override:
+            return override.rstrip("/")
+        return PRO_BASE_URL if self.coingecko_plan == "pro" else DEMO_BASE_URL
+
+    @property
+    def coingecko_key_header(self) -> str:
+        return "x-cg-pro-api-key" if self.coingecko_plan == "pro" else "x-cg-demo-api-key"
 
     @property
     def cache_path(self) -> Path:

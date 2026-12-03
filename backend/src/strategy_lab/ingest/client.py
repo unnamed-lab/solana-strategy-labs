@@ -180,7 +180,7 @@ class CoinGeckoClient:
         self._raw = RawStore(settings.cache_path / "http", enabled=store_raw)
         self._fixtures = FixtureStore(settings.cache_path / "fixtures")
         self._client = httpx.AsyncClient(
-            base_url=settings.coingecko_base_url.rstrip("/"),
+            base_url=settings.coingecko_api_base,
             timeout=httpx.Timeout(20.0, connect=10.0),
             transport=transport,
             headers={"Accept": "application/json"},
@@ -288,6 +288,12 @@ class CoinGeckoClient:
                 "Discovery needs a live key. Recorded pages are keyed by page and "
                 "window, so they cannot be replayed for a different window. Offline, "
                 "build the universe from the cached pool catalogue instead."
+            )
+        if self._settings.coingecko_plan != "pro":
+            raise DiscoveryError(
+                "Pool discovery uses the megafilter endpoint, which needs a Pro key on "
+                "the Analyst plan or above. A Demo key can still seed candles for a pool "
+                "you already know, and the seeded demo runs from stored data."
             )
 
         collected: list[PoolMeta] = []
@@ -482,8 +488,7 @@ class CoinGeckoClient:
                 continue
 
             raise CoinGeckoError(
-                f"CoinGecko refused the request for {label}: "
-                f"HTTP {response.status_code}. {_safe_detail(response)}",
+                self._refusal_message(response, label),
                 status=response.status_code,
             )
 
@@ -494,7 +499,43 @@ class CoinGeckoClient:
 
     def _auth_header(self) -> dict[str, str]:
         key = self._settings.require_api_key()
-        return {"x-cg-pro-api-key": key}
+        return {self._settings.coingecko_key_header: key}
+
+    def _refusal_message(self, response: httpx.Response, label: str) -> str:
+        """Name the setup mistake behind a refusal, without echoing the key."""
+        code, message = _error_status(response)
+        plan = self._settings.coingecko_plan
+        if code == 10002:
+            advice = "The API key was rejected. Check COINGECKO_API_KEY."
+        elif code == 10010:
+            advice = (
+                f"The key is valid but this endpoint is not included in the {plan} plan. "
+                "On-chain pool discovery needs a Pro key on the Analyst plan or above."
+            )
+        elif code == 10011:
+            advice = "The API key has expired. Renew it, then update COINGECKO_API_KEY."
+        else:
+            advice = message or _safe_detail(response)
+        return f"CoinGecko refused the request for {label}: HTTP {response.status_code}. {advice}"
+
+
+def _error_status(response: httpx.Response) -> tuple[int | None, str | None]:
+    """The documented error code and message, when the body carries them."""
+    try:
+        payload = response.json()
+    except ValueError:
+        return None, None
+    if not isinstance(payload, dict):
+        return None, None
+    status = payload.get("status")
+    if not isinstance(status, dict):
+        return None, None
+    code = status.get("error_code")
+    message = status.get("error_message")
+    return (
+        code if isinstance(code, int) and not isinstance(code, bool) else None,
+        message if isinstance(message, str) else None,
+    )
 
 
 def _safe_detail(response: httpx.Response) -> str:
