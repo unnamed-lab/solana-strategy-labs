@@ -215,3 +215,17 @@ def test_a_strategy_with_no_exit_reports_none() -> None:
 
     # then
     assert compiled.exit_at(0) is None
+
+
+def test_a_registry_indicator_with_several_parameters_compiles() -> None:
+    # given: the composed EMA state, which has no component and two parameters
+    compiled = compile_strategy(
+        strategy({"left": {"ind": "ema_cross", "fast": 2, "slow": 4}, "op": ">", "right": 0}),
+        bars_from_closes([1, 2, 3, 4, 5, 6]),
+    )
+
+    # when
+    series = compiled.indicator_series(IndicatorRef(ind="ema_cross", fast=2, slow=4))
+
+    # then
+    assert series == [None, None, None, 1.0, 1.0, 1.0]

@@ -141,6 +141,84 @@ def atr(
     return out
 
 
+@dataclass(frozen=True, slots=True)
+class Adx:
+    adx: Series
+    plus_di: Series
+    minus_di: Series
+
+
+def adx(
+    highs: Sequence[float],
+    lows: Sequence[float],
+    closes: Sequence[float],
+    period: int = 14,
+) -> Adx:
+    """Wilder's directional movement system.
+
+    The first smoothed sums cover bars 1 to `period`, so the DI pair starts at
+    index `period`. ADX is the Wilder average of DX, which needs `period` DX
+    values, so it starts at index `2 * period - 1`. A bar with no true range
+    reports zero directional pressure rather than dividing by zero.
+    """
+    _require_period(period)
+    _require_same_length(highs, lows, closes)
+
+    length = len(closes)
+    adx_out: Series = [None] * length
+    plus_out: Series = [None] * length
+    minus_out: Series = [None] * length
+    first_di = period
+    if length <= first_di:
+        return Adx(adx=adx_out, plus_di=plus_out, minus_di=minus_out)
+
+    ranges = true_range(highs, lows, closes)
+    true_sum = sum(ranges[1 : first_di + 1])
+    plus_sum = 0.0
+    minus_sum = 0.0
+    for index in range(1, first_di + 1):
+        up = highs[index] - highs[index - 1]
+        down = lows[index - 1] - lows[index]
+        if up > down and up > 0.0:
+            plus_sum += up
+        elif down > up and down > 0.0:
+            minus_sum += down
+
+    dx: dict[int, float] = {}
+
+    def record(index: int, true_total: float, plus_total: float, minus_total: float) -> None:
+        plus_di = 100.0 * plus_total / true_total if true_total > 0.0 else 0.0
+        minus_di = 100.0 * minus_total / true_total if true_total > 0.0 else 0.0
+        plus_out[index] = plus_di
+        minus_out[index] = minus_di
+        direction = plus_di + minus_di
+        dx[index] = 0.0 if direction == 0.0 else 100.0 * abs(plus_di - minus_di) / direction
+
+    record(first_di, true_sum, plus_sum, minus_sum)
+
+    for index in range(first_di + 1, length):
+        up = highs[index] - highs[index - 1]
+        down = lows[index - 1] - lows[index]
+        plus_move = up if up > down and up > 0.0 else 0.0
+        minus_move = down if down > up and down > 0.0 else 0.0
+        true_sum = true_sum - true_sum / period + ranges[index]
+        plus_sum = plus_sum - plus_sum / period + plus_move
+        minus_sum = minus_sum - minus_sum / period + minus_move
+        record(index, true_sum, plus_sum, minus_sum)
+
+    first_adx = 2 * period - 1
+    if length <= first_adx:
+        return Adx(adx=adx_out, plus_di=plus_out, minus_di=minus_out)
+
+    seed = sum(dx[index] for index in range(first_di, first_adx + 1)) / period
+    adx_out[first_adx] = seed
+    previous = seed
+    for index in range(first_adx + 1, length):
+        previous = (previous * (period - 1) + dx[index]) / period
+        adx_out[index] = previous
+    return Adx(adx=adx_out, plus_di=plus_out, minus_di=minus_out)
+
+
 def _apply_optional(
     series: Sequence[float | None], transform: Callable[[Sequence[float]], Series]
 ) -> Series:

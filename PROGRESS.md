@@ -4,9 +4,9 @@ Updated 3 Dec 2026. A fresh session should be able to resume from this file alon
 
 ## State
 
-`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 246 tests, secret scan, boundary check. Nothing is pushed.
+`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 298 tests, secret scan, boundary check. Nothing is pushed.
 
-The M2 and M3 lanes landed together in one slice: the rule compiler, the risk config and sizing module, the single-pool bar loop with the rulebook's intra-bar order, and their tests. The data layer (M1) is complete against fixtures. Live seeding still waits on a key in `.env`.
+The M2 and M3 lanes landed together in one slice: the rule compiler, the risk config and sizing module, the single-pool bar loop with the rulebook's intra-bar order, and their tests. The indicator registry then replaced the hardcoded indicator tables, so the DSL, the compiler and the generated reference all read one source. The data layer (M1) is complete against fixtures. Live seeding still waits on a key in `.env`.
 
 ## Before you touch the engine
 
@@ -31,8 +31,12 @@ The M2 and M3 lanes landed together in one slice: the rule compiler, the risk co
 - `risk/config.py`: `RiskConfig`, drawdown ladder with half-open bands, the six risk states, `config_hash()`. `risk/sizing.py`: the rulebook's sizing order, two-pass unit risk, caps applied in the documented sequence, `affordable_quantity` for the engine's post-fill cash trim.
 - `engine/loop.py`: `run_backtest` / `run_compiled`, the rulebook 6.5 intra-bar order, pending signal exits at the next open, pending entries filled at the next open, gap-first then intrabar stops, target, trailing ratchet, time exit, marked equity every bar, ambiguous-bar counting, forced `POOL_ENDED` exit that rewrites the final equity point, `result_hash()`.
 - `engine/metrics.py`: total return, max drawdown and duration, profit factor (null with a note when there are no losses), expected payoff, win rate, average and largest win and loss, holding time, time in market, fees and slippage paid, R multiples, stop slippage against the planned stop, gap-attributable loss, risk-budget breach rate, turnover, cost contribution, expected shortfall, losing streak, ambiguous bars, forced exits.
+- `strategy/registry/`: `IndicatorSpec` metadata, `ParamSpec` bounds and defaults, a registration gate (no duplicate, no INCREMENTAL spec without an update callable, no core spec without a passed audit), and `resolve_params` so the DSL and the compiler share one parameter contract. `registry/core.py` carries 15 specs; five are new: `ema_cross`, `ema_slope`, `adx` with DI plus and minus, `bollinger_pos`, `volume_spike`.
+- `strategy/registry/probe.py`: the causality probe. It recomputes every spec on prefixes of a deterministic series and fails if any published value moves, so "no lookahead" is a test rather than a claim. `test_registry.py` runs it over every registered name and proves it catches an indicator that reads the next bar.
+- `strategy/registry/render.py` and `__main__.py`: `python -m strategy_lab.strategy.registry docs` writes `docs/indicators.md` from the registry. `test_registry_docs.py` fails when the committed copy drifts, so the reference cannot describe an indicator the engine does not have.
+- `strategy/indicators.py`: `adx` (Wilder smoothing for true range, plus and minus DM, DI at `period`, ADX seed at `2 * period - 1`), pinned by hand-computed tests including a DI pair that meets in the middle.
 - `scripts/secret_scan.py` and `scripts/check_boundaries.py` (one door to CoinGecko, no trading SDKs, sizing only in `risk/`), both wired into `pnpm check`.
-- Tests, 246 total: interval maths, validation flags, cache idempotency and coverage, ledger and budget levels, limiter pacing and backoff, client paging, dedupe, retries, budget refusal, offline replay, key never in the URL, settings masking, hand-computed indicators, DSL hashing and errors, timeframe alignment, three-valued logic, the rulebook sizing cases, every cap, the golden 20-bar round trip, lookahead truncation, gap stops, ambiguous bars, forced exit, metrics.
+- Tests, 298 total: interval maths, validation flags, cache idempotency and coverage, ledger and budget levels, limiter pacing and backoff, client paging, dedupe, retries, budget refusal, offline replay, key never in the URL, settings masking, hand-computed indicators, DSL hashing and errors, timeframe alignment, three-valued logic, the rulebook sizing cases, every cap, the golden 20-bar round trip, lookahead truncation, gap stops, ambiguous bars, forced exit, metrics, registry metadata and parameter resolution, the causality probe for every spec, the generated reference, and ADX known answers.
 - `docs/strategy-catalogue.md`: the full strategy, pattern and indicator catalogue, annotated with a scope tag and a reason code per entry, plus a priority-ordered indicator backlog and the checklist for adding a strategy.
 - `docs/risk-rulebook.md`: the risk engine implementation contract (sizing order, bar order, ladder, states, metrics, reason codes).
 - `docs/research-framework.md`: the implementation contract for everything around the risk engine (manifest and `reproduce`, fill ledger, allocator, walk-forward, PBO, bootstrap, attribution, replay parity) with a twelve-step build order.
@@ -44,11 +48,10 @@ The M2 and M3 lanes landed together in one slice: the rule compiler, the risk co
 
 ## Next actions
 
-1. Add `strategy/registry/` per build doc section 14 and catalogue section 19: `IndicatorSpec` metadata, registration checks, the causality probe, and the existing indicator functions wrapped rather than rewritten. Start with backlog items 1 to 5 (`ema_cross`, `ema_slope`, `adx` with DI+ and DI-, `bollinger_pos`, `volume_spike`). `Evaluator._compute` gains a branch per name, so the registry and the evaluator must land together.
-2. Wire `ingest/universes.py` to pool discovery and a frozen universe with `universe_hash`, including dead pools, against fixtures until the key exists. Use `include_inactive_source` and `last_trade_timestamp` (decision 34) rather than inferring death from a quiet tail.
-3. M4 engine slice: a global timeline across pools, the allocator and its tiebreak, portfolio heat, splits at 60/20/20, the run manifest, `pnpm cli backtest` and `reproduce <runId>`. The manifest comes first in `docs/research-framework.md` section 14 and needs nothing new from the loop.
-4. Make the client plan-aware: pick host and header from the key type (Pro to `pro-api` with `x-cg-pro-api-key`, Demo to `api` with `x-cg-demo-api-key`), map 10002, 10010 and 10011 to a plain message that names the mismatch, so a judge can seed from the README with a free key.
-5. M5 web shell and the Lab screen against recorded run data, then M6 paper trading, M7 wallet and anchor, M8 hardening.
+1. Wire `ingest/universes.py` to pool discovery and a frozen universe with `universe_hash`, including dead pools, against fixtures until the key exists. Use `include_inactive_source` and `last_trade_timestamp` (decision 34) rather than inferring death from a quiet tail.
+2. M4 engine slice: a global timeline across pools, the allocator and its tiebreak, portfolio heat, splits at 60/20/20, the run manifest, `pnpm cli backtest` and `reproduce <runId>`. The manifest comes first in `docs/research-framework.md` section 14 and needs nothing new from the loop.
+3. Make the client plan-aware: pick host and header from the key type (Pro to `pro-api` with `x-cg-pro-api-key`, Demo to `api` with `x-cg-demo-api-key`), map 10002, 10010 and 10011 to a plain message that names the mismatch, so a judge can seed from the README with a free key.
+4. M5 web shell and the Lab screen against recorded run data, then M6 paper trading, M7 wallet and anchor, M8 hardening.
 
 ## Blocked
 

@@ -482,3 +482,22 @@ def test_a_percent_target_needs_no_stop_because_it_is_self_defined() -> None:
 
     # then
     assert parsed.stops.take_profit is not None
+
+
+def test_a_component_must_be_an_output_the_indicator_publishes() -> None:
+    # given: donchian publishes upper and lower, but not a middle line
+    entry = {
+        "left": {"ind": "donchian", "period": 20, "component": "middle"},
+        "op": ">",
+        "right": 0,
+    }
+
+    # when
+    with pytest.raises(ValidationError) as caught:
+        parse_strategy(with_entry(entry))
+
+    # then
+    message = format_errors(caught.value)[0].message
+    assert "no component" in message
+    assert "lower" in message
+    assert "upper" in message

@@ -19,6 +19,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from strategy_lab.strategy import registry
 from strategy_lab.timeframes import Timeframe
 
 SCHEMA_ID = "strategy/v1"
@@ -26,42 +27,10 @@ SCHEMA_ID = "strategy/v1"
 Operator = Literal[">", "<", ">=", "<=", "crossesAbove", "crossesBelow", "between"]
 PriceField = Literal["open", "high", "low", "close", "volume"]
 
-# Indicator parameters accepted in v1. The registry (build doc section 14) will
-# own this table later; keeping it here for now means the DSL cannot reference
-# maths the engine does not have.
-INDICATOR_PARAMS: dict[str, frozenset[str]] = {
-    "sma": frozenset({"period"}),
-    "ema": frozenset({"period"}),
-    "rsi": frozenset({"period"}),
-    "atr": frozenset({"period"}),
-    "donchian": frozenset({"period", "component"}),
-    "volSma": frozenset({"period"}),
-    "returns": frozenset({"period"}),
-    "macd": frozenset({"fast", "slow", "signal", "component"}),
-    "bbands": frozenset({"period", "deviations", "component"}),
-    "stoch": frozenset({"period", "smoothing", "component"}),
-}
-
-# Parameters that must be present rather than defaulted.
-REQUIRED_PARAMS: dict[str, frozenset[str]] = {
-    "sma": frozenset({"period"}),
-    "ema": frozenset({"period"}),
-    "rsi": frozenset({"period"}),
-    "atr": frozenset({"period"}),
-    "donchian": frozenset({"period"}),
-    "volSma": frozenset({"period"}),
-    "returns": frozenset({"period"}),
-    "macd": frozenset({"fast", "slow", "signal"}),
-    "bbands": frozenset({"period"}),
-    "stoch": frozenset({"period"}),
-}
-
-INDICATOR_COMPONENTS: dict[str, frozenset[str]] = {
-    "donchian": frozenset({"upper", "middle", "lower"}),
-    "macd": frozenset({"line", "signal", "histogram"}),
-    "bbands": frozenset({"upper", "middle", "lower"}),
-    "stoch": frozenset({"k", "d"}),
-}
+# Indicator names, parameters and components come from the registry (build doc
+# section 14), so a rule can only reference maths the engine carries. The DSL
+# exposes one parameter slot per registry parameter name; an indicator that needs
+# a new kind of parameter adds it here and in the registry together.
 
 SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 
@@ -85,22 +54,10 @@ class IndicatorRef(BaseModel):
 
     @model_validator(mode="after")
     def check_known_indicator(self) -> IndicatorRef:
-        if self.ind not in INDICATOR_PARAMS:
-            known = ", ".join(sorted(INDICATOR_PARAMS))
-            raise ValueError(f"unknown indicator {self.ind!r}. Known indicators: {known}")
+        spec = registry.get(self.ind)
 
-        supplied = {name for name, value in self.param_map().items() if value is not None}
-        accepted = INDICATOR_PARAMS[self.ind]
-        unexpected = supplied - accepted
-        if unexpected:
-            raise ValueError(
-                f"{self.ind} does not take {', '.join(sorted(unexpected))}. "
-                f"Accepted: {', '.join(sorted(accepted)) or 'none'}"
-            )
-
-        missing = REQUIRED_PARAMS[self.ind] - supplied
-        if missing:
-            raise ValueError(f"{self.ind} needs {', '.join(sorted(missing))}")
+        supplied = {name: value for name, value in self.param_map().items() if value is not None}
+        registry.resolve_params(spec, supplied)
 
         if (
             self.ind == "macd"
@@ -110,8 +67,8 @@ class IndicatorRef(BaseModel):
         ):
             raise ValueError(f"macd fast ({self.fast}) must be shorter than slow ({self.slow})")
 
-        components = INDICATOR_COMPONENTS.get(self.ind)
-        if components is not None:
+        components = spec.component_outputs
+        if components:
             if self.component is None:
                 raise ValueError(
                     f"{self.ind} needs a component. Choose one of: {', '.join(sorted(components))}"

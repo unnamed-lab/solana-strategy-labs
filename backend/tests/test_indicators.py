@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from strategy_lab.strategy.indicators import (
+    adx,
     atr,
     bollinger,
     donchian,
@@ -252,3 +253,72 @@ def test_mismatched_series_lengths_are_rejected() -> None:
         true_range([1.0, 2.0], [1.0], [1.0, 2.0])
     with pytest.raises(ValueError):
         donchian([1.0, 2.0], [1.0])
+
+
+def test_adx_pins_the_wilder_seed_and_smoothing() -> None:
+    # given: two quiet rises, then a fall with a wide range
+    highs = [10.0, 11.0, 12.0, 11.0, 9.0]
+    lows = [9.0, 10.0, 11.0, 10.0, 7.0]
+    closes = [9.5, 10.5, 11.5, 10.5, 7.5]
+
+    # when
+    result = adx(highs, lows, closes, 2)
+
+    # then: the DI pair starts at bar 2 and ADX at bar 3.
+    # Bars 1 and 2 each add one unit of +DM against 1.5 of true range, so the
+    # seed is 2 / 3; bar 3 adds -DM instead, so the pair meets at 1 / 3 each.
+    assert result.plus_di[:2] == [None, None]
+    assert result.plus_di[2] == pytest.approx(200.0 / 3.0)
+    assert result.plus_di[3] == pytest.approx(100.0 / 3.0)
+    assert result.minus_di[3] == pytest.approx(100.0 / 3.0)
+    assert result.plus_di[4] == pytest.approx(10.0)
+    assert result.minus_di[4] == pytest.approx(70.0)
+
+    # ADX averages DX: 100, then 0 (DI pair level), then 75
+    assert result.adx[2] is None
+    assert result.adx[3] == pytest.approx(50.0)
+    assert result.adx[4] == pytest.approx(62.5)
+
+
+def test_adx_is_one_hundred_in_a_clean_uptrend() -> None:
+    # given: closes at the high, so every true range equals the step and no bar gaps
+    highs = [10.0, 11.0, 12.0, 13.0, 14.0, 15.0]
+    lows = [9.0, 10.0, 11.0, 12.0, 13.0, 14.0]
+    closes = [10.0, 11.0, 12.0, 13.0, 14.0, 15.0]
+
+    # when
+    result = adx(highs, lows, closes, 3)
+
+    # then
+    assert result.adx[:5] == [None, None, None, None, None]
+    assert result.adx[5] == pytest.approx(100.0)
+    assert result.plus_di[3] == pytest.approx(100.0)
+    assert result.minus_di[3] == pytest.approx(0.0)
+
+
+def test_adx_is_zero_when_nothing_moves() -> None:
+    # given
+    flat = [10.0] * 7
+
+    # when
+    result = adx(flat, flat, flat, 3)
+
+    # then
+    assert result.adx[5] == pytest.approx(0.0)
+    assert result.plus_di[3] == pytest.approx(0.0)
+    assert result.minus_di[3] == pytest.approx(0.0)
+
+
+def test_adx_keeps_the_input_length_when_the_history_is_short() -> None:
+    # given
+    highs = [10.0, 11.0]
+    lows = [9.0, 10.0]
+    closes = [9.5, 10.5]
+
+    # when
+    result = adx(highs, lows, closes, 14)
+
+    # then
+    assert result.adx == [None, None]
+    assert result.plus_di == [None, None]
+    assert result.minus_di == [None, None]

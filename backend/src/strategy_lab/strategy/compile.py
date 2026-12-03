@@ -18,7 +18,7 @@ from itertools import pairwise
 
 from strategy_lab.ingest.models import Candle
 from strategy_lab.resample import ResampledSeries, resample
-from strategy_lab.strategy import indicators
+from strategy_lab.strategy import registry
 from strategy_lab.strategy.indicators import Series
 from strategy_lab.strategy.schema import (
     AtrStop,
@@ -41,63 +41,29 @@ PRICE_ATTRIBUTES: dict[str, str] = {
 }
 
 
-def _period(ref: IndicatorRef) -> int:
-    if ref.period is None:  # guaranteed by the schema
-        raise ValueError(f"{ref.ind} needs a period")
-    return ref.period
+def _supplied(ref: IndicatorRef) -> dict[str, int | float]:
+    return {name: value for name, value in ref.param_map().items() if value is not None}
 
 
-def _component(component: str | None, options: dict[str, Series]) -> Series:
-    if component is None:  # guaranteed by the schema
-        raise ValueError("this indicator needs a component")
-    series = options.get(component)
-    if series is None:
-        raise ValueError(f"unknown component {component!r}")
-    return series
+def _output_name(spec: registry.IndicatorSpec, component: str | None) -> str:
+    components = spec.component_outputs
+    if not components:
+        return spec.outputs[0]
+    if component is None or component not in components:
+        raise ValueError(f"{spec.name} needs one of: {', '.join(sorted(components))}")
+    return component
 
 
-def _compute(ref: IndicatorRef, candles: Sequence[Candle]) -> Series:
-    """The one place an indicator name becomes maths."""
-    closes = [candle.c for candle in candles]
-    highs = [candle.h for candle in candles]
-    lows = [candle.l for candle in candles]
-    volumes = [candle.v for candle in candles]
-    ind = ref.ind
-
-    if ind == "sma":
-        return indicators.sma(closes, _period(ref))
-    if ind == "ema":
-        return indicators.ema(closes, _period(ref))
-    if ind == "rsi":
-        return indicators.rsi(closes, _period(ref))
-    if ind == "atr":
-        return indicators.atr(highs, lows, closes, _period(ref))
-    if ind == "volSma":
-        return indicators.volume_sma(volumes, _period(ref))
-    if ind == "returns":
-        return indicators.returns(closes, _period(ref))
-    if ind == "donchian":
-        channel = indicators.donchian(highs, lows, _period(ref))
-        return _component(ref.component, {"upper": channel.upper, "lower": channel.lower})
-    if ind == "macd":
-        if ref.fast is None or ref.slow is None or ref.signal is None:
-            raise ValueError("macd needs fast, slow and signal periods")
-        macd = indicators.macd(closes, ref.fast, ref.slow, ref.signal)
-        return _component(
-            ref.component,
-            {"line": macd.line, "signal": macd.signal, "histogram": macd.histogram},
-        )
-    if ind == "bbands":
-        envelopes = indicators.bollinger(closes, _period(ref), ref.deviations or 2.0)
-        return _component(
-            ref.component,
-            {"upper": envelopes.upper, "middle": envelopes.middle, "lower": envelopes.lower},
-        )
-    if ind == "stoch":
-        stoch = indicators.stochastic(highs, lows, closes, _period(ref), ref.smoothing or 3)
-        return _component(ref.component, {"k": stoch.k, "d": stoch.d})
-
-    raise ValueError(f"no maths registered for {ind!r}")
+def _compute(
+    spec: registry.IndicatorSpec,
+    params: dict[str, registry.ParamValue],
+    component: str | None,
+    candles: Sequence[Candle],
+) -> Series:
+    """The one place an indicator spec becomes maths."""
+    implementation = registry.implementation_for(spec)
+    outputs = implementation.batch(candles, params)
+    return outputs[_output_name(spec, component)]
 
 
 class Evaluator:
@@ -124,25 +90,28 @@ class Evaluator:
         return values
 
     def series(self, ref: IndicatorRef) -> Series:
+        spec = registry.get(ref.ind)
+        params = registry.resolve_params(spec, _supplied(ref))
         frame = ref.tf or self.base
         key = (
-            ref.ind,
+            spec.name,
+            spec.version,
             frame.value,
             ref.component,
-            tuple(sorted((name, value) for name, value in ref.param_map().items() if value)),
+            tuple(sorted(params.items())),
         )
         cached = self._series.get(key)
         if cached is not None:
             return cached
 
         if frame is self.base:
-            computed = _compute(ref, self.candles)
+            computed = _compute(spec, params, ref.component, self.candles)
         else:
             resampled = self._resampled.get(frame)
             if resampled is None:
                 resampled = resample(self.candles, self.base, frame)
                 self._resampled[frame] = resampled
-            coarse = _compute(ref, resampled.candles)
+            coarse = _compute(spec, params, ref.component, resampled.candles)
             computed = [None] * len(self.candles)
             for index, candle in enumerate(self.candles):
                 position = resampled.index_closed_at(candle.ts)
