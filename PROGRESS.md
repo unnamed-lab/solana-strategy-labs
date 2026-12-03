@@ -4,9 +4,9 @@ Updated 3 Dec 2026. A fresh session should be able to resume from this file alon
 
 ## State
 
-`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 298 tests, secret scan, boundary check. Nothing is pushed.
+`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 331 tests, secret scan, boundary check. Nothing is pushed.
 
-The M2 and M3 lanes landed together in one slice: the rule compiler, the risk config and sizing module, the single-pool bar loop with the rulebook's intra-bar order, and their tests. The indicator registry then replaced the hardcoded indicator tables, so the DSL, the compiler and the generated reference all read one source. The data layer (M1) is complete against fixtures. Live seeding still waits on a key in `.env`.
+The M2 and M3 lanes landed together in one slice: the rule compiler, the risk config and sizing module, the single-pool bar loop with the rulebook's intra-bar order, and their tests. The indicator registry then replaced the hardcoded indicator tables, so the DSL, the compiler and the generated reference all read one source. Universe discovery followed: pools are found by creation time through the megafilter, filtered locally so dead pools survive, frozen with a hash and stored in SQLite. The data layer (M1) is complete against fixtures. Live seeding still waits on a key in `.env`.
 
 ## Before you touch the engine
 
@@ -17,6 +17,13 @@ The M2 and M3 lanes landed together in one slice: the rule compiler, the risk co
 5. The engine does no sizing arithmetic. It calls `risk/sizing.py`, and `scripts/check_boundaries.py` fails the build if any other module names a sizing type or `quantity_increment`.
 6. A signal is decided on a closed bar and filled at the next bar's open. `_entry` uses `signal_index = index - 1` for ATR reads; using `index` would be lookahead.
 7. Do not tune a limit to improve a historical result. The order in `docs/risk-rulebook.md` section 14 is equity and sizing, then stops and gaps, then heat and the six states, then halt behaviour in the paper loop, then stress and reporting.
+
+## Before you touch discovery
+
+1. Never send `reserve_in_usd_min` or a volume filter to the API. It filters on today, which removes exactly the pools that died. Decision 73.
+2. A pool without a creation time is excluded when a window is set, and counted. Do not quietly keep it. Decision 74.
+3. `reserve_usd` and `volume_h24_usd` in the pool row are running maxima, not the latest snapshot. Lowering them on a later discovery pass would erase the fact that the pool was once liquid.
+4. `universe --offline` reads the cached catalogue. It does not replay pages, because page numbers are not a cursor over a window. Decision 71.
 
 ## Done
 
@@ -36,11 +43,12 @@ The M2 and M3 lanes landed together in one slice: the rule compiler, the risk co
 - `strategy/registry/render.py` and `__main__.py`: `python -m strategy_lab.strategy.registry docs` writes `docs/indicators.md` from the registry. `test_registry_docs.py` fails when the committed copy drifts, so the reference cannot describe an indicator the engine does not have.
 - `strategy/indicators.py`: `adx` (Wilder smoothing for true range, plus and minus DM, DI at `period`, ADX seed at `2 * period - 1`), pinned by hand-computed tests including a DI pair that meets in the middle.
 - `scripts/secret_scan.py` and `scripts/check_boundaries.py` (one door to CoinGecko, no trading SDKs, sizing only in `risk/`), both wired into `pnpm check`.
-- Tests, 298 total: interval maths, validation flags, cache idempotency and coverage, ledger and budget levels, limiter pacing and backoff, client paging, dedupe, retries, budget refusal, offline replay, key never in the URL, settings masking, hand-computed indicators, DSL hashing and errors, timeframe alignment, three-valued logic, the rulebook sizing cases, every cap, the golden 20-bar round trip, lookahead truncation, gap stops, ambiguous bars, forced exit, metrics, registry metadata and parameter resolution, the causality probe for every spec, the generated reference, and ADX known answers.
+- Tests, 331 total: interval maths, validation flags, cache idempotency and coverage, ledger and budget levels, limiter pacing and backoff, client paging, dedupe, retries, budget refusal, offline replay, key never in the URL, settings masking, hand-computed indicators, DSL hashing and errors, timeframe alignment, three-valued logic, the rulebook sizing cases, every cap, the golden 20-bar round trip, lookahead truncation, gap stops, ambiguous bars, forced exit, metrics, registry metadata and parameter resolution, the causality probe for every spec, the generated reference, ADX known answers, megafilter parsing, local selection and its counters, discovery paging stop conditions, and the `universe` command dry run, offline freeze and activity split.
 - `docs/strategy-catalogue.md`: the full strategy, pattern and indicator catalogue, annotated with a scope tag and a reason code per entry, plus a priority-ordered indicator backlog and the checklist for adding a strategy.
 - `docs/risk-rulebook.md`: the risk engine implementation contract (sizing order, bar order, ladder, states, metrics, reason codes).
 - `docs/research-framework.md`: the implementation contract for everything around the risk engine (manifest and `reproduce`, fill ledger, allocator, walk-forward, PBO, bootstrap, attribution, replay parity) with a twelve-step build order.
 - The five open CoinGecko questions are answered in `DECISIONS.md` entries 25 to 29, with six follow-on facts in 30 to 35. Two gaps surfaced: the client only speaks the Pro API, and the Demo plan has no WebSocket.
+- Universe discovery: `ingest/pools.py` parses the megafilter page with pydantic at the boundary, reports bad rows instead of repairing them, and selects locally with counters for every exclusion. `CoinGeckoClient.discover_pools` pages newest first and stops on a short page, on the window edge, or at the cap. The pool catalogue keeps name, symbols, reserve and 24h volume in `meta_json`, with reserve and volume as running maxima. `CandleCache` gained `iter_pools`, `last_bar_ts`, `save_universe` and `get_universe`. `pnpm universe` prints the call plan, freezes the universe, writes an optional JSON document, and reports alive, dead and unknown from cached bars. Decision 34 was corrected: `include_inactive_source` is not on the endpoints we use and no pool object carries `last_trade_timestamp`.
 
 ## In progress
 
@@ -48,9 +56,9 @@ The M2 and M3 lanes landed together in one slice: the rule compiler, the risk co
 
 ## Next actions
 
-1. Wire `ingest/universes.py` to pool discovery and a frozen universe with `universe_hash`, including dead pools, against fixtures until the key exists. Use `include_inactive_source` and `last_trade_timestamp` (decision 34) rather than inferring death from a quiet tail.
-2. M4 engine slice: a global timeline across pools, the allocator and its tiebreak, portfolio heat, splits at 60/20/20, the run manifest, `pnpm cli backtest` and `reproduce <runId>`. The manifest comes first in `docs/research-framework.md` section 14 and needs nothing new from the loop.
-3. Make the client plan-aware: pick host and header from the key type (Pro to `pro-api` with `x-cg-pro-api-key`, Demo to `api` with `x-cg-demo-api-key`), map 10002, 10010 and 10011 to a plain message that names the mismatch, so a judge can seed from the README with a free key.
+1. M4 engine slice: a global timeline across pools, the allocator and its tiebreak, portfolio heat, splits at 60/20/20, the run manifest, `pnpm cli backtest` and `reproduce <runId>`. The manifest comes first in `docs/research-framework.md` section 14 and needs nothing new from the loop.
+2. Make the client plan-aware: pick host and header from the key type (Pro to `pro-api` with `x-cg-pro-api-key`, Demo to `api` with `x-cg-demo-api-key`), map 10002, 10010 and 10011 to a plain message that names the mismatch, so a judge can seed candles from the README with a free key. Discovery stays Analyst-only and the README says so.
+3. With the key in `.env`: run `pnpm universe --days 90 --yes`, then seed candles for a small slice of it and prove a second run makes zero calls.
 4. M5 web shell and the Lab screen against recorded run data, then M6 paper trading, M7 wallet and anchor, M8 hardening.
 
 ## Blocked

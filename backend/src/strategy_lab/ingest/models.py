@@ -39,6 +39,14 @@ class Candle:
 
 @dataclass(frozen=True, slots=True)
 class PoolMeta:
+    """A pool the lab knows about.
+
+    `reserve_usd` and `volume_h24_usd` are the best values ever observed, not
+    the latest ones. A universe filter that used the latest reserve would drop
+    the pools that died, which is the survivorship bias this project exists to
+    remove.
+    """
+
     pool_id: str
     network: str
     address: str
@@ -46,6 +54,11 @@ class PoolMeta:
     base_token: str | None = None
     quote_token: str | None = None
     created_at: int | None = None
+    name: str | None = None
+    base_symbol: str | None = None
+    quote_symbol: str | None = None
+    reserve_usd: float | None = None
+    volume_h24_usd: float | None = None
 
 
 @dataclass(frozen=True, slots=True)

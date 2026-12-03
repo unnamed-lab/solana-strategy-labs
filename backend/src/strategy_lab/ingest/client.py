@@ -24,7 +24,17 @@ from strategy_lab.config import Settings
 from strategy_lab.ingest.cache import CandleCache
 from strategy_lab.ingest.ledger import ApiLedger, BudgetGuard
 from strategy_lab.ingest.limiter import RetryPolicy, TokenBucket, parse_retry_after
-from strategy_lab.ingest.models import Candle, Interval, PoolQuality, Timeframe
+from strategy_lab.ingest.models import Candle, Interval, PoolMeta, PoolQuality, Timeframe
+from strategy_lab.ingest.pools import (
+    MAX_PAGES,
+    MEGAFILTER_PATH,
+    PAGE_SIZE,
+    DiscoveryError,
+    DiscoveryOutcome,
+    discovery_params,
+    parse_pool_page,
+)
+from strategy_lab.ingest.universes import UniverseCriteria
 from strategy_lab.ingest.validate import validate_candles
 
 log = structlog.get_logger(__name__)
@@ -259,6 +269,82 @@ class CoinGeckoClient:
             notes=tuple(notes),
         )
 
+    async def discover_pools(
+        self,
+        criteria: UniverseCriteria,
+        *,
+        max_pages: int = MAX_PAGES,
+        allow_over_soft_budget: bool = False,
+    ) -> DiscoveryOutcome:
+        """Read the megafilter newest first, until the window is covered.
+
+        The API pages forwards only and sorts by creation time, so the stop
+        condition is the oldest creation time on the page, not a timestamp
+        cursor. No reserve or volume filter is sent: either would remove the
+        pools that stopped trading, which are the ones worth testing on.
+        """
+        if self._offline:
+            raise DiscoveryError(
+                "Discovery needs a live key. Recorded pages are keyed by page and "
+                "window, so they cannot be replayed for a different window. Offline, "
+                "build the universe from the cached pool catalogue instead."
+            )
+
+        collected: list[PoolMeta] = []
+        seen: set[str] = set()
+        skipped: list[str] = []
+        pages = 0
+
+        for page_number in range(1, max_pages + 1):
+            self._guard.check(essential=False, allow_over_soft=allow_over_soft_budget)
+            params: dict[str, QueryValue] = dict(discovery_params(criteria, page_number))
+            key = RawStore.key_of(MEGAFILTER_PATH, params)
+            payload = await self._request_payload(
+                MEGAFILTER_PATH, params, key, label=f"pool discovery page {page_number}"
+            )
+            parsed = parse_pool_page(payload)
+            pages += 1
+            skipped.extend(parsed.skipped)
+
+            for pool in parsed.pools:
+                if pool.pool_id in seen:
+                    continue
+                seen.add(pool.pool_id)
+                collected.append(pool)
+                self._cache.upsert_pool(pool)
+
+            if len(collected) >= criteria.max_pools:
+                collected = collected[: criteria.max_pools]
+                break
+            if parsed.size < PAGE_SIZE:
+                break
+            oldest = min(
+                (pool.created_at for pool in parsed.pools if pool.created_at is not None),
+                default=None,
+            )
+            if (
+                criteria.created_after is not None
+                and oldest is not None
+                and oldest < criteria.created_after
+            ):
+                break
+        else:
+            return DiscoveryOutcome(
+                pools=tuple(collected),
+                pages=pages,
+                api_calls=pages,
+                skipped=tuple(skipped),
+                truncated=True,
+            )
+
+        return DiscoveryOutcome(
+            pools=tuple(collected),
+            pages=pages,
+            api_calls=pages,
+            skipped=tuple(skipped),
+            truncated=False,
+        )
+
     # Internals -------------------------------------------------------------
 
     async def _fetch_interval(
@@ -327,6 +413,12 @@ class CoinGeckoClient:
     async def _request_ohlcv(
         self, path: str, params: dict[str, QueryValue], key: str, *, pool_id: str
     ) -> list[list[float]]:
+        payload = await self._request_payload(path, params, key, label=f"pool {pool_id}")
+        return _parse_ohlcv(payload, pool_id=pool_id)
+
+    async def _request_payload(
+        self, path: str, params: dict[str, QueryValue], key: str, *, label: str
+    ) -> object:
         if self._offline:
             payload = self._raw.load(key) or self._fixtures.load(key)
             if payload is None:
@@ -335,7 +427,7 @@ class CoinGeckoClient:
                     "Record it once with a key, or add a fixture."
                 )
             self._ledger.record(endpoint=path, params_hash=key, status="offline", source="fixture")
-            return _parse_ohlcv(payload, pool_id=pool_id)
+            return payload
 
         params_hash = key
         attempt = 0
@@ -356,7 +448,7 @@ class CoinGeckoClient:
                     )
                     log.warning(
                         "coingecko.transport_error",
-                        pool_id=pool_id,
+                        target=label,
                         attempt=attempt,
                         error=type(exc).__name__,
                     )
@@ -371,13 +463,13 @@ class CoinGeckoClient:
             if response.status_code == 200:
                 payload = response.json()
                 self._raw.save(key, payload)
-                return _parse_ohlcv(payload, pool_id=pool_id)
+                return payload
 
             if self._retry.is_retryable(response.status_code):
                 retry_after = parse_retry_after(response.headers.get("retry-after"))
                 log.warning(
                     "coingecko.retryable_status",
-                    pool_id=pool_id,
+                    target=label,
                     status=response.status_code,
                     attempt=attempt,
                 )
@@ -390,13 +482,13 @@ class CoinGeckoClient:
                 continue
 
             raise CoinGeckoError(
-                f"CoinGecko refused the request for pool {pool_id}: "
+                f"CoinGecko refused the request for {label}: "
                 f"HTTP {response.status_code}. {_safe_detail(response)}",
                 status=response.status_code,
             )
 
         raise CoinGeckoError(
-            f"CoinGecko failed for pool {pool_id} after {attempt} attempts: {last_error}",
+            f"CoinGecko failed for {label} after {attempt} attempts: {last_error}",
             status=getattr(last_error, "status", None),
         )
 

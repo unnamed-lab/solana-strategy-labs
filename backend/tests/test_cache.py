@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import sqlite3
+
 from strategy_lab.ingest.cache import CandleCache
 from strategy_lab.ingest.models import Candle, CandleFlag, Interval, PoolMeta, Timeframe
+from strategy_lab.ingest.universes import UniverseCriteria, make_universe
 
 
 def bar(ts: int, price: float = 1.0, *, flags: int = 0) -> Candle:
@@ -116,3 +119,90 @@ def test_pool_metadata_upserts_without_losing_known_fields(cache: CandleCache) -
 def test_unknown_pool_returns_none(cache: CandleCache) -> None:
     # given / when / then
     assert cache.get_pool("missing") is None
+
+
+# Pool catalogue and universes ---------------------------------------------
+
+
+def full_pool(*, reserve_usd: float = 10.0, volume_h24_usd: float = 5.0) -> PoolMeta:
+    return PoolMeta(
+        pool_id="p",
+        network="solana",
+        address="ADDRESS",
+        dex="orca",
+        base_token="BASE",
+        quote_token="QUOTE",
+        created_at=1_700_000_000,
+        name="BONK / SOL",
+        base_symbol="BONK",
+        quote_symbol="SOL",
+        reserve_usd=reserve_usd,
+        volume_h24_usd=volume_h24_usd,
+    )
+
+
+def test_pool_metadata_round_trips_with_its_extra_fields(cache: CandleCache) -> None:
+    # given
+    meta = full_pool()
+
+    # when
+    cache.upsert_pool(meta)
+
+    # then
+    assert cache.get_pool("p") == meta
+    assert cache.iter_pools() == [meta]
+
+
+def test_the_best_reserve_ever_seen_is_kept(cache: CandleCache) -> None:
+    # given
+    cache.upsert_pool(full_pool(reserve_usd=100.0, volume_h24_usd=10.0))
+
+    # when
+    cache.upsert_pool(full_pool(reserve_usd=50.0, volume_h24_usd=30.0))
+
+    # then
+    stored = cache.get_pool("p")
+    assert stored is not None
+    assert stored.reserve_usd == 100.0
+    assert stored.volume_h24_usd == 30.0
+
+
+def test_a_corrupt_metadata_blob_does_not_hide_the_pool(
+    cache: CandleCache, connection: sqlite3.Connection
+) -> None:
+    # given
+    cache.upsert_pool(full_pool())
+    connection.execute("UPDATE pools SET meta_json = 'not json' WHERE pool_id = 'p'")
+
+    # when
+    stored = cache.get_pool("p")
+
+    # then
+    assert stored is not None
+    assert stored.address == "ADDRESS"
+    assert stored.name is None
+
+
+def test_last_bar_ts_groups_by_pool_and_timeframe(cache: CandleCache) -> None:
+    # given
+    cache.upsert_candles("a", Timeframe.M15, [bar(0), bar(900)])
+    cache.upsert_candles("b", Timeframe.M15, [bar(1800)])
+    cache.upsert_candles("a", Timeframe.H1, [bar(7200)])
+
+    # when
+    latest = cache.last_bar_ts(Timeframe.M15)
+
+    # then
+    assert latest == {"a": 900, "b": 1800}
+
+
+def test_a_frozen_universe_reads_back_unchanged(cache: CandleCache) -> None:
+    # given
+    criteria = UniverseCriteria(created_after=1, dexes=("orca",), max_pools=5)
+    universe = make_universe(criteria, ["b", "a"], created_at=123)
+
+    # when
+    cache.save_universe(universe)
+
+    # then
+    assert cache.get_universe(universe.id) == universe

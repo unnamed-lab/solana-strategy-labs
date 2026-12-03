@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import sys
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 import structlog
@@ -20,6 +22,14 @@ from strategy_lab.ingest.cache import CandleCache
 from strategy_lab.ingest.client import CoinGeckoClient
 from strategy_lab.ingest.ledger import ApiLedger
 from strategy_lab.ingest.models import PoolMeta, Timeframe
+from strategy_lab.ingest.pools import PAGE_SIZE, DiscoveryError, discovery_plan, select_pools
+from strategy_lab.ingest.universes import (
+    UniverseCriteria,
+    dead_fraction,
+    make_universe,
+    split_by_activity,
+    universe_document,
+)
 from strategy_lab.store import connect
 from strategy_lab.strategy.schema import format_errors, parse_strategy_json
 
@@ -105,6 +115,114 @@ async def _seed(args: argparse.Namespace) -> int:
     return 0
 
 
+def _stamp(ts: int) -> str:
+    return datetime.fromtimestamp(ts, tz=UTC).strftime("%Y-%m-%d %H:%M UTC")
+
+
+def _write_json(target: Path, document: dict[str, object]) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+
+
+async def _universe(args: argparse.Namespace) -> int:
+    settings, cache, ledger = _build(args)
+    now = int(time.time())
+    created_after = args.after if args.after is not None else now - args.days * 86_400
+    criteria = UniverseCriteria(
+        dexes=tuple(args.dex),
+        created_after=created_after,
+        created_before=args.before,
+        min_liquidity_usd_seen=args.min_liquidity,
+        max_pools=args.max_pools,
+    )
+
+    dexes = ", ".join(criteria.dexes) if criteria.dexes else "any"
+    print(f"Window: {_stamp(created_after)} to {_stamp(args.before or now)}")
+    print(
+        f"Criteria: {criteria.network}, dexes {dexes}, "
+        f"reserve ever seen at least ${criteria.min_liquidity_usd_seen or 0:,.0f}, "
+        f"at most {criteria.max_pools} pools"
+    )
+
+    if args.offline:
+        catalogue = cache.iter_pools()
+        if not catalogue:
+            print("No cached pools. Run once without --offline to discover them.")
+            return 2
+        print(f"Catalogue: {len(catalogue):,} cached pool(s), no calls spent")
+        candidates: tuple[PoolMeta, ...] = tuple(catalogue)
+        api_calls = 0
+    else:
+        plan = discovery_plan(criteria)
+        print(f"Estimated API calls: {plan.calls} ({plan.pages} page(s) of {PAGE_SIZE})")
+        print(f"Plan needed: CoinGecko {plan.required_plan} or above.")
+        print(f"Note: {plan.note}")
+        if not args.yes:
+            print("\nDry run. Re-run with --yes to spend the estimated calls.")
+            return 0
+        try:
+            async with CoinGeckoClient(settings, cache, ledger) as client:
+                discovery = await client.discover_pools(
+                    criteria, allow_over_soft_budget=args.allow_over_soft
+                )
+        except DiscoveryError as exc:
+            print(f"Discovery refused: {exc}")
+            return 1
+        candidates = discovery.pools
+        api_calls = discovery.api_calls
+        if discovery.truncated:
+            print("Warning: the page cap was reached, so the window is not fully covered.")
+        for note in discovery.skipped[:5]:
+            print(f"  skipped: {note}")
+
+    selection = select_pools(candidates, criteria)
+    if not selection.pools:
+        print("No pool matched the criteria.")
+        print(
+            f"  considered {selection.considered}: "
+            f"{selection.excluded_created_outside_window} outside the window, "
+            f"{selection.excluded_unknown_created_at} with no creation time, "
+            f"{selection.excluded_dex} on another dex, "
+            f"{selection.excluded_liquidity} below the reserve floor"
+        )
+        return 1
+
+    universe = make_universe(criteria, (pool.pool_id for pool in selection.pools), created_at=now)
+    cache.save_universe(universe)
+
+    last = cache.last_bar_ts(Timeframe.parse(args.tf))
+    split = split_by_activity(
+        {pool_id: last.get(pool_id) for pool_id in universe.pool_ids}, now=now
+    )
+
+    print(f"\nSelected {selection.size} of {selection.considered} candidate(s)")
+    print(
+        f"  dropped: {selection.dropped_by_cap} over the cap, "
+        f"{selection.excluded_liquidity} below the reserve floor, "
+        f"{selection.excluded_dex} on another dex, "
+        f"{selection.excluded_created_outside_window} outside the window, "
+        f"{selection.excluded_unknown_created_at} with no creation time"
+    )
+    print(f"Universe {universe.id}: {universe.size} pools, hash {universe.universe_hash}")
+    print(
+        f"Activity on {args.tf} bars: {len(split.alive)} alive, "
+        f"{len(split.dead)} dead, {len(split.unknown)} with no cached candles"
+    )
+    known = len(split.alive) + len(split.dead)
+    if known:
+        print(f"Dead share of known pools: {dead_fraction(split):.1%}")
+    else:
+        print("Seed candles before reading the dead share: no pool has data yet.")
+    print(f"API calls this run: {api_calls}")
+
+    if args.json:
+        target = Path(args.json)
+        document = universe_document(universe, selection.pools)
+        _write_json(target, document)
+        print(f"Wrote {target}")
+    return 0
+
+
 def _budget(args: argparse.Namespace) -> int:
     settings, _cache, ledger = _build(args)
     if args.budget_command == "note":
@@ -187,6 +305,28 @@ def main(argv: list[str] | None = None) -> int:
         "--allow-over-soft", action="store_true", help="Proceed past the soft budget limit"
     )
 
+    universe = sub.add_parser("universe", help="Discover pools and freeze a universe")
+    universe.add_argument("--days", type=int, default=30, help="Window ending now, in days")
+    universe.add_argument("--after", type=int, default=None, help="Window start, epoch seconds")
+    universe.add_argument("--before", type=int, default=None, help="Window end, epoch seconds")
+    universe.add_argument("--dex", action="append", default=[], help="DEX id. Repeatable.")
+    universe.add_argument(
+        "--min-liquidity",
+        type=float,
+        default=None,
+        help="Minimum reserve in USD ever seen, not today's reserve",
+    )
+    universe.add_argument("--max-pools", type=int, default=200, help="Universe cap")
+    universe.add_argument("--tf", default="15m", help="Timeframe for the activity split")
+    universe.add_argument("--json", default=None, help="Write the frozen universe document here")
+    universe.add_argument(
+        "--offline", action="store_true", help="Build from the cached catalogue, spend nothing"
+    )
+    universe.add_argument("--yes", action="store_true", help="Actually spend the estimated calls")
+    universe.add_argument(
+        "--allow-over-soft", action="store_true", help="Proceed past the soft budget limit"
+    )
+
     budget = sub.add_parser("budget", help="Show or annotate API usage")
     budget_sub = budget.add_subparsers(dest="budget_command")
     note = budget_sub.add_parser("note", help="Record calls spent outside the client")
@@ -201,6 +341,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "seed":
         return asyncio.run(_seed(args))
+    if args.command == "universe":
+        return asyncio.run(_universe(args))
     if args.command == "budget":
         return _budget(args)
     if args.command == "strategy":

@@ -19,6 +19,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from strategy_lab.ingest.models import PoolMeta
+
 
 class UniverseCriteria(BaseModel):
     """The filters that produced a universe. Stored verbatim with the pools."""
@@ -94,6 +96,42 @@ def make_universe(
         universe_hash=digest,
         created_at=stamp,
     )
+
+
+def universe_document(universe: Universe, pools: Iterable[PoolMeta]) -> dict[str, object]:
+    """The JSON a run manifest and the Universe screen both read.
+
+    Every field here is something the cache learned during discovery. Nothing is
+    inferred: a pool with no recorded reserve shows `null`, not zero.
+    """
+    by_id = {pool.pool_id: pool for pool in pools}
+    rows: list[dict[str, object]] = []
+    for pool_id in universe.pool_ids:
+        pool = by_id.get(pool_id)
+        if pool is None:
+            raise ValueError(f"Universe {universe.id} names a pool with no metadata: {pool_id}")
+        rows.append(
+            {
+                "pool_id": pool.pool_id,
+                "address": pool.address,
+                "name": pool.name,
+                "dex": pool.dex,
+                "base_token": pool.base_token,
+                "quote_token": pool.quote_token,
+                "base_symbol": pool.base_symbol,
+                "quote_symbol": pool.quote_symbol,
+                "created_at": pool.created_at,
+                "reserve_usd_seen": pool.reserve_usd,
+                "volume_h24_usd_seen": pool.volume_h24_usd,
+            }
+        )
+    return {
+        "id": universe.id,
+        "universe_hash": universe.universe_hash,
+        "created_at": universe.created_at,
+        "criteria": universe.criteria.model_dump(mode="json"),
+        "pools": rows,
+    }
 
 
 def split_by_activity(

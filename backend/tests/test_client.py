@@ -3,6 +3,7 @@ from __future__ import annotations
 import gzip
 import json
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -21,6 +22,8 @@ from strategy_lab.ingest.client import (
 from strategy_lab.ingest.ledger import ApiLedger, BudgetRefused
 from strategy_lab.ingest.limiter import RetryPolicy, TokenBucket
 from strategy_lab.ingest.models import Candle, Timeframe
+from strategy_lab.ingest.pools import DiscoveryError
+from strategy_lab.ingest.universes import UniverseCriteria
 
 POOL = "POOLADDRESS"
 STEP = Timeframe.M15.seconds
@@ -419,3 +422,194 @@ def test_pool_directories_are_created_for_the_raw_store(settings: Settings, tmp_
 
     # then
     assert store.load("abc") == {"data": 1}
+
+
+# Pool discovery -----------------------------------------------------------
+
+DISCOVERY_BASE = 1_700_000_000
+SOL_MINT = "So11111111111111111111111111111111111111112"
+
+
+def megafilter_pool(index: int, created_at: int) -> dict[str, object]:
+    return {
+        "id": f"solana_{index}",
+        "type": "pool",
+        "attributes": {
+            "address": f"POOL{index}",
+            "name": f"TOK{index} / SOL",
+            "pool_created_at": datetime.fromtimestamp(created_at, tz=UTC).isoformat(),
+            "reserve_in_usd": "1000.0",
+            "volume_usd": {"h24": "10.0"},
+        },
+        "relationships": {
+            "base_token": {"data": {"id": f"BASE{index}", "type": "token"}},
+            "quote_token": {"data": {"id": SOL_MINT, "type": "token"}},
+            "dex": {"data": {"id": "raydium", "type": "dex"}},
+        },
+    }
+
+
+def megafilter_handler(
+    pages: dict[int, list[dict[str, object]]],
+    calls: list[httpx.Request] | None = None,
+) -> Callable[[httpx.Request], httpx.Response]:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if calls is not None:
+            calls.append(request)
+        page = int(request.url.params["page"])
+        return httpx.Response(200, json={"data": pages.get(page, [])})
+
+    return handler
+
+
+async def test_discovery_pages_until_a_short_page(
+    settings: Settings, cache: CandleCache, ledger: ApiLedger
+) -> None:
+    # given
+    calls: list[httpx.Request] = []
+    first = [megafilter_pool(index, DISCOVERY_BASE + index) for index in range(20)]
+    second = [megafilter_pool(100 + index, DISCOVERY_BASE) for index in range(5)]
+    client = build_client(
+        settings, cache, ledger, megafilter_handler({1: first, 2: second}, calls=calls)
+    )
+    criteria = UniverseCriteria(created_after=DISCOVERY_BASE - 86_400, max_pools=100)
+
+    # when
+    async with client:
+        outcome = await client.discover_pools(criteria)
+
+    # then
+    assert outcome.api_calls == 2
+    assert len(calls) == 2
+    assert len(outcome.pools) == 25
+    assert not outcome.truncated
+    assert len(cache.iter_pools()) == 25
+    assert cache.get_pool("solana_3") is not None
+
+
+async def test_discovery_stops_once_a_page_reaches_before_the_window(
+    settings: Settings, cache: CandleCache, ledger: ApiLedger
+) -> None:
+    # given
+    calls: list[httpx.Request] = []
+    first = [megafilter_pool(index, DISCOVERY_BASE + 100 + index) for index in range(19)]
+    first.append(megafilter_pool(999, DISCOVERY_BASE - 1))
+    client = build_client(
+        settings, cache, ledger, megafilter_handler({1: first, 2: []}, calls=calls)
+    )
+    criteria = UniverseCriteria(created_after=DISCOVERY_BASE, max_pools=100)
+
+    # when
+    async with client:
+        outcome = await client.discover_pools(criteria)
+
+    # then
+    assert outcome.api_calls == 1
+    assert len(calls) == 1
+
+
+async def test_discovery_never_sends_a_liquidity_or_volume_filter(
+    settings: Settings, cache: CandleCache, ledger: ApiLedger
+) -> None:
+    # given
+    calls: list[httpx.Request] = []
+    client = build_client(
+        settings,
+        cache,
+        ledger,
+        megafilter_handler({1: []}, calls=calls),
+    )
+    criteria = UniverseCriteria(min_liquidity_usd_seen=25_000.0, max_pools=20)
+
+    # when
+    async with client:
+        await client.discover_pools(criteria)
+
+    # then
+    params = calls[0].url.params
+    assert "reserve_in_usd_min" not in params
+    assert "h24_volume_usd_min" not in params
+    assert params["sort"] == "pool_created_at_desc"
+    assert params["include"] == "base_token,quote_token"
+
+
+async def test_discovery_keeps_paging_while_a_page_only_reaches_the_window_edge(
+    settings: Settings, cache: CandleCache, ledger: ApiLedger
+) -> None:
+    # given
+    first = [megafilter_pool(index, DISCOVERY_BASE + 100 + index) for index in range(19)]
+    first.append(megafilter_pool(19, DISCOVERY_BASE))
+    second = [megafilter_pool(100 + index, DISCOVERY_BASE) for index in range(3)]
+    client = build_client(settings, cache, ledger, megafilter_handler({1: first, 2: second}))
+    criteria = UniverseCriteria(created_after=DISCOVERY_BASE, max_pools=100)
+
+    # when
+    async with client:
+        outcome = await client.discover_pools(criteria)
+
+    # then
+    assert outcome.api_calls == 2
+    assert len(outcome.pools) == 23
+
+
+async def test_discovery_caps_at_the_universe_size(
+    settings: Settings, cache: CandleCache, ledger: ApiLedger
+) -> None:
+    # given
+    first = [megafilter_pool(index, DISCOVERY_BASE + index) for index in range(20)]
+    second = [megafilter_pool(100 + index, DISCOVERY_BASE) for index in range(20)]
+    client = build_client(settings, cache, ledger, megafilter_handler({1: first, 2: second}))
+    criteria = UniverseCriteria(created_after=DISCOVERY_BASE - 86_400, max_pools=25)
+
+    # when
+    async with client:
+        outcome = await client.discover_pools(criteria)
+
+    # then
+    assert len(outcome.pools) == 25
+    assert outcome.api_calls == 2
+
+
+async def test_discovery_keeps_one_row_per_pool_across_pages(
+    settings: Settings, cache: CandleCache, ledger: ApiLedger
+) -> None:
+    # given
+    first = [megafilter_pool(index, DISCOVERY_BASE + index) for index in range(20)]
+    second = [first[19]] + [megafilter_pool(200 + index, DISCOVERY_BASE) for index in range(4)]
+    client = build_client(settings, cache, ledger, megafilter_handler({1: first, 2: second}))
+    criteria = UniverseCriteria(created_after=DISCOVERY_BASE - 86_400, max_pools=100)
+
+    # when
+    async with client:
+        outcome = await client.discover_pools(criteria)
+
+    # then
+    assert len(outcome.pools) == 24
+    assert len({meta.pool_id for meta in outcome.pools}) == 24
+
+
+async def test_discovery_refuses_to_pretend_it_can_replay_offline(
+    settings: Settings, cache: CandleCache, ledger: ApiLedger
+) -> None:
+    # given
+    client = build_client(
+        settings, cache, ledger, lambda request: httpx.Response(500), offline=True
+    )
+
+    # when / then
+    async with client:
+        with pytest.raises(DiscoveryError):
+            await client.discover_pools(UniverseCriteria())
+
+
+async def test_discovery_counts_as_bulk_work_for_the_budget_guard(
+    settings: Settings, cache: CandleCache, ledger: ApiLedger
+) -> None:
+    # given
+    ledger.note(settings.coingecko_budget_soft, "seeding")
+    client = build_client(settings, cache, ledger, megafilter_handler({1: []}))
+
+    # when / then
+    async with client:
+        with pytest.raises(BudgetRefused):
+            await client.discover_pools(UniverseCriteria())

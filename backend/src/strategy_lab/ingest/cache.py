@@ -7,6 +7,7 @@ same request against the same cache produces the same bytes.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 from collections.abc import Callable, Sequence
@@ -21,6 +22,7 @@ from strategy_lab.ingest.models import (
     Timeframe,
 )
 from strategy_lab.ingest.ranges import subtract
+from strategy_lab.ingest.universes import Universe, UniverseCriteria
 
 
 class CandleCache:
@@ -35,17 +37,24 @@ class CandleCache:
 
     # Pools -----------------------------------------------------------------
 
+    _EXTRA_FIELDS = ("name", "base_symbol", "quote_symbol", "reserve_usd", "volume_h24_usd")
+
     def upsert_pool(self, meta: PoolMeta) -> None:
+        row = self._db.execute(
+            "SELECT meta_json FROM pools WHERE pool_id = ?", (meta.pool_id,)
+        ).fetchone()
+        meta_json = self._merge_meta(None if row is None else str(row["meta_json"]), meta)
         self._db.execute(
             """
             INSERT INTO pools (pool_id, network, address, dex, base_token, quote_token,
-                               created_at, fetched_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                               created_at, meta_json, fetched_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (pool_id) DO UPDATE SET
               dex = COALESCE(excluded.dex, pools.dex),
               base_token = COALESCE(excluded.base_token, pools.base_token),
               quote_token = COALESCE(excluded.quote_token, pools.quote_token),
               created_at = COALESCE(excluded.created_at, pools.created_at),
+              meta_json = excluded.meta_json,
               fetched_at = excluded.fetched_at
             """,
             (
@@ -56,27 +65,84 @@ class CandleCache:
                 meta.base_token,
                 meta.quote_token,
                 meta.created_at,
+                meta_json,
                 self._now(),
             ),
         )
+
+    @classmethod
+    def _merge_meta(cls, existing: str | None, meta: PoolMeta) -> str:
+        """Fold discovery facts into the stored blob, keeping peaks, not dips."""
+        payload: dict[str, object] = {}
+        if existing:
+            try:
+                loaded = json.loads(existing)
+            except json.JSONDecodeError:
+                loaded = None
+            if isinstance(loaded, dict):
+                payload = {str(key): value for key, value in loaded.items()}
+
+        for field in cls._EXTRA_FIELDS:
+            value = getattr(meta, field)
+            if value is None:
+                continue
+            if field in {"reserve_usd", "volume_h24_usd"}:
+                previous = payload.get(field)
+                if isinstance(previous, int | float) and not isinstance(previous, bool):
+                    value = max(float(previous), float(value))
+            payload[field] = value
+        return json.dumps(payload, sort_keys=True, separators=(",", ":"))
 
     def get_pool(self, pool_id: str) -> PoolMeta | None:
         row = self._db.execute("SELECT * FROM pools WHERE pool_id = ?", (pool_id,)).fetchone()
         if row is None:
             return None
-        return PoolMeta(
-            pool_id=row["pool_id"],
-            network=row["network"],
-            address=row["address"],
-            dex=row["dex"],
-            base_token=row["base_token"],
-            quote_token=row["quote_token"],
-            created_at=row["created_at"],
-        )
+        return self._pool_from_row(row)
+
+    def iter_pools(self) -> list[PoolMeta]:
+        rows = self._db.execute("SELECT * FROM pools ORDER BY pool_id").fetchall()
+        return [self._pool_from_row(row) for row in rows]
 
     def pool_ids(self) -> list[str]:
         rows = self._db.execute("SELECT pool_id FROM pools ORDER BY pool_id").fetchall()
         return [str(row["pool_id"]) for row in rows]
+
+    @classmethod
+    def _pool_from_row(cls, row: sqlite3.Row) -> PoolMeta:
+        extra: dict[str, object] = {}
+        raw = row["meta_json"]
+        if raw:
+            try:
+                loaded = json.loads(str(raw))
+            except json.JSONDecodeError:
+                loaded = None
+            if isinstance(loaded, dict):
+                extra = loaded
+
+        def number(name: str) -> float | None:
+            value = extra.get(name)
+            if isinstance(value, int | float) and not isinstance(value, bool):
+                return float(value)
+            return None
+
+        def text(name: str) -> str | None:
+            value = extra.get(name)
+            return str(value) if isinstance(value, str) else None
+
+        return PoolMeta(
+            pool_id=str(row["pool_id"]),
+            network=str(row["network"]),
+            address=str(row["address"]),
+            dex=row["dex"],
+            base_token=row["base_token"],
+            quote_token=row["quote_token"],
+            created_at=row["created_at"],
+            name=text("name"),
+            base_symbol=text("base_symbol"),
+            quote_symbol=text("quote_symbol"),
+            reserve_usd=number("reserve_usd"),
+            volume_h24_usd=number("volume_h24_usd"),
+        )
 
     # Candles ---------------------------------------------------------------
 
@@ -149,6 +215,46 @@ class CandleCache:
             query += " AND tf = ?"
             params.append(timeframe.value)
         return int(self._db.execute(query, params).fetchone()["n"])
+
+    def last_bar_ts(self, timeframe: Timeframe) -> dict[str, int]:
+        """The newest cached bar per pool, for the alive and dead split."""
+        rows = self._db.execute(
+            "SELECT pool_id, MAX(ts) AS last_ts FROM candles WHERE tf = ? GROUP BY pool_id",
+            (timeframe.value,),
+        ).fetchall()
+        return {str(row["pool_id"]): int(row["last_ts"]) for row in rows}
+
+    # Universes -------------------------------------------------------------
+
+    def save_universe(self, universe: Universe) -> None:
+        """Freeze a universe. An existing id is never rewritten."""
+        self._db.execute(
+            """
+            INSERT INTO universes (id, criteria_json, pool_ids_json, universe_hash, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (id) DO NOTHING
+            """,
+            (
+                universe.id,
+                universe.criteria.canonical(),
+                json.dumps(list(universe.pool_ids)),
+                universe.universe_hash,
+                universe.created_at,
+            ),
+        )
+
+    def get_universe(self, universe_id: str) -> Universe | None:
+        row = self._db.execute("SELECT * FROM universes WHERE id = ?", (universe_id,)).fetchone()
+        if row is None:
+            return None
+        criteria = UniverseCriteria.model_validate_json(str(row["criteria_json"]))
+        return Universe(
+            id=str(row["id"]),
+            criteria=criteria,
+            pool_ids=tuple(str(pool_id) for pool_id in json.loads(str(row["pool_ids_json"]))),
+            universe_hash=str(row["universe_hash"]),
+            created_at=int(row["created_at"]),
+        )
 
     # Coverage --------------------------------------------------------------
 
