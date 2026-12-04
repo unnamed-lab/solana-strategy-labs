@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 
 from strategy_lab.engine.costs import CostModel
+from strategy_lab.engine.decisions import IntentKind, IntentStage
 from strategy_lab.engine.loop import BacktestConfig, BacktestResult, run_backtest
 from strategy_lab.engine.types import ExitReason
 from strategy_lab.ingest.models import Candle
@@ -306,6 +307,36 @@ def test_an_exit_is_not_refused_by_the_participation_cap() -> None:
     assert trade.participation_exceeded_usd == pytest.approx(1_000.0 - 0.05 * 100.0, rel=0.01)
 
 
+def test_entry_is_clamped_to_participation_cap_and_records_fraction() -> None:
+    # given: 1,010 USD planned into a bar that traded 1,000 USD, so 50 USD of capacity
+    sized = strategy(above(0))
+    bars = [
+        bar(0, 100, 100, 100, 100),
+        bar(900, 100, 100, 100, 100, v=1_000.0),
+        bar(1_800, 100, 100, 100, 100),
+    ]
+
+    # when
+    result = run(sized, bars, frictionless_config())
+
+    # then: the trade is the clamped size, and the plan is still on the record
+    assert len(result.trades) == 1
+    trade = result.trades[0]
+    assert trade.entry_notional_usd == pytest.approx(50.0)
+    assert trade.planned_notional_usd == pytest.approx(1_010.0)
+    assert trade.filled_fraction == pytest.approx(50.0 / 1_010.0)
+    assert result.metrics.plan_vs_fill_fraction == pytest.approx(50.0 / 1_010.0)
+
+    fills = [
+        record
+        for record in result.intents
+        if record.kind is IntentKind.ENTRY and record.stage is IntentStage.FILLED
+    ]
+    assert len(fills) == 1
+    assert fills[0].approved_notional_usd == pytest.approx(1_010.0)
+    assert fills[0].filled_fraction == pytest.approx(50.0 / 1_010.0)
+
+
 def test_a_strategy_with_no_defined_risk_is_refused() -> None:
     # given
     naked = strategy(above(0), stops={})
@@ -328,7 +359,7 @@ def test_a_bar_with_no_volume_records_a_rejection_rather_than_a_fill() -> None:
     assert result.decisions[0].decision.reason is SizingRejection.NO_VOLUME
 
 
-def test_a_size_below_the_minimum_notional_records_its_reason() -> None:
+def test_clamped_entry_below_min_notional_is_rejected() -> None:
     # given: a bar that traded 10 USD
     sized = strategy(above(0), sizing={"type": "fixedUsd", "usd": 1_000})
     bars = [bar(0, 100, 100, 100, 100), bar(900, 100, 100, 100, 100, v=10.0)]

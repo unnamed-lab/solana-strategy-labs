@@ -2,9 +2,9 @@
 
 Costs are not a detail to tune later: a strategy that only works at zero cost is
 not a strategy. Every fill here carries a fee, a flat network fee and a slippage
-model. An entry that is too large for the bar is refused rather than quietly
-filled at a worse price; an exit is never refused, because a stop that cannot
-fill is a lie about the risk.
+model. An entry that is too large for the bar is clamped to what the bar could
+absorb, and the fill records the fraction it got; an exit is never clamped,
+because a stop that cannot fill is a lie about the risk.
 
 `Candle.v` is assumed to be quote (USD) volume, because the client requests
 `currency=usd`. That assumption is recorded in DECISIONS.md.
@@ -73,8 +73,36 @@ class CostModel:
             return self.base_slippage_bps + 20_000.0 * share
         return self.base_slippage_bps + self.impact_bps * share
 
+    def entry_capacity_usd(self, bar_volume_usd: float) -> float:
+        """The most one entry may take from a bar, under the participation cap.
+
+        Measured against the same depth the slippage model uses: bar volume, or
+        pool liquidity when the run models an x*y=k pool. Measuring capacity
+        against one number and slippage against another would let an order pass
+        the cap and then be priced as though it had not.
+        """
+        if bar_volume_usd <= 0:
+            raise OrderRejected("this bar has no volume, so no order can be sized against it")
+        return self.max_participation * self._depth(bar_volume_usd)
+
+    def entry_fill_notional(self, desired_usd: float, bar_volume_usd: float) -> float:
+        """How much of a desired entry the bar could absorb.
+
+        An entry is clamped rather than refused: on a thin bar part of the order
+        would have filled and the rest would not, and a hard reject hides that.
+        The fill records `filled_fraction`, so the haircut is visible instead.
+        """
+        if desired_usd <= 0:
+            raise OrderRejected(f"order notional must be positive, got {desired_usd}")
+        return min(desired_usd, self.entry_capacity_usd(bar_volume_usd))
+
     def entry_slippage_bps(self, notional_usd: float, bar_volume_usd: float) -> float:
-        """Slippage for a new position. An entry above the ceiling is refused."""
+        """Slippage for a new position.
+
+        The engine clamps an entry with `entry_fill_notional` before pricing it,
+        so this ceiling is a guard against a caller that skipped the clamp, not
+        the place an oversized entry is refused.
+        """
         share = self.participation(notional_usd, self._depth(bar_volume_usd))
         if share > self.max_participation:
             raise OrderRejected(

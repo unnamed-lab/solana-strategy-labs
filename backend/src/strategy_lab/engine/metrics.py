@@ -57,6 +57,7 @@ class Metrics:
     worst_budget_excess_usd: float | None
     turnover: float
     cost_contribution: float | None
+    plan_vs_fill_fraction: float | None
     expected_shortfall_usd: float | None
     longest_losing_streak: int
     ambiguous_bars: int
@@ -177,6 +178,13 @@ def compute_metrics(
     )
     total_fees = sum(trade.fees_usd for trade in trades)
     total_slippage = sum(trade.slippage_usd for trade in trades)
+    planned_total = sum(
+        trade.planned_notional_usd for trade in trades if trade.planned_notional_usd is not None
+    )
+    filled_total = sum(
+        trade.entry_notional_usd for trade in trades if trade.planned_notional_usd is not None
+    )
+    plan_vs_fill: float | None = filled_total / planned_total if planned_total > 0 else None
 
     return Metrics(
         total_return=(final_equity - initial_equity_usd) / initial_equity_usd,
@@ -208,6 +216,7 @@ def compute_metrics(
         cost_contribution=(
             (total_fees + total_slippage) / gross_before_costs if gross_before_costs > 0 else None
         ),
+        plan_vs_fill_fraction=plan_vs_fill,
         expected_shortfall_usd=expected_shortfall,
         longest_losing_streak=longest_streak,
         ambiguous_bars=ambiguous_bars,

@@ -53,6 +53,23 @@ def test_an_order_above_the_participation_limit_is_refused() -> None:
         model.entry_slippage_bps(6_000, 100_000)
 
 
+def test_an_entry_is_clamped_to_the_participation_cap_not_refused() -> None:
+    # given: a 5% cap on a bar that traded 1,000 USD, so 50 USD of capacity
+    model = volume_model()
+
+    # then: a small order is untouched and a large one is cut to the cap
+    assert model.entry_fill_notional(20, 1_000) == pytest.approx(20.0)
+    assert model.entry_fill_notional(500, 1_000) == pytest.approx(50.0)
+
+
+def test_capacity_follows_liquidity_when_the_model_measures_liquidity() -> None:
+    # given: an x*y=k model whose pool holds 1,000 USD, and a bar of 1,000,000
+    model = CostModel(slippage_model=SlippageModel.CPMM_LIQUIDITY, liquidity_usd=1_000)
+
+    # then: capacity is 5% of the pool, not 5% of the bar
+    assert model.entry_capacity_usd(1_000_000) == pytest.approx(50.0)
+
+
 def test_an_order_into_a_bar_with_no_volume_is_refused() -> None:
     # given
     model = volume_model()

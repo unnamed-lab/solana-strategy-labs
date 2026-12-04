@@ -14,8 +14,13 @@ reordering silently changes sizes:
 4. round down to the token increment;
 5. cap by available cash;
 6. cap by the per-symbol notional limit;
-7. cap by entry bar participation;
-8. reject below the minimum notional. Never round up.
+7. reject below the minimum notional. Never round up.
+
+Capacity is not a sizing cap. The engine clamps the approved notional to what the
+bar could absorb and records the fraction it filled, so the plan stays the plan
+and the haircut is execution reality (`docs/research-framework.md` 4.3). Sizing
+does price its two passes through the same capacity, because an order larger than
+the bar would otherwise be costed at a slippage it can never pay.
 """
 
 from __future__ import annotations
@@ -72,7 +77,6 @@ class SizingDecision:
     unit_risk_usd: float | None = None
     planned_risk_usd: float | None = None
     passes: int = 0
-    participation_capped: bool = False
     symbol_capped: bool = False
     cash_capped: bool = False
     reason: SizingRejection | None = None
@@ -113,7 +117,12 @@ def affordable_quantity(
 
 
 def _capped_notional(notional_usd: float, volume_usd: float, costs: CostModel) -> float:
-    cap = costs.max_participation * volume_usd * _CAP_HEADROOM
+    """The notional the two costing passes may assume.
+
+    This is the same capacity the engine clamps against, minus a hair, so sizing
+    never costs an order at a slippage the bar could not have produced.
+    """
+    cap = costs.entry_capacity_usd(volume_usd) * _CAP_HEADROOM
     return min(notional_usd, cap)
 
 
@@ -247,9 +256,9 @@ def size_entry(
         planned_risk = unit_risk * quantity if unit_risk is not None else None
         passes = 1
 
-    # Order of caps is the contract (section 4.3, steps 5 to 7).
+    # Order of caps is the contract (section 4.3, steps 5 and 6).
     quantity = round_down_to_increment(quantity, config.quantity_increment)
-    cash_capped = symbol_capped = participation_capped = False
+    cash_capped = symbol_capped = False
     if quantity <= 0:
         return _rejected(SizingRejection.BELOW_MIN_NOTIONAL, "the size rounds down to nothing")
 
@@ -264,11 +273,6 @@ def size_entry(
         if quantity * entry_fill > max_by_symbol:
             quantity = max_by_symbol / entry_fill
             symbol_capped = True
-
-    max_by_participation = costs.max_participation * bar_volume_usd * _CAP_HEADROOM
-    if quantity * entry_fill > max_by_participation:
-        quantity = max_by_participation / entry_fill
-        participation_capped = True
 
     quantity = round_down_to_increment(quantity, config.quantity_increment)
     notional = quantity * entry_fill
@@ -291,7 +295,6 @@ def size_entry(
         unit_risk_usd=unit_risk,
         planned_risk_usd=planned_risk,
         passes=passes,
-        participation_capped=participation_capped,
         symbol_capped=symbol_capped,
         cash_capped=cash_capped,
         detail="approved",

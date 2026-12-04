@@ -46,6 +46,8 @@ class Trade:
     exit_index: int
     stop_price: float | None = None
     planned_risk_usd: float | None = None
+    planned_notional_usd: float | None = None
+    filled_fraction: float = 1.0
     participation_exceeded_usd: float = 0.0
     gap_loss_usd: float = 0.0
 
@@ -75,3 +77,4 @@ class Position:
     peak_high: float
     risk_per_unit: float | None
     planned_risk_usd: float | None = None
+    planned_notional_usd: float | None = None

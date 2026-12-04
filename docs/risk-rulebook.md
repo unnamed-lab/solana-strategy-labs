@@ -180,9 +180,18 @@ This order is the contract. Tests assert it, because reordering silently changes
 4. Round **down** to the token increment.
 5. Cap by available cash.
 6. Cap by `max_symbol_notional_pct` and by token group exposure.
-7. Cap by entry bar participation (`max_participation`).
-8. Re-check portfolio heat with the capped quantity (section 5.3).
-9. Reject if below `min_notional_usd`, or if any cap is zero. **Never round up.**
+7. Re-check portfolio heat with the capped quantity (section 5.3).
+8. Reject if below `min_notional_usd`, or if any cap is zero. **Never round up.**
+
+Capacity is deliberately not step 7. `docs/research-framework.md` 4.3 moves the
+participation cap into the engine's fill, so the plan stays the plan and the haircut is
+execution reality: `CostModel.entry_fill_notional` clamps the approved notional to what
+the bar could absorb, the fill records `filled_fraction`, and the run reports
+`planVsFill`. Sizing still prices its two passes through the same capacity, because an
+order larger than the bar would otherwise be costed at a slippage it can never pay.
+Tests: `test_capacity_does_not_shrink_the_plan`,
+`test_a_thin_entry_bar_clamps_the_fill_and_records_the_fraction`,
+`test_a_size_below_the_minimum_notional_records_its_reason`.
 
 ### 4.4 Rounding and minimums
 

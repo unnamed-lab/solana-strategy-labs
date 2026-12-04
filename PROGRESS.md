@@ -4,7 +4,7 @@ Updated 4 Dec 2026. A fresh session should be able to resume from this file alon
 
 ## State
 
-`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 387 tests, secret scan, boundary check. Nothing is pushed.
+`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 390 tests, secret scan, boundary check. Nothing is pushed.
 
 The M2 and M3 lanes landed together in one slice: the rule compiler, the risk config and sizing module, the single-pool bar loop with the rulebook's intra-bar order, and their tests. The indicator registry then replaced the hardcoded indicator tables, so the DSL, the compiler and the generated reference all read one source. Universe discovery followed: pools are found by creation time through the megafilter, filtered locally so dead pools survive, frozen with a hash and stored in SQLite. The data layer (M1) is complete against fixtures. Live seeding still waits on a key in `.env`.
 
@@ -43,6 +43,7 @@ The run registry landed next: a self-contained manifest, a store that writes a r
 3. A pending exit with no next bar is approved and then marked `unfilledNoBar`, not dropped. The proposal exists, so it needs an outcome.
 4. Intent ids are `pool:kind:barIndex:sequence`. The sequence keeps a pending exit and a forced close on the same bar apart, and two runs over the same bars must produce byte-identical ledgers.
 5. The rows go to the `intents` table in the same transaction as the run. The framework's claim that the audit questions are answerable from the database alone only holds if the rows are stored.
+6. The engine clamps an entry; risk does not. `size_entry` approves the plan, `CostModel.entry_fill_notional` decides what the bar could take, and the fraction lands on the fill row and the trade. Do not put a participation cap back in sizing: two clamps give two answers to "how big was the order".
 
 ## Done
 
@@ -62,7 +63,7 @@ The run registry landed next: a self-contained manifest, a store that writes a r
 - `strategy/registry/render.py` and `__main__.py`: `python -m strategy_lab.strategy.registry docs` writes `docs/indicators.md` from the registry. `test_registry_docs.py` fails when the committed copy drifts, so the reference cannot describe an indicator the engine does not have.
 - `strategy/indicators.py`: `adx` (Wilder smoothing for true range, plus and minus DM, DI at `period`, ADX seed at `2 * period - 1`), pinned by hand-computed tests including a DI pair that meets in the middle.
 - `scripts/secret_scan.py` and `scripts/check_boundaries.py` (one door to CoinGecko, no trading SDKs, sizing only in `risk/`), both wired into `pnpm check`.
-- Tests, 387 total: interval maths, validation flags, cache idempotency and coverage, ledger and budget levels, limiter pacing and backoff, client paging, dedupe, retries, budget refusal, offline replay, key never in the URL, settings masking, hand-computed indicators, DSL hashing and errors, timeframe alignment, three-valued logic, the rulebook sizing cases, every cap, the golden 20-bar round trip, lookahead truncation, gap stops, ambiguous bars, forced exit, metrics, registry metadata and parameter resolution, the causality probe for every spec, the generated reference, ADX known answers, megafilter parsing, local selection and its counters, discovery paging stop conditions, the `universe` command dry run, offline freeze and activity split, manifest round trip and hash stability, the manifest ignoring timings but not results or candle bytes, run store ordering and duplicate refusal, exact replay, refusal on changed candles, refusal on an altered stored result, divergence naming, the CLI exit codes for backtest and reproduce, a discovery id finding the candles keyed by its address, and the fill ledger's pairing, refusal, unfilled and determinism rules.
+- Tests, 390 total: interval maths, validation flags, cache idempotency and coverage, ledger and budget levels, limiter pacing and backoff, client paging, dedupe, retries, budget refusal, offline replay, key never in the URL, settings masking, hand-computed indicators, DSL hashing and errors, timeframe alignment, three-valued logic, the rulebook sizing cases, every cap, the golden 20-bar round trip, lookahead truncation, gap stops, ambiguous bars, forced exit, metrics, registry metadata and parameter resolution, the causality probe for every spec, the generated reference, ADX known answers, megafilter parsing, local selection and its counters, discovery paging stop conditions, the `universe` command dry run, offline freeze and activity split, manifest round trip and hash stability, the manifest ignoring timings but not results or candle bytes, run store ordering and duplicate refusal, exact replay, refusal on changed candles, refusal on an altered stored result, divergence naming, the CLI exit codes for backtest and reproduce, a discovery id finding the candles keyed by its address, the fill ledger's pairing, refusal, unfilled and determinism rules, capacity measured against bar volume and against pool liquidity, a thin bar clamping the fill and recording the fraction, and a clamp below the minimum notional rejecting the entry.
 - `docs/strategy-catalogue.md`: the full strategy, pattern and indicator catalogue, annotated with a scope tag and a reason code per entry, plus a priority-ordered indicator backlog and the checklist for adding a strategy.
 - `docs/risk-rulebook.md`: the risk engine implementation contract (sizing order, bar order, ladder, states, metrics, reason codes).
 - `docs/research-framework.md`: the implementation contract for everything around the risk engine (manifest and `reproduce`, fill ledger, allocator, walk-forward, PBO, bootstrap, attribution, replay parity) with a twelve-step build order.
@@ -76,17 +77,18 @@ The run registry landed next: a self-contained manifest, a store that writes a r
 
 - Fill ledger (M4 slice 2): `engine/decisions.py` records a proposal, a decision and an outcome for every intent, refuses a fill before a decision, a second decision on one proposal and a fill of a refused intent. `loop.py` proposes an entry when the signal fires and decides it after sizing, approves every exit by construction, records a pending exit that never saw a next bar as `unfilledNoBar`, and closes a pool-ended forced exit through the same rows. Intent ids are `pool:kind:barIndex:sequence`. `BacktestResult.intents` is hashed and written to a new `intents` table in the same transaction as the run, so the audit trail is in the database and not only in memory. `ENGINE_VERSION` is 0.4.0.
 
+- Entry clamp (M4 slice 3): capacity is now one function, `CostModel.entry_capacity_usd`, measured against the same depth the slippage model uses, so `cpmmLiquidity` cannot cap by bar volume and then price by liquidity. The participation cap left `size_entry`: risk approves the plan, the engine clamps the fill with `CostModel.entry_fill_notional`, and `Trade.filled_fraction` plus `Metrics.plan_vs_fill_fraction` report the haircut. A clamp that leaves less than the minimum notional is rejected as `rejectedNotional`, and one entry attempt produces one decision row. `docs/risk-rulebook.md` 4.3 carries the reason.
+
 ## In progress
 
 - Nothing mid-edit. The tree is clean apart from the next task.
 
 ## Next actions
 
-1. M4 build-order step 3: the entry clamp. `CostModel.entry_fill_notional` and `filled_fraction`, `planVsFill` on the decision row, the F04 to F06 tests, and a hand-recomputed golden fixture.
-2. M4 build-order step 4: `engine/allocate.py` with the three policies, the binding constraint named on the allocation row, and the F07 to F09 tests.
-3. Then a global timeline across pools, portfolio heat, 60/20/20 splits with an `oos_evaluations` count, cost sensitivity at 1x and 2x, JSON and CSV export beside the manifest.
-4. With the key in `.env`: run `pnpm universe --days 90 --yes`, then seed candles for a small slice of it and prove a second run makes zero calls.
-5. M5 web shell and the Lab screen against recorded run data, then M6 paper trading, M7 wallet and anchor, M8 hardening.
+1. M4 build-order step 4: `engine/allocate.py` with the three policies, the binding constraint named on the allocation row, and the F07 to F09 tests.
+2. Then a global timeline across pools, portfolio heat, 60/20/20 splits with an `oos_evaluations` count, cost sensitivity at 1x and 2x, JSON and CSV export beside the manifest.
+3. With the key in `.env`: run `pnpm universe --days 90 --yes`, then seed candles for a small slice of it and prove a second run makes zero calls.
+4. M5 web shell and the Lab screen against recorded run data, then M6 paper trading, M7 wallet and anchor, M8 hardening.
 
 ## Blocked
 

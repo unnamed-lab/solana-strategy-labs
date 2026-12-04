@@ -184,6 +184,7 @@ def _close(
     participation_excess = (
         max(0.0, notional - costs.max_participation * bar.v) if bar.v > 0 else notional
     )
+    planned = position.planned_notional_usd
     trade = Trade(
         pool_id=pool_id,
         entry_ts=position.entry_ts,
@@ -202,6 +203,8 @@ def _close(
         exit_index=index,
         stop_price=stop_price,
         planned_risk_usd=position.planned_risk_usd,
+        planned_notional_usd=planned,
+        filled_fraction=position.entry_notional_usd / planned if planned else 1.0,
         participation_exceeded_usd=participation_excess,
         gap_loss_usd=gap_loss_usd,
     )
@@ -299,6 +302,8 @@ def _entry(
         config=config.risk,
         drawdown_pct=drawdown_pct,
     )
+    # One row per entry attempt. A clamp that refuses below the minimum replaces
+    # the sizing answer, so the report never shows an approval that did not fill.
     decisions.append(EntryDecision(ts=bar.ts, index=index, decision=decision))
     intent_id = ledger.propose(
         kind=IntentKind.ENTRY,
@@ -315,45 +320,51 @@ def _entry(
         )
         return
 
-    order_notional = decision.quantity * bar.o
+    desired = decision.notional_usd
     try:
-        fill = costs.buy_price(bar.o, order_notional, bar.v)
+        fillable = costs.entry_fill_notional(desired, bar.v)
+        fill = costs.buy_price(bar.o, fillable, bar.v)
     except OrderRejected as exc:
-        ledger.decide(intent_id, reason=TerminalReason.REJECTED_RISK, detail=str(exc))
-        decisions.append(
-            EntryDecision(
-                ts=bar.ts,
-                index=index,
-                decision=SizingDecision(
-                    approved=False, reason=SizingRejection.PARTICIPATION, detail=str(exc)
-                ),
-            )
+        no_volume = bar.v <= 0
+        ledger.decide(
+            intent_id,
+            reason=(
+                TerminalReason.REJECTED_NO_VOLUME if no_volume else TerminalReason.REJECTED_NOTIONAL
+            ),
+            detail=str(exc),
+        )
+        decisions[-1] = EntryDecision(
+            ts=bar.ts,
+            index=index,
+            decision=SizingDecision(
+                approved=False,
+                reason=(SizingRejection.NO_VOLUME if no_volume else SizingRejection.PARTICIPATION),
+                detail=str(exc),
+            ),
         )
         return
 
     quantity = affordable_quantity(
-        decision.quantity,
+        decision.quantity * (fillable / desired),
         cash_usd=state.cash,
         fill_price=fill,
         costs=costs,
         config=config.risk,
     )
-    if quantity <= 0:
+    if quantity <= 0 or quantity * fill < config.risk.min_notional_usd:
         ledger.decide(
             intent_id,
             reason=TerminalReason.REJECTED_NOTIONAL,
-            detail="the fill left no affordable quantity",
+            detail="the clamped entry is below the minimum notional",
         )
-        decisions.append(
-            EntryDecision(
-                ts=bar.ts,
-                index=index,
-                decision=SizingDecision(
-                    approved=False,
-                    reason=SizingRejection.NO_CASH,
-                    detail="the fill left no affordable quantity",
-                ),
-            )
+        decisions[-1] = EntryDecision(
+            ts=bar.ts,
+            index=index,
+            decision=SizingDecision(
+                approved=False,
+                reason=SizingRejection.BELOW_MIN_NOTIONAL,
+                detail="the clamped entry is below the minimum notional",
+            ),
         )
         return
 
@@ -374,10 +385,11 @@ def _entry(
     executed = quantity * fill
     fee = costs.fee_usd(executed)
     planned_risk = (fill - stop_price) * quantity if stop_price is not None else None
+    filled_fraction = executed / desired if desired > 0 else 1.0
 
     ledger.decide(
         intent_id,
-        approved_notional_usd=decision.notional_usd,
+        approved_notional_usd=desired,
         detail=f"approved after {decision.passes} sizing pass(es)",
     )
     ledger.fill(
@@ -386,8 +398,12 @@ def _entry(
         fill_notional_usd=executed,
         fees_usd=fee,
         slippage_usd=(fill - bar.o) * quantity,
-        filled_fraction=executed / decision.notional_usd if decision.notional_usd > 0 else 1.0,
-        detail="filled at the open",
+        filled_fraction=filled_fraction,
+        detail=(
+            "filled at the open"
+            if filled_fraction == 1.0
+            else f"clamped to {fillable:.2f} USD of the {desired:.2f} USD planned"
+        ),
     )
 
     state.cash -= executed + fee
@@ -405,6 +421,7 @@ def _entry(
         peak_high=bar.h,
         risk_per_unit=(fill - stop_price) if stop_price is not None else None,
         planned_risk_usd=planned_risk,
+        planned_notional_usd=desired,
     )
     state.stop_loss_price = stop_price
     state.target_price = target_price

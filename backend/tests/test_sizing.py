@@ -129,22 +129,20 @@ def test_a_size_larger_than_cash_is_cut_to_cash() -> None:
     assert decision.notional_usd <= 10_000
 
 
-def test_an_order_is_capped_by_the_entry_bar_participation() -> None:
-    # given: 500 USD into a bar that traded only 1,000 USD
+def test_capacity_does_not_shrink_the_plan() -> None:
+    # given: 500 USD into a bar that traded only 1,000 USD, so it could absorb 50
     decision = size(
         FixedUsdSizing(type="fixedUsd", usd=500), stop_distance=lambda fill: 5.0, volume=1_000
     )
 
-    # then: the cap is 5% of the bar
-    assert decision.participation_capped is True
-    assert decision.notional_usd <= 50.0
+    # then: the plan is approved whole; the engine clamps at the fill and records the fraction
+    assert decision.approved is True
+    assert decision.notional_usd == pytest.approx(500.0)
 
 
-def test_size_below_the_minimum_notional_is_rejected() -> None:
-    # given: a bar so thin that the participation cap is half a dollar
-    decision = size(
-        FixedUsdSizing(type="fixedUsd", usd=500), stop_distance=lambda fill: 5.0, volume=10
-    )
+def test_a_plan_below_the_minimum_notional_is_rejected() -> None:
+    # given: half a dollar, below the one dollar minimum
+    decision = size(FixedUsdSizing(type="fixedUsd", usd=0.5), stop_distance=lambda fill: 5.0)
 
     # then
     assert decision.approved is False

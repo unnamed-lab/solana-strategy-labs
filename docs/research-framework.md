@@ -280,17 +280,21 @@ The version of partial fill that *does* exist here is different and real, and it
 `core`. This is the most consequential change in this file, and it is a correction to
 existing behaviour.
 
-Today `CostModel.entry_slippage_bps` raises `OrderRejected` when an order exceeds
-`max_participation` of bar volume. That is binary: fill the whole size or none of it. On a
-thin bar the truthful model is that part of the order would have filled and the rest
-would not, so a hard reject understates achievable size on quiet bars and a hard fill
-overstates it. Both are wrong in the same direction as the strategy's best trades.
+Until this slice, `CostModel.entry_slippage_bps` raised `OrderRejected` when an order
+exceeded `max_participation` of bar volume. That was binary: fill the whole size or none of
+it. On a thin bar the truthful model is that part of the order would have filled and the
+rest would not, so a hard reject understates achievable size on quiet bars and a hard fill
+overstates it. Both are wrong in the same direction as the strategy's best trades. The
+ceiling stays in `entry_slippage_bps` as a guard for a caller that skipped the clamp.
 
 The contract:
 
 - **Entries clamp.** `CostModel.entry_fill_notional(desired_usd, bar_volume_usd)` returns
-  `min(desired, max_participation * bar_volume_usd)`. The fill records
-  `filled_fraction = filled / desired`.
+  `min(desired, max_participation * capacity)`, where capacity is bar volume, or pool
+  liquidity under `cpmmLiquidity`. The fill records `filled_fraction = filled / desired`.
+  Capacity is measured against the same depth the slippage model prices against, or an
+  order could pass the cap and then be priced as though it were many times larger
+  (DECISIONS 96).
 - **A clamped entry below `risk.min_notional_usd` is rejected**, reason
   `rejectedNotional`. Below the floor the trade is not worth its network fee, and a
   dust position is a rounding artefact, not a decision.
