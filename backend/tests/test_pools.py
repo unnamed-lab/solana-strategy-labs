@@ -93,8 +93,9 @@ def test_a_page_maps_onto_pool_metadata() -> None:
     assert not parsed.skipped
     assert len(parsed.pools) == 1
     meta = parsed.pools[0]
-    assert meta.pool_id == "solana_1"
+    assert meta.pool_id == "POOL1"
     assert meta.address == "POOL1"
+    assert meta.api_pool_id == "solana_1"
     assert meta.network == "solana"
     assert meta.dex == "raydium"
     assert meta.base_token == "BASE1"
@@ -119,7 +120,7 @@ def test_a_pool_without_an_address_is_reported_not_repaired() -> None:
     parsed = parse_pool_page(payload)
 
     # then
-    assert [meta.pool_id for meta in parsed.pools] == ["solana_2"]
+    assert [meta.pool_id for meta in parsed.pools] == ["POOL2"]
     assert len(parsed.skipped) == 1
     assert "address" in parsed.skipped[0]
     assert parsed.size == 2
@@ -155,7 +156,7 @@ def test_a_repeated_pool_on_one_page_appears_once() -> None:
     parsed = parse_pool_page(payload)
 
     # then
-    assert [meta.pool_id for meta in parsed.pools] == ["solana_1"]
+    assert [meta.pool_id for meta in parsed.pools] == ["POOL1"]
 
 
 def test_discovery_never_asks_the_api_to_filter_on_liquidity_or_volume() -> None:

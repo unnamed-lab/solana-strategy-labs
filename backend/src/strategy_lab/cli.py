@@ -98,6 +98,7 @@ async def _seed(args: argparse.Namespace) -> int:
     async with CoinGeckoClient(settings, cache, ledger, offline=args.offline) as client:
         total_calls = 0
         for address in pools:
+            address = _pool_id(address)
             cache.upsert_pool(PoolMeta(pool_id=address, network="solana", address=address))
             outcome = await client.fetch_pool_ohlcv(
                 address,
@@ -291,21 +292,14 @@ def _strategy_check(args: argparse.Namespace) -> int:
     return 0
 
 
-def _resolve_pool(cache: CandleCache, pool: str) -> str | None:
-    """Accept the discovery id (`solana_<address>`) or the bare address.
+def _pool_id(pool: str) -> str:
+    """The pool address is the identity; a discovery id is the same thing prefixed.
 
-    The seed command keys candles by the address it was given, while discovery
-    records the API pool id, so both spellings exist in the wild. Unifying them
-    is a separate fix; until then a run resolves what the cache actually holds.
+    CoinGecko returns `solana_<address>` as the pool id and the bare address in
+    the OHLCV path. The lab keys everything by the address and keeps the API id
+    as metadata, so either spelling a user pastes means the same pool.
     """
-    if pool.startswith("solana_"):
-        candidates = [pool, pool.removeprefix("solana_")]
-    else:
-        candidates = [pool, f"solana_{pool}"]
-    for candidate in candidates:
-        if cache.get_pool(candidate) is not None:
-            return candidate
-    return None
+    return pool.removeprefix("solana_")
 
 
 def _backtest(args: argparse.Namespace) -> int:
@@ -332,11 +326,11 @@ def _backtest(args: argparse.Namespace) -> int:
             "has not landed yet, so this command will not pretend to share capital."
         )
         return 2
-    pool_id = _resolve_pool(cache, requested[0])
-    if pool_id is None:
+    pool_id = _pool_id(requested[0])
+    if cache.get_pool(pool_id) is None:
         print(f"No cached pool matches {requested[0]}.")
         print(
-            f"  Seed it first: pnpm seed --pool {requested[0]} --tf "
+            f"  Seed it first: pnpm seed --pool {pool_id} --tf "
             f"{strategy.base_timeframe.value} --yes"
         )
         return 2

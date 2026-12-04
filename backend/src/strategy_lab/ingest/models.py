@@ -50,6 +50,7 @@ class PoolMeta:
     pool_id: str
     network: str
     address: str
+    api_pool_id: str | None = None
     dex: str | None = None
     base_token: str | None = None
     quote_token: str | None = None

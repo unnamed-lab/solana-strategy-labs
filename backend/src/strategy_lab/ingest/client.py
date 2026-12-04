@@ -211,7 +211,12 @@ class CoinGeckoClient:
         allow_over_soft_budget: bool = False,
         max_pages: int = MAX_PAGES_PER_REQUEST,
     ) -> FetchOutcome:
-        """Fetch the missing part of a range, cache it, and report the quality."""
+        """Fetch the missing part of a range, cache it, and report the quality.
+
+        `pool_id` is the pool address, which is what the OHLCV path needs and
+        what the cache keys on. CoinGecko's `solana_<address>` id is kept as
+        metadata on the pool, not used as an identity.
+        """
         end_ts = min(end if end is not None else self._now(), self._now())
         if end_ts <= start:
             raise ValueError(f"Empty range: start {start} is not before end {end_ts}")

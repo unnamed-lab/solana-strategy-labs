@@ -30,9 +30,10 @@ def seed_pool(settings: Settings, *, created_at: int, with_candles: bool = False
         cache = CandleCache(connection)
         cache.upsert_pool(
             PoolMeta(
-                pool_id="solana_1",
+                pool_id="ADDRESS1",
                 network="solana",
                 address="ADDRESS1",
+                api_pool_id="solana_1",
                 dex="raydium",
                 created_at=created_at,
                 name="BONK / SOL",
@@ -45,7 +46,7 @@ def seed_pool(settings: Settings, *, created_at: int, with_candles: bool = False
         if with_candles:
             stamp = ((int(time.time()) // 900) - 1) * 900
             cache.upsert_candles(
-                "solana_1",
+                "ADDRESS1",
                 Timeframe.M15,
                 [Candle(ts=stamp, o=1.0, h=1.0, l=1.0, c=1.0, v=10.0)],
             )
@@ -109,7 +110,7 @@ def test_offline_freezes_the_cached_catalogue_and_writes_the_document(
     assert document["criteria"]["created_after"] == now - 86_400
     assert len(document["pools"]) == 1
     pool = document["pools"][0]
-    assert pool["pool_id"] == "solana_1"
+    assert pool["pool_id"] == "ADDRESS1"
     assert pool["base_symbol"] == "BONK"
     assert pool["reserve_usd_seen"] == 50_000.0
     assert len(document["universe_hash"]) == 64

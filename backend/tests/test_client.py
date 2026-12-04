@@ -484,7 +484,7 @@ async def test_discovery_pages_until_a_short_page(
     assert len(outcome.pools) == 25
     assert not outcome.truncated
     assert len(cache.iter_pools()) == 25
-    assert cache.get_pool("solana_3") is not None
+    assert cache.get_pool("POOL3") is not None
 
 
 async def test_discovery_stops_once_a_page_reaches_before_the_window(

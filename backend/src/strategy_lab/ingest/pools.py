@@ -11,6 +11,10 @@ Selection applies the criteria locally rather than in the query. The API's
 that died, so sending it would defeat the point of the exercise. The same goes
 for a volume filter. Discovery therefore asks only for pools created inside a
 window, newest first, and the lab decides afterwards which of them qualify.
+
+A pool's identity is its onchain address. The API's `solana_<address>` id is
+kept as `api_pool_id` metadata, so a discovery row, a seed command and a run all
+mean the same pool by the same key.
 """
 
 from __future__ import annotations
@@ -285,9 +289,10 @@ def parse_pool_page(payload: object) -> ParsedPage:
             skipped.append(f"item {index}: {location or 'shape'} {first['msg']}")
             continue
 
-        pool_id = item.id.strip()
         address = item.attributes.address.strip()
-        if not pool_id or not address:
+        pool_id = address
+        api_pool_id = item.id.strip()
+        if not api_pool_id or not pool_id:
             skipped.append(f"item {index}: empty pool id or address")
             continue
         if pool_id in seen:
@@ -304,6 +309,7 @@ def parse_pool_page(payload: object) -> ParsedPage:
                 pool_id=pool_id,
                 network="solana",
                 address=address,
+                api_pool_id=api_pool_id,
                 dex=dex,
                 base_token=base_token,
                 quote_token=quote_token,

@@ -97,6 +97,22 @@ def test_a_backtest_is_stored_and_reproduced_end_to_end(
     assert "Reproduced exactly" in capsys.readouterr().out
 
 
+def test_a_discovery_id_finds_the_candles_keyed_by_address(
+    cli_settings: Settings, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # given: discovery hands out `solana_<address>` as the pool id while the
+    # cache keys candles by the bare address
+    seed_candles(cli_settings, "ADDRESS1")
+    strategy_path = write_strategy(tmp_path, simple_strategy())
+
+    # when
+    code = cli.main(["backtest", "--strategy", str(strategy_path), "--pool", "solana_ADDRESS1"])
+
+    # then
+    assert code == 0
+    assert "Run stored as run_" in capsys.readouterr().out
+
+
 def test_a_changed_cache_stops_a_replay_with_a_named_reason(
     cli_settings: Settings,
     tmp_path: Path,

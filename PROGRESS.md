@@ -4,7 +4,7 @@ Updated 4 Dec 2026. A fresh session should be able to resume from this file alon
 
 ## State
 
-`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 376 tests, secret scan, boundary check. Nothing is pushed.
+`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 377 tests, secret scan, boundary check. Nothing is pushed.
 
 The M2 and M3 lanes landed together in one slice: the rule compiler, the risk config and sizing module, the single-pool bar loop with the rulebook's intra-bar order, and their tests. The indicator registry then replaced the hardcoded indicator tables, so the DSL, the compiler and the generated reference all read one source. Universe discovery followed: pools are found by creation time through the megafilter, filtered locally so dead pools survive, frozen with a hash and stored in SQLite. The data layer (M1) is complete against fixtures. Live seeding still waits on a key in `.env`.
 
@@ -54,7 +54,7 @@ The run registry landed next: a self-contained manifest, a store that writes a r
 - `strategy/registry/render.py` and `__main__.py`: `python -m strategy_lab.strategy.registry docs` writes `docs/indicators.md` from the registry. `test_registry_docs.py` fails when the committed copy drifts, so the reference cannot describe an indicator the engine does not have.
 - `strategy/indicators.py`: `adx` (Wilder smoothing for true range, plus and minus DM, DI at `period`, ADX seed at `2 * period - 1`), pinned by hand-computed tests including a DI pair that meets in the middle.
 - `scripts/secret_scan.py` and `scripts/check_boundaries.py` (one door to CoinGecko, no trading SDKs, sizing only in `risk/`), both wired into `pnpm check`.
-- Tests, 376 total: interval maths, validation flags, cache idempotency and coverage, ledger and budget levels, limiter pacing and backoff, client paging, dedupe, retries, budget refusal, offline replay, key never in the URL, settings masking, hand-computed indicators, DSL hashing and errors, timeframe alignment, three-valued logic, the rulebook sizing cases, every cap, the golden 20-bar round trip, lookahead truncation, gap stops, ambiguous bars, forced exit, metrics, registry metadata and parameter resolution, the causality probe for every spec, the generated reference, ADX known answers, megafilter parsing, local selection and its counters, discovery paging stop conditions, the `universe` command dry run, offline freeze and activity split, manifest round trip and hash stability, the manifest ignoring timings but not results or candle bytes, run store ordering and duplicate refusal, exact replay, refusal on changed candles, refusal on an altered stored result, divergence naming, and the CLI exit codes for backtest and reproduce.
+- Tests, 377 total: interval maths, validation flags, cache idempotency and coverage, ledger and budget levels, limiter pacing and backoff, client paging, dedupe, retries, budget refusal, offline replay, key never in the URL, settings masking, hand-computed indicators, DSL hashing and errors, timeframe alignment, three-valued logic, the rulebook sizing cases, every cap, the golden 20-bar round trip, lookahead truncation, gap stops, ambiguous bars, forced exit, metrics, registry metadata and parameter resolution, the causality probe for every spec, the generated reference, ADX known answers, megafilter parsing, local selection and its counters, discovery paging stop conditions, the `universe` command dry run, offline freeze and activity split, manifest round trip and hash stability, the manifest ignoring timings but not results or candle bytes, run store ordering and duplicate refusal, exact replay, refusal on changed candles, refusal on an altered stored result, divergence naming, the CLI exit codes for backtest and reproduce, and a discovery id finding the candles keyed by its address.
 - `docs/strategy-catalogue.md`: the full strategy, pattern and indicator catalogue, annotated with a scope tag and a reason code per entry, plus a priority-ordered indicator backlog and the checklist for adding a strategy.
 - `docs/risk-rulebook.md`: the risk engine implementation contract (sizing order, bar order, ladder, states, metrics, reason codes).
 - `docs/research-framework.md`: the implementation contract for everything around the risk engine (manifest and `reproduce`, fill ledger, allocator, walk-forward, PBO, bootstrap, attribution, replay parity) with a twelve-step build order.
@@ -64,16 +64,17 @@ The run registry landed next: a self-contained manifest, a store that writes a r
 
 - Run registry (M4 slice 1): `engine/manifest.py` (frozen strict manifest with the strategy document, risk and cost documents, allocation, universe and candle hashes, window, git state; `manifest_hash()` over everything except timings and call counts), `engine/runstore.py` (single transaction writing `runs`, `trades`, `equity_points`), `engine/report.py` (result payload, trade CSV, one-line summary), `engine/reproduce.py` (refuses on a changed candle hash or an altered stored result, then names the first differing trade or equity point), `engine/runner.py` (the one place that turns candles into a stored run), and `pnpm cli backtest` / `pnpm cli reproduce` with exit codes that separate a bad argument from a failed replay.
 
+- One pool identity. `pool_id` is the onchain address everywhere: candles, pools, universes and runs. The API's `solana_<address>` id is stored as `api_pool_id` metadata, and the CLI strips a leading `solana_` from any pool a user pastes, so discovery, seeding and a backtest all agree on which pool they mean.
+
 ## In progress
 
 - Nothing mid-edit. The tree is clean apart from the next task.
 
 ## Next actions
 
-1. Unify the pool id. Discovery stores the API id (`solana_<address>`) while `seed` keys candles by the bare address, and `fetch_pool_ohlcv` uses one value for both the URL path and the cache key. Pick one canonical id, keep the address for the URL, and remove the `_resolve_pool` workaround in the CLI. Do this before live seeding, while the caches hold nothing worth migrating.
-2. M4 proper: a global timeline across pools, the allocator in `engine/allocate.py` (`(rank_key, pool_id)`, `liquidityFirst`), portfolio heat, 60/20/20 splits with an `oos_evaluations` count, cost sensitivity at 1x and 2x, JSON and CSV export beside the manifest.
-3. With the key in `.env`: run `pnpm universe --days 90 --yes`, then seed candles for a small slice of it and prove a second run makes zero calls.
-4. M5 web shell and the Lab screen against recorded run data, then M6 paper trading, M7 wallet and anchor, M8 hardening.
+1. M4 proper: a global timeline across pools, the allocator in `engine/allocate.py` (`(rank_key, pool_id)`, `liquidityFirst`), portfolio heat, 60/20/20 splits with an `oos_evaluations` count, cost sensitivity at 1x and 2x, JSON and CSV export beside the manifest.
+2. With the key in `.env`: run `pnpm universe --days 90 --yes`, then seed candles for a small slice of it and prove a second run makes zero calls.
+3. M5 web shell and the Lab screen against recorded run data, then M6 paper trading, M7 wallet and anchor, M8 hardening.
 
 ## Blocked
 

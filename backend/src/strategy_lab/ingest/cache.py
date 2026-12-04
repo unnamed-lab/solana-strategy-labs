@@ -37,7 +37,14 @@ class CandleCache:
 
     # Pools -----------------------------------------------------------------
 
-    _EXTRA_FIELDS = ("name", "base_symbol", "quote_symbol", "reserve_usd", "volume_h24_usd")
+    _EXTRA_FIELDS = (
+        "api_pool_id",
+        "name",
+        "base_symbol",
+        "quote_symbol",
+        "reserve_usd",
+        "volume_h24_usd",
+    )
 
     def upsert_pool(self, meta: PoolMeta) -> None:
         row = self._db.execute(
