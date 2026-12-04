@@ -1,6 +1,14 @@
 """The simulation engine: resampling, costs, metrics, and the bar loop."""
 
 from strategy_lab.engine.costs import CostModel, OrderRejected, SlippageModel
+from strategy_lab.engine.decisions import (
+    FillLedger,
+    IntentKind,
+    IntentRecord,
+    IntentStage,
+    LedgerError,
+    TerminalReason,
+)
 from strategy_lab.engine.loop import (
     ENGINE_VERSION,
     BacktestConfig,
@@ -38,6 +46,11 @@ __all__ = [
     "EntryDecision",
     "EquityPoint",
     "ExitReason",
+    "FillLedger",
+    "IntentKind",
+    "IntentRecord",
+    "IntentStage",
+    "LedgerError",
     "Manifest",
     "ManifestError",
     "Metrics",
@@ -51,6 +64,7 @@ __all__ = [
     "Side",
     "SlippageModel",
     "StoredRun",
+    "TerminalReason",
     "Trade",
     "build_manifest",
     "candle_quality",

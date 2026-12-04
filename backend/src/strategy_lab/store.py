@@ -116,6 +116,17 @@ CREATE TABLE IF NOT EXISTS risk_events (
   payload_json TEXT NOT NULL,
   PRIMARY KEY (run_id, seq)
 );
+
+CREATE TABLE IF NOT EXISTS intents (
+  run_id TEXT    NOT NULL,
+  seq    INTEGER NOT NULL,
+  intent_id TEXT NOT NULL,
+  stage  TEXT    NOT NULL,
+  payload_json TEXT NOT NULL,
+  PRIMARY KEY (run_id, seq)
+);
+
+CREATE INDEX IF NOT EXISTS intents_by_intent ON intents (run_id, intent_id);
 """
 
 

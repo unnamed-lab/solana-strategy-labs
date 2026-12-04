@@ -19,6 +19,18 @@ def payload(*, trade_count: int = 1, equity_count: int = 2, tag: str = "d") -> d
         "equity": [
             {"ts": 900 * index, "equity_usd": 10_000.0 + index} for index in range(equity_count)
         ],
+        "intents": [
+            {
+                "intent_id": f"pool-1:entry:{index}:0",
+                "stage": stage,
+                "kind": "entry",
+                "pool_id": "pool-1",
+                "ts": 900 * index,
+                "index": index,
+            }
+            for index in range(trade_count)
+            for stage in ("proposed", "decided", "filled")
+        ],
     }
 
 
@@ -60,6 +72,32 @@ def test_trades_and_equity_are_written_as_rows_in_order(
     assert [row["seq"] for row in trades] == [0, 1, 2]
     assert {row["pool_id"] for row in trades} == {"pool-1"}
     assert [row["equity"] for row in equity] == [10_000.0, 10_001.0, 10_002.0, 10_003.0]
+
+
+def test_the_ledger_is_written_beside_the_trades(connection: sqlite3.Connection) -> None:
+    # given
+    store = RunStore(connection)
+
+    # when
+    store.save("run_ledger", make_manifest(), payload(trade_count=2))
+
+    # then
+    rows = connection.execute(
+        "SELECT seq, intent_id, stage FROM intents WHERE run_id = ? ORDER BY seq",
+        ("run_ledger",),
+    ).fetchall()
+    assert [row["stage"] for row in rows] == [
+        "proposed",
+        "decided",
+        "filled",
+        "proposed",
+        "decided",
+        "filled",
+    ]
+    assert {row["intent_id"] for row in rows} == {
+        "pool-1:entry:0:0",
+        "pool-1:entry:1:0",
+    }
 
 
 def test_a_duplicate_run_id_is_refused_and_leaves_no_partial_rows(

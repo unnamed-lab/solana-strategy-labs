@@ -23,6 +23,13 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from strategy_lab.engine.costs import CostModel, OrderRejected
+from strategy_lab.engine.decisions import (
+    FillLedger,
+    IntentKind,
+    IntentRecord,
+    LedgerError,
+    TerminalReason,
+)
 from strategy_lab.engine.metrics import Metrics, compute_metrics
 from strategy_lab.engine.types import EquityPoint, ExitReason, Position, Trade
 from strategy_lab.ingest.models import Candle
@@ -52,7 +59,7 @@ __all__ = [
     "run_compiled",
 ]
 
-ENGINE_VERSION = "0.3.0"
+ENGINE_VERSION = "0.4.0"
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +94,7 @@ class BacktestResult:
     equity: tuple[EquityPoint, ...]
     metrics: Metrics
     decisions: tuple[EntryDecision, ...]
+    intents: tuple[IntentRecord, ...]
     ambiguous_bars: int
     bars: int
     bars_in_market: int
@@ -103,6 +111,7 @@ class BacktestResult:
             "trades": [asdict(trade) for trade in self.trades],
             "equity": [asdict(point) for point in self.equity],
             "decisions": [asdict(decision) for decision in self.decisions],
+            "intents": [asdict(intent) for intent in self.intents],
         }
         text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -117,6 +126,7 @@ class _State:
     trailing_stop: float | None = None
     peak_high: float = 0.0
     pending_exit: ExitReason | None = None
+    pending_exit_intent: str | None = None
     pending_entry: bool = False
     bars_in_market: int = 0
     ambiguous_bars: int = 0
@@ -204,6 +214,50 @@ def _clear(state: _State) -> None:
     state.target_price = None
     state.trailing_stop = None
     state.peak_high = 0.0
+    state.pending_exit_intent = None
+
+
+def _record_exit(
+    ledger: FillLedger,
+    intent_id: str,
+    position: Position,
+    trade: Trade,
+    *,
+    detail: str,
+) -> None:
+    """Approve an exit by construction, then record what it filled at.
+
+    Exits never pass through a risk refusal (rulebook 4.2), and the ledger says
+    so in a row rather than leaving it to prose: the decision row is always
+    approved, and the fill row carries the exit costs alone, without the entry
+    leg the trade already paid.
+    """
+    ledger.decide(
+        intent_id,
+        approved_notional_usd=trade.exit_notional_usd,
+        detail="exits are never refused",
+    )
+    ledger.fill(
+        intent_id,
+        fill_price=trade.exit_price,
+        fill_notional_usd=trade.exit_notional_usd,
+        fees_usd=trade.fees_usd - position.entry_fees_usd,
+        slippage_usd=trade.slippage_usd - position.entry_slippage_usd,
+        filled_fraction=1.0,
+        detail=detail,
+    )
+
+
+_ENTRY_REJECTIONS = {
+    SizingRejection.NO_VOLUME: TerminalReason.REJECTED_NO_VOLUME,
+    SizingRejection.BELOW_MIN_NOTIONAL: TerminalReason.REJECTED_NOTIONAL,
+}
+
+
+def _entry_rejection(reason: SizingRejection | None) -> TerminalReason:
+    if reason is None:
+        return TerminalReason.REJECTED_RISK
+    return _ENTRY_REJECTIONS.get(reason, TerminalReason.REJECTED_RISK)
 
 
 def _entry(
@@ -218,6 +272,7 @@ def _entry(
     take_profit_atr: Series | None,
     high_water: float,
     decisions: list[EntryDecision],
+    ledger: FillLedger,
 ) -> None:
     """Size and open one position at `bar`'s open."""
     strategy = compiled.strategy
@@ -245,13 +300,26 @@ def _entry(
         drawdown_pct=drawdown_pct,
     )
     decisions.append(EntryDecision(ts=bar.ts, index=index, decision=decision))
+    intent_id = ledger.propose(
+        kind=IntentKind.ENTRY,
+        ts=bar.ts,
+        index=index,
+        desired_notional_usd=decision.notional_usd if decision.approved else None,
+        detail="entry signal at the previous close",
+    )
     if not decision.approved:
+        ledger.decide(
+            intent_id,
+            reason=_entry_rejection(decision.reason),
+            detail=decision.detail,
+        )
         return
 
     order_notional = decision.quantity * bar.o
     try:
         fill = costs.buy_price(bar.o, order_notional, bar.v)
     except OrderRejected as exc:
+        ledger.decide(intent_id, reason=TerminalReason.REJECTED_RISK, detail=str(exc))
         decisions.append(
             EntryDecision(
                 ts=bar.ts,
@@ -271,6 +339,11 @@ def _entry(
         config=config.risk,
     )
     if quantity <= 0:
+        ledger.decide(
+            intent_id,
+            reason=TerminalReason.REJECTED_NOTIONAL,
+            detail="the fill left no affordable quantity",
+        )
         decisions.append(
             EntryDecision(
                 ts=bar.ts,
@@ -301,6 +374,21 @@ def _entry(
     executed = quantity * fill
     fee = costs.fee_usd(executed)
     planned_risk = (fill - stop_price) * quantity if stop_price is not None else None
+
+    ledger.decide(
+        intent_id,
+        approved_notional_usd=decision.notional_usd,
+        detail=f"approved after {decision.passes} sizing pass(es)",
+    )
+    ledger.fill(
+        intent_id,
+        fill_price=fill,
+        fill_notional_usd=executed,
+        fees_usd=fee,
+        slippage_usd=(fill - bar.o) * quantity,
+        filled_fraction=executed / decision.notional_usd if decision.notional_usd > 0 else 1.0,
+        detail="filled at the open",
+    )
 
     state.cash -= executed + fee
     state.position = Position(
@@ -362,14 +450,19 @@ def run_compiled(
     trades: list[Trade] = []
     equity: list[EquityPoint] = []
     decisions: list[EntryDecision] = []
+    ledger = FillLedger(pool_id=pool_id)
     high_water = settings.initial_equity_usd
 
     for index, bar in enumerate(bars):
         held_at_open = state.position is not None
 
         if state.pending_exit is not None and state.position is not None:
+            pending_intent = state.pending_exit_intent
+            if pending_intent is None:
+                raise LedgerError("a pending exit has no proposal to fill")
+            position = state.position
             trade, proceeds = _close(
-                state.position,
+                position,
                 pool_id=pool_id,
                 bar=bar,
                 index=index,
@@ -380,6 +473,13 @@ def run_compiled(
             )
             state.cash += proceeds
             trades.append(trade)
+            _record_exit(
+                ledger,
+                pending_intent,
+                position,
+                trade,
+                detail="decided at the previous close, filled at this open",
+            )
             _clear(state)
         state.pending_exit = None
 
@@ -395,6 +495,7 @@ def run_compiled(
                 take_profit_atr=take_profit_atr,
                 high_water=high_water,
                 decisions=decisions,
+                ledger=ledger,
             )
         state.pending_entry = False
 
@@ -414,24 +515,42 @@ def run_compiled(
                 trailing_binding = state.trailing_stop is not None and (
                     state.stop_loss_price is None or state.trailing_stop >= state.stop_loss_price
                 )
+                exit_reason = ExitReason.TRAILING_STOP if trailing_binding else ExitReason.STOP_LOSS
+                position = state.position
+                intent_id = ledger.propose(
+                    kind=IntentKind.EXIT,
+                    ts=bar.ts,
+                    index=index,
+                    desired_notional_usd=position.quantity * reference,
+                    detail=f"{exit_reason} touched inside the bar",
+                )
                 trade, proceeds = _close(
-                    state.position,
+                    position,
                     pool_id=pool_id,
                     bar=bar,
                     index=index,
                     reference_price=reference,
-                    reason=ExitReason.TRAILING_STOP if trailing_binding else ExitReason.STOP_LOSS,
+                    reason=exit_reason,
                     costs=costs,
                     stop_price=stop_level,
-                    gap_loss_usd=max(0.0, stop_level - reference) * state.position.quantity,
+                    gap_loss_usd=max(0.0, stop_level - reference) * position.quantity,
                 )
                 state.cash += proceeds
                 trades.append(trade)
+                _record_exit(ledger, intent_id, position, trade, detail="stop filled in this bar")
                 _clear(state)
             elif target_hit and target is not None:
                 reference = max(bar.o, target)
+                position = state.position
+                intent_id = ledger.propose(
+                    kind=IntentKind.EXIT,
+                    ts=bar.ts,
+                    index=index,
+                    desired_notional_usd=position.quantity * reference,
+                    detail="target touched inside the bar",
+                )
                 trade, proceeds = _close(
-                    state.position,
+                    position,
                     pool_id=pool_id,
                     bar=bar,
                     index=index,
@@ -442,6 +561,7 @@ def run_compiled(
                 )
                 state.cash += proceeds
                 trades.append(trade)
+                _record_exit(ledger, intent_id, position, trade, detail="target filled in this bar")
                 _clear(state)
 
         if state.position is not None:
@@ -465,11 +585,25 @@ def run_compiled(
         if state.position is not None:
             if compiled.exit_at(index) is True:
                 state.pending_exit = ExitReason.SIGNAL
+                state.pending_exit_intent = ledger.propose(
+                    kind=IntentKind.EXIT,
+                    ts=bar.ts,
+                    index=index,
+                    desired_notional_usd=state.position.quantity * bar.c,
+                    detail="exit signal at the close",
+                )
             elif (
                 stops.max_hold_bars is not None
                 and index - state.position.entry_index >= stops.max_hold_bars
             ):
                 state.pending_exit = ExitReason.MAX_HOLD
+                state.pending_exit_intent = ledger.propose(
+                    kind=IntentKind.EXIT,
+                    ts=bar.ts,
+                    index=index,
+                    desired_notional_usd=state.position.quantity * bar.c,
+                    detail="holding limit reached at the close",
+                )
         elif compiled.entry_at(index) is True:
             state.pending_entry = True
 
@@ -491,8 +625,22 @@ def run_compiled(
     if state.position is not None and bars:
         last_index = len(bars) - 1
         last = bars[last_index]
+        if state.pending_exit_intent is not None:
+            ledger.unfilled(
+                state.pending_exit_intent,
+                reason=TerminalReason.UNFILLED_NO_BAR,
+                detail="the data ended before the next open",
+            )
+        position = state.position
+        intent_id = ledger.propose(
+            kind=IntentKind.EXIT,
+            ts=last.ts,
+            index=last_index,
+            desired_notional_usd=position.quantity * last.c,
+            detail="the pool ended with a position open",
+        )
         trade, proceeds = _close(
-            state.position,
+            position,
             pool_id=pool_id,
             bar=last,
             index=last_index,
@@ -504,6 +652,7 @@ def run_compiled(
         )
         state.cash += proceeds
         trades.append(trade)
+        _record_exit(ledger, intent_id, position, trade, detail="forced close at the last close")
         _clear(state)
         equity[-1] = EquityPoint(
             ts=last.ts, cash_usd=state.cash, position_usd=0.0, equity_usd=state.cash
@@ -529,6 +678,7 @@ def run_compiled(
         equity=tuple(equity),
         metrics=metrics,
         decisions=tuple(decisions),
+        intents=tuple(ledger.records),
         ambiguous_bars=state.ambiguous_bars,
         bars=len(bars),
         bars_in_market=state.bars_in_market,

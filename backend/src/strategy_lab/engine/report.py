@@ -53,6 +53,7 @@ def result_payload(result: BacktestResult) -> dict[str, Any]:
         "trades": [asdict(trade) for trade in result.trades],
         "equity": [asdict(point) for point in result.equity],
         "decisions": [asdict(decision) for decision in result.decisions],
+        "intents": [asdict(intent) for intent in result.intents],
     }
 
 

@@ -79,6 +79,18 @@ class RunStore:
                     "INSERT INTO equity_points (run_id, ts, equity) VALUES (?, ?, ?)",
                     (run_id, int(point["ts"]), float(point["equity_usd"])),
                 )
+            for seq, intent in enumerate(result.get("intents", [])):
+                self._db.execute(
+                    "INSERT INTO intents (run_id, seq, intent_id, stage, payload_json) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (
+                        run_id,
+                        seq,
+                        str(intent.get("intent_id", "")),
+                        str(intent.get("stage", "")),
+                        json.dumps(intent, sort_keys=True, ensure_ascii=True),
+                    ),
+                )
             self._db.execute("COMMIT")
         except sqlite3.IntegrityError as exc:
             self._rollback()
