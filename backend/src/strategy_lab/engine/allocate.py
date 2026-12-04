@@ -14,6 +14,7 @@ whatever order the loop happened to iterate, which is stable but arbitrary. The
 from __future__ import annotations
 
 import statistics
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
@@ -166,7 +167,7 @@ def allocate(
     return Allocation(policy=config.policy, rows=tuple(rows), state=state)
 
 
-def trailing_median_volume(bars: list[Candle], index: int, lookback: int) -> float:
+def trailing_median_volume(bars: Sequence[Candle], index: int, lookback: int) -> float:
     """Median quote volume over the bars ending at `index`, inclusive.
 
     A bar that traded nothing stays in the window. Dropping zeros would rank a

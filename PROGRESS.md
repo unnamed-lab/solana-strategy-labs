@@ -4,11 +4,11 @@ Updated 4 Dec 2026. A fresh session should be able to resume from this file alon
 
 ## State
 
-`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 415 tests, secret scan, boundary check. Nothing is pushed.
+`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 426 tests, secret scan, boundary check. Nothing is pushed.
 
 The M2 and M3 lanes landed together in one slice: the rule compiler, the risk config and sizing module, the single-pool bar loop with the rulebook's intra-bar order, and their tests. The indicator registry then replaced the hardcoded indicator tables, so the DSL, the compiler and the generated reference all read one source. Universe discovery followed: pools are found by creation time through the megafilter, filtered locally so dead pools survive, frozen with a hash and stored in SQLite. The data layer (M1) is complete against fixtures. Live seeding still waits on a key in `.env`.
 
-The run registry landed next: a self-contained manifest, a store that writes a run, its trades and its equity curve in one transaction, `pnpm cli backtest` and `pnpm cli reproduce`. `reproduce` checks the candle hash before it spends any compute and names the first differing trade or equity point when the engine disagrees. It handles one pool per run. The allocator that would order a multi-pool bar now exists and is tested, but the loop does not call it yet, so the command still refuses a portfolio run with a named reason rather than splitting capital by a rule nobody can point at.
+The run registry landed next: a self-contained manifest, a store that writes a run, its trades and its equity curve in one transaction, `pnpm cli backtest` and `pnpm cli reproduce`. `reproduce` checks the candle hash before it spends any compute and names the first differing trade or equity point when the engine disagrees. It handles one pool per run. The allocator that orders a multi-pool bar is now called by `engine.loop.run_portfolio`, which folds several pools on one merged timeline over one cash account; the CLI still refuses a portfolio run because the runner, manifest and store are not wired to it yet.
 
 ## Before you touch the engine
 

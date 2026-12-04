@@ -1,4 +1,4 @@
-"""The bar loop: one strategy, one pool, no lookahead.
+"""The bar loop: one strategy, one pool or many, no lookahead.
 
 Event order inside a bar follows `docs/risk-rulebook.md` section 6.5, because a
 different order produces different numbers:
@@ -13,15 +13,34 @@ different order produces different numbers:
 
 A signal is decided on a closed bar and filled on the next open. Nothing reads a
 bar that has not closed.
+
+`run_compiled` folds one pool. `run_portfolio` folds several on one merged
+timeline and hands every entry due on the same bar to the allocator, so "which
+pool gets the cash" is a declared policy rather than the order a dict happened to
+iterate. Both drivers call the same per-pool bar functions, which is what makes a
+single-pool run a portfolio of one rather than a second implementation.
+
+Allocation happens at the open where the entries fill, not at the close where
+they were signalled, because the fill price is what sizing reads. A pool that
+gapped past the shared bar is allocated on its next open, alongside whatever else
+is due then, and the gap count says how often that happened.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from strategy_lab.engine.allocate import (
+    AllocationConfig,
+    AllocationRow,
+    EntryCandidate,
+    allocate,
+    trailing_median_volume,
+)
 from strategy_lab.engine.costs import CostModel, OrderRejected
 from strategy_lab.engine.decisions import (
     FillLedger,
@@ -34,6 +53,7 @@ from strategy_lab.engine.metrics import Metrics, compute_metrics
 from strategy_lab.engine.types import EquityPoint, ExitReason, Position, Trade
 from strategy_lab.ingest.models import Candle
 from strategy_lab.risk.config import AmbiguousBarPolicy, RiskConfig
+from strategy_lab.risk.portfolio import PortfolioState
 from strategy_lab.risk.sizing import (
     SizingDecision,
     SizingRejection,
@@ -55,11 +75,13 @@ __all__ = [
     "BacktestConfig",
     "BacktestResult",
     "EntryDecision",
+    "PoolSpec",
     "run_backtest",
     "run_compiled",
+    "run_portfolio",
 ]
 
-ENGINE_VERSION = "0.5.0"
+ENGINE_VERSION = "0.6.0"
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,9 +96,32 @@ class BacktestConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class PoolSpec:
+    """One pool's bars and base token, as the caller supplies them.
+
+    The engine never reads the pool catalogue: a portfolio run must be
+    reproducible from the manifest alone, so the bars and the token travel with
+    the request. A pool with no known symbol is its own correlated group, which
+    is conservative in the sense that it never understates concentration across
+    pools of the same token only when the token is known.
+    """
+
+    pool_id: str
+    candles: tuple[Candle, ...]
+    symbol: str | None = None
+
+    def __post_init__(self) -> None:
+        if not self.pool_id:
+            raise ValueError("a pool spec needs a pool id")
+        if self.symbol is not None and not self.symbol:
+            raise ValueError(f"pool {self.pool_id} has an empty symbol")
+
+
+@dataclass(frozen=True, slots=True)
 class EntryDecision:
     """A sizing decision as it was made, approved or refused, with its bar."""
 
+    pool_id: str
     ts: int
     index: int
     decision: SizingDecision
@@ -101,6 +146,8 @@ class BacktestResult:
     warmup_bars: int
     start_ts: int | None
     end_ts: int | None
+    pool_ids: tuple[str, ...] = ()
+    allocation: tuple[AllocationRow, ...] = ()
 
     def result_hash(self) -> str:
         payload: dict[str, Any] = {
@@ -108,18 +155,26 @@ class BacktestResult:
             "strategy": self.strategy_hash,
             "risk": self.risk_hash,
             "pool": self.pool_id,
+            "pools": list(self.pool_ids),
             "trades": [asdict(trade) for trade in self.trades],
             "equity": [asdict(point) for point in self.equity],
             "decisions": [asdict(decision) for decision in self.decisions],
             "intents": [asdict(intent) for intent in self.intents],
+            "allocation": [asdict(row) for row in self.allocation],
         }
         text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 @dataclass(slots=True)
-class _State:
+class _Account:
+    """The one cash balance a run shares across its pools."""
+
     cash: float
+
+
+@dataclass(slots=True)
+class _State:
     position: Position | None = None
     stop_loss_price: float | None = None
     target_price: float | None = None
@@ -130,6 +185,74 @@ class _State:
     pending_entry: bool = False
     bars_in_market: int = 0
     ambiguous_bars: int = 0
+
+
+@dataclass(slots=True)
+class _PoolRuntime:
+    """One pool's compiled bars, state, ledger and indicator series."""
+
+    pool_id: str
+    symbol: str
+    compiled: CompiledStrategy
+    state: _State
+    ledger: FillLedger
+    stop_loss_atr: Series | None
+    take_profit_atr: Series | None
+    trailing_atr: Series | None
+    last_close: float | None = None
+
+    @property
+    def bars(self) -> tuple[Candle, ...]:
+        return self.compiled.bars
+
+
+@dataclass(frozen=True, slots=True)
+class _StagedEntry:
+    """An approved sizing answer waiting for the allocator's yes or no."""
+
+    pool_id: str
+    intent_id: str
+    decision_index: int
+    decision: SizingDecision
+    bar_ts: int
+    index: int
+    signal_index: int
+
+
+def _make_runtime(
+    compiled: CompiledStrategy,
+    *,
+    pool_id: str,
+    symbol: str,
+    settings: BacktestConfig,
+) -> _PoolRuntime:
+    stops = compiled.strategy.stops
+    if settings.risk.require_defined_risk and (
+        stops.stop_loss is None
+        and stops.take_profit is None
+        and stops.trailing is None
+        and stops.max_hold_bars is None
+    ):
+        raise ValueError(
+            "the strategy has no stop, target, trailing stop or holding limit, so its risk "
+            "is undefined. The profile requires defined risk."
+        )
+    return _PoolRuntime(
+        pool_id=pool_id,
+        symbol=symbol,
+        compiled=compiled,
+        state=_State(),
+        ledger=FillLedger(pool_id=pool_id),
+        stop_loss_atr=compiled.atr_series(
+            stops.stop_loss if isinstance(stops.stop_loss, AtrStop) else None
+        ),
+        take_profit_atr=compiled.atr_series(
+            stops.take_profit if isinstance(stops.take_profit, AtrStop) else None
+        ),
+        trailing_atr=compiled.atr_series(
+            stops.trailing if isinstance(stops.trailing, AtrStop) else None
+        ),
+    )
 
 
 def _stop_distance(
@@ -263,49 +386,93 @@ def _entry_rejection(reason: SizingRejection | None) -> TerminalReason:
     return _ENTRY_REJECTIONS.get(reason, TerminalReason.REJECTED_RISK)
 
 
-def _entry(
-    state: _State,
+def _fill_pending_exit(
+    runtime: _PoolRuntime,
     *,
-    pool_id: str,
     bar: Candle,
     index: int,
-    compiled: CompiledStrategy,
-    config: BacktestConfig,
-    stop_loss_atr: Series | None,
-    take_profit_atr: Series | None,
+    settings: BacktestConfig,
+    trades: list[Trade],
+) -> float:
+    """Fill a signal decided at the previous close. Returns the cash released."""
+    state = runtime.state
+    if state.pending_exit is not None and state.position is not None:
+        pending_intent = state.pending_exit_intent
+        if pending_intent is None:
+            raise LedgerError("a pending exit has no proposal to fill")
+        position = state.position
+        trade, proceeds = _close(
+            position,
+            pool_id=runtime.pool_id,
+            bar=bar,
+            index=index,
+            reference_price=bar.o,
+            reason=state.pending_exit,
+            costs=settings.costs,
+            stop_price=_effective_stop(state),
+        )
+        trades.append(trade)
+        _record_exit(
+            runtime.ledger,
+            pending_intent,
+            position,
+            trade,
+            detail="decided at the previous close, filled at this open",
+        )
+        _clear(state)
+        state.pending_exit = None
+        return proceeds
+    state.pending_exit = None
+    return 0.0
+
+
+def _stage_entry(
+    runtime: _PoolRuntime,
+    *,
+    bar: Candle,
+    index: int,
+    settings: BacktestConfig,
+    cash_usd: float,
+    equity_usd: float,
     high_water: float,
     decisions: list[EntryDecision],
-    ledger: FillLedger,
-) -> None:
-    """Size and open one position at `bar`'s open."""
-    strategy = compiled.strategy
-    costs = config.costs
+) -> _StagedEntry | None:
+    """Size the entry the previous close signalled, or record why it cannot be sized.
+
+    Sizing is left approved here. Whether the portfolio can fund it is the
+    allocator's question, answered after every pool on this bar has been staged,
+    so the answer does not depend on which pool was sized first.
+    """
+    strategy = runtime.compiled.strategy
     if index == 0:
         # No signal can precede the first bar, so there is nothing to read.
-        return
+        return None
     signal_index = index - 1
-    equity_usd = state.cash
     drawdown_pct = (high_water - equity_usd) / high_water * 100 if high_water > 0 else 0.0
     stop_loss = strategy.stops.stop_loss
 
     def stop_distance(fill_price: float) -> float | None:
-        return _stop_distance(stop_loss, fill_price, stop_loss_atr, signal_index)
+        return _stop_distance(stop_loss, fill_price, runtime.stop_loss_atr, signal_index)
 
     decision = size_entry(
         strategy.sizing,
         equity_usd=equity_usd,
-        cash_usd=state.cash,
+        cash_usd=cash_usd,
         open_price=bar.o,
         bar_volume_usd=bar.v,
         stop_distance=stop_distance,
-        costs=costs,
-        config=config.risk,
+        costs=settings.costs,
+        config=settings.risk,
         drawdown_pct=drawdown_pct,
     )
     # One row per entry attempt. A clamp that refuses below the minimum replaces
-    # the sizing answer, so the report never shows an approval that did not fill.
-    decisions.append(EntryDecision(ts=bar.ts, index=index, decision=decision))
-    intent_id = ledger.propose(
+    # the sizing answer in `_apply_entry`, so the report never shows an approval
+    # that did not fill.
+    decision_index = len(decisions)
+    decisions.append(
+        EntryDecision(pool_id=runtime.pool_id, ts=bar.ts, index=index, decision=decision)
+    )
+    intent_id = runtime.ledger.propose(
         kind=IntentKind.ENTRY,
         ts=bar.ts,
         index=index,
@@ -313,62 +480,88 @@ def _entry(
         detail="entry signal at the previous close",
     )
     if not decision.approved:
-        ledger.decide(
+        runtime.ledger.decide(
             intent_id,
             reason=_entry_rejection(decision.reason),
             detail=decision.detail,
         )
-        return
+        return None
+    return _StagedEntry(
+        pool_id=runtime.pool_id,
+        intent_id=intent_id,
+        decision_index=decision_index,
+        decision=decision,
+        bar_ts=bar.ts,
+        index=index,
+        signal_index=signal_index,
+    )
 
+
+def _apply_entry(
+    runtime: _PoolRuntime,
+    staged: _StagedEntry,
+    *,
+    bar: Candle,
+    settings: BacktestConfig,
+    cash_usd: float,
+    decisions: list[EntryDecision],
+) -> float:
+    """Fill a staged entry at this bar's open. Returns the cash it spent."""
+    strategy = runtime.compiled.strategy
+    costs = settings.costs
+    decision = staged.decision
     desired = decision.notional_usd
     try:
         fillable = costs.entry_fill_notional(desired, bar.v)
         fill = costs.buy_price(bar.o, fillable, bar.v)
     except OrderRejected as exc:
         no_volume = bar.v <= 0
-        ledger.decide(
-            intent_id,
+        runtime.ledger.decide(
+            staged.intent_id,
             reason=(
                 TerminalReason.REJECTED_NO_VOLUME if no_volume else TerminalReason.REJECTED_NOTIONAL
             ),
             detail=str(exc),
         )
-        decisions[-1] = EntryDecision(
+        decisions[staged.decision_index] = EntryDecision(
+            pool_id=runtime.pool_id,
             ts=bar.ts,
-            index=index,
+            index=staged.index,
             decision=SizingDecision(
                 approved=False,
                 reason=(SizingRejection.NO_VOLUME if no_volume else SizingRejection.PARTICIPATION),
                 detail=str(exc),
             ),
         )
-        return
+        return 0.0
 
     quantity = affordable_quantity(
         decision.quantity * (fillable / desired),
-        cash_usd=state.cash,
+        cash_usd=cash_usd,
         fill_price=fill,
         costs=costs,
-        config=config.risk,
+        config=settings.risk,
     )
-    if quantity <= 0 or quantity * fill < config.risk.min_notional_usd:
-        ledger.decide(
-            intent_id,
+    if quantity <= 0 or quantity * fill < settings.risk.min_notional_usd:
+        runtime.ledger.decide(
+            staged.intent_id,
             reason=TerminalReason.REJECTED_NOTIONAL,
             detail="the clamped entry is below the minimum notional",
         )
-        decisions[-1] = EntryDecision(
+        decisions[staged.decision_index] = EntryDecision(
+            pool_id=runtime.pool_id,
             ts=bar.ts,
-            index=index,
+            index=staged.index,
             decision=SizingDecision(
                 approved=False,
                 reason=SizingRejection.BELOW_MIN_NOTIONAL,
                 detail="the clamped entry is below the minimum notional",
             ),
         )
-        return
+        return 0.0
 
-    distance = _stop_distance(stop_loss, fill, stop_loss_atr, signal_index)
+    stop_loss = strategy.stops.stop_loss
+    distance = _stop_distance(stop_loss, fill, runtime.stop_loss_atr, staged.signal_index)
     stop_price = fill - distance if distance is not None and distance > 0 else None
 
     target_price: float | None = None
@@ -378,7 +571,9 @@ def _entry(
             if stop_price is not None:
                 target_price = fill + take_profit.r * (fill - stop_price)
         else:
-            target_distance = _stop_distance(take_profit, fill, take_profit_atr, signal_index)
+            target_distance = _stop_distance(
+                take_profit, fill, runtime.take_profit_atr, staged.signal_index
+            )
             if target_distance is not None:
                 target_price = fill + target_distance
 
@@ -387,13 +582,13 @@ def _entry(
     planned_risk = (fill - stop_price) * quantity if stop_price is not None else None
     filled_fraction = executed / desired if desired > 0 else 1.0
 
-    ledger.decide(
-        intent_id,
+    runtime.ledger.decide(
+        staged.intent_id,
         approved_notional_usd=desired,
         detail=f"approved after {decision.passes} sizing pass(es)",
     )
-    ledger.fill(
-        intent_id,
+    runtime.ledger.fill(
+        staged.intent_id,
         fill_price=fill,
         fill_notional_usd=executed,
         fees_usd=fee,
@@ -406,11 +601,10 @@ def _entry(
         ),
     )
 
-    state.cash -= executed + fee
-    state.position = Position(
-        pool_id=pool_id,
+    runtime.state.position = Position(
+        pool_id=runtime.pool_id,
         entry_ts=bar.ts,
-        entry_index=index,
+        entry_index=staged.index,
         entry_price=fill,
         quantity=quantity,
         entry_notional_usd=executed,
@@ -423,10 +617,249 @@ def _entry(
         planned_risk_usd=planned_risk,
         planned_notional_usd=desired,
     )
-    state.stop_loss_price = stop_price
-    state.target_price = target_price
-    state.trailing_stop = None
-    state.peak_high = bar.h
+    runtime.state.stop_loss_price = stop_price
+    runtime.state.target_price = target_price
+    runtime.state.trailing_stop = None
+    runtime.state.peak_high = bar.h
+    return executed + fee
+
+
+def _refuse_entry(runtime: _PoolRuntime, staged: _StagedEntry, row: AllocationRow) -> None:
+    """Record the portfolio's no, without touching the sizing answer."""
+    constraint = row.constraint.value if row.constraint is not None else "capital"
+    runtime.ledger.decide(
+        staged.intent_id,
+        reason=TerminalReason.REJECTED_CAPITAL,
+        detail=f"{constraint}: {row.detail}",
+    )
+
+
+def _check_stops(
+    runtime: _PoolRuntime,
+    *,
+    bar: Candle,
+    index: int,
+    settings: BacktestConfig,
+    trades: list[Trade],
+) -> float:
+    """Check the stop (gap first) then the target. Returns the cash released."""
+    state = runtime.state
+    if state.position is None:
+        return 0.0
+    stop_level = _effective_stop(state)
+    target = state.target_price
+    stop_hit = stop_level is not None and bar.l <= stop_level
+    target_hit = target is not None and bar.h >= target
+
+    if stop_hit and target_hit:
+        state.ambiguous_bars += 1
+
+    stop_first = settings.risk.ambiguous_bar_policy is AmbiguousBarPolicy.STOP_FIRST
+    if stop_hit and (stop_first or not target_hit):
+        assert stop_level is not None
+        reference = min(bar.o, stop_level)
+        trailing_binding = state.trailing_stop is not None and (
+            state.stop_loss_price is None or state.trailing_stop >= state.stop_loss_price
+        )
+        exit_reason = ExitReason.TRAILING_STOP if trailing_binding else ExitReason.STOP_LOSS
+        position = state.position
+        intent_id = runtime.ledger.propose(
+            kind=IntentKind.EXIT,
+            ts=bar.ts,
+            index=index,
+            desired_notional_usd=position.quantity * reference,
+            detail=f"{exit_reason} touched inside the bar",
+        )
+        trade, proceeds = _close(
+            position,
+            pool_id=runtime.pool_id,
+            bar=bar,
+            index=index,
+            reference_price=reference,
+            reason=exit_reason,
+            costs=settings.costs,
+            stop_price=stop_level,
+            gap_loss_usd=max(0.0, stop_level - reference) * position.quantity,
+        )
+        trades.append(trade)
+        _record_exit(runtime.ledger, intent_id, position, trade, detail="stop filled in this bar")
+        _clear(state)
+        return proceeds
+    if target_hit and target is not None:
+        reference = max(bar.o, target)
+        position = state.position
+        intent_id = runtime.ledger.propose(
+            kind=IntentKind.EXIT,
+            ts=bar.ts,
+            index=index,
+            desired_notional_usd=position.quantity * reference,
+            detail="target touched inside the bar",
+        )
+        trade, proceeds = _close(
+            position,
+            pool_id=runtime.pool_id,
+            bar=bar,
+            index=index,
+            reference_price=reference,
+            reason=ExitReason.TAKE_PROFIT,
+            costs=settings.costs,
+            stop_price=stop_level,
+        )
+        trades.append(trade)
+        _record_exit(runtime.ledger, intent_id, position, trade, detail="target filled in this bar")
+        _clear(state)
+        return proceeds
+    return 0.0
+
+
+def _update_trailing(runtime: _PoolRuntime, *, bar: Candle, index: int) -> None:
+    state = runtime.state
+    if state.position is None:
+        return
+    state.peak_high = max(state.peak_high, bar.h)
+    trailing = runtime.compiled.strategy.stops.trailing
+    if trailing is None:
+        return
+    if isinstance(trailing, PercentStop):
+        candidate: float | None = state.peak_high * (1 - trailing.pct / 100)
+    else:
+        value = runtime.trailing_atr[index] if runtime.trailing_atr is not None else None
+        candidate = state.peak_high - trailing.mult * value if value is not None else None
+    if candidate is not None:
+        state.trailing_stop = (
+            candidate if state.trailing_stop is None else max(state.trailing_stop, candidate)
+        )
+
+
+def _close_phase(
+    runtime: _PoolRuntime,
+    *,
+    bar: Candle,
+    index: int,
+    settings: BacktestConfig,
+    is_last: bool,
+    trades: list[Trade],
+) -> float:
+    """Evaluate exits and entries at the close, and end a pool that ran out of bars."""
+    state = runtime.state
+    compiled = runtime.compiled
+    stops = compiled.strategy.stops
+
+    if state.position is not None:
+        if compiled.exit_at(index) is True:
+            state.pending_exit = ExitReason.SIGNAL
+            state.pending_exit_intent = runtime.ledger.propose(
+                kind=IntentKind.EXIT,
+                ts=bar.ts,
+                index=index,
+                desired_notional_usd=state.position.quantity * bar.c,
+                detail="exit signal at the close",
+            )
+        elif (
+            stops.max_hold_bars is not None
+            and index - state.position.entry_index >= stops.max_hold_bars
+        ):
+            state.pending_exit = ExitReason.MAX_HOLD
+            state.pending_exit_intent = runtime.ledger.propose(
+                kind=IntentKind.EXIT,
+                ts=bar.ts,
+                index=index,
+                desired_notional_usd=state.position.quantity * bar.c,
+                detail="holding limit reached at the close",
+            )
+    elif compiled.entry_at(index) is True:
+        state.pending_entry = True
+
+    if not is_last or state.position is None:
+        return 0.0
+
+    # The data ended with a position open. The exit is forced at the last close,
+    # and any exit armed a moment ago is marked unfilled rather than dropped.
+    if state.pending_exit_intent is not None:
+        runtime.ledger.unfilled(
+            state.pending_exit_intent,
+            reason=TerminalReason.UNFILLED_NO_BAR,
+            detail="the data ended before the next open",
+        )
+        state.pending_exit_intent = None
+    position = state.position
+    intent_id = runtime.ledger.propose(
+        kind=IntentKind.EXIT,
+        ts=bar.ts,
+        index=index,
+        desired_notional_usd=position.quantity * bar.c,
+        detail="the pool ended with a position open",
+    )
+    trade, proceeds = _close(
+        position,
+        pool_id=runtime.pool_id,
+        bar=bar,
+        index=index,
+        reference_price=bar.c,
+        reason=ExitReason.POOL_ENDED,
+        costs=settings.costs,
+        stop_price=_effective_stop(state),
+        forced=True,
+    )
+    trades.append(trade)
+    _record_exit(
+        runtime.ledger,
+        intent_id,
+        position,
+        trade,
+        detail="forced close at the last close",
+    )
+    _clear(state)
+    state.pending_exit = None
+    return proceeds
+
+
+def _marked_positions(runtimes: Sequence[_PoolRuntime]) -> float:
+    """Open positions at their latest known close."""
+    total = 0.0
+    for runtime in runtimes:
+        position = runtime.state.position
+        if position is None:
+            continue
+        mark = runtime.last_close if runtime.last_close is not None else position.entry_price
+        total += position.quantity * mark
+    return total
+
+
+def _portfolio_state(
+    runtimes: Sequence[_PoolRuntime],
+    *,
+    cash_usd: float,
+    equity_usd: float,
+) -> PortfolioState:
+    """What the portfolio holds right now, as the allocator asks about it."""
+    open_positions = 0
+    open_risk = 0.0
+    gross = 0.0
+    symbol_notional: dict[str, float] = {}
+    group_risk: dict[str, float] = {}
+    for runtime in runtimes:
+        position = runtime.state.position
+        if position is None:
+            continue
+        open_positions += 1
+        mark = runtime.last_close if runtime.last_close is not None else position.entry_price
+        value = position.quantity * mark
+        gross += value
+        symbol_notional[runtime.symbol] = symbol_notional.get(runtime.symbol, 0.0) + value
+        stop = _effective_stop(runtime.state)
+        risk_usd = position.quantity * abs(position.entry_price - stop) if stop is not None else 0.0
+        open_risk += risk_usd
+        group_risk[runtime.symbol] = group_risk.get(runtime.symbol, 0.0) + risk_usd
+    return PortfolioState(
+        cash_usd=cash_usd,
+        equity_usd=equity_usd,
+        open_positions=open_positions,
+        open_stop_risk_usd=open_risk,
+        gross_exposure_usd=gross,
+        symbol_notional=symbol_notional,
+        group_risk=group_risk,
+    )
 
 
 def run_compiled(
@@ -438,250 +871,82 @@ def run_compiled(
     """Fold a compiled strategy over its bars."""
     settings = config or BacktestConfig()
     strategy = compiled.strategy
-    stops = strategy.stops
-    costs = settings.costs
     bars = compiled.bars
-
-    if settings.risk.require_defined_risk and (
-        stops.stop_loss is None
-        and stops.take_profit is None
-        and stops.trailing is None
-        and stops.max_hold_bars is None
-    ):
-        raise ValueError(
-            "the strategy has no stop, target, trailing stop or holding limit, so its risk "
-            "is undefined. The profile requires defined risk."
-        )
-
-    stop_loss_atr = compiled.atr_series(
-        stops.stop_loss if isinstance(stops.stop_loss, AtrStop) else None
-    )
-    take_profit_atr = compiled.atr_series(
-        stops.take_profit if isinstance(stops.take_profit, AtrStop) else None
-    )
-    trailing_atr = compiled.atr_series(
-        stops.trailing if isinstance(stops.trailing, AtrStop) else None
-    )
-
-    state = _State(cash=settings.initial_equity_usd)
+    runtime = _make_runtime(compiled, pool_id=pool_id, symbol=pool_id, settings=settings)
+    account = _Account(settings.initial_equity_usd)
     trades: list[Trade] = []
     equity: list[EquityPoint] = []
     decisions: list[EntryDecision] = []
-    ledger = FillLedger(pool_id=pool_id)
     high_water = settings.initial_equity_usd
 
     for index, bar in enumerate(bars):
-        held_at_open = state.position is not None
+        held_at_open = runtime.state.position is not None
 
-        if state.pending_exit is not None and state.position is not None:
-            pending_intent = state.pending_exit_intent
-            if pending_intent is None:
-                raise LedgerError("a pending exit has no proposal to fill")
-            position = state.position
-            trade, proceeds = _close(
-                position,
-                pool_id=pool_id,
+        account.cash += _fill_pending_exit(
+            runtime, bar=bar, index=index, settings=settings, trades=trades
+        )
+
+        staged: _StagedEntry | None = None
+        if runtime.state.pending_entry and runtime.state.position is None:
+            staged = _stage_entry(
+                runtime,
                 bar=bar,
                 index=index,
-                reference_price=bar.o,
-                reason=state.pending_exit,
-                costs=costs,
-                stop_price=_effective_stop(state),
-            )
-            state.cash += proceeds
-            trades.append(trade)
-            _record_exit(
-                ledger,
-                pending_intent,
-                position,
-                trade,
-                detail="decided at the previous close, filled at this open",
-            )
-            _clear(state)
-        state.pending_exit = None
-
-        if state.pending_entry and state.position is None:
-            _entry(
-                state,
-                pool_id=pool_id,
-                bar=bar,
-                index=index,
-                compiled=compiled,
-                config=settings,
-                stop_loss_atr=stop_loss_atr,
-                take_profit_atr=take_profit_atr,
+                settings=settings,
+                cash_usd=account.cash,
+                equity_usd=account.cash,
                 high_water=high_water,
                 decisions=decisions,
-                ledger=ledger,
             )
-        state.pending_entry = False
+        runtime.state.pending_entry = False
+        if staged is not None:
+            account.cash -= _apply_entry(
+                runtime,
+                staged,
+                bar=bar,
+                settings=settings,
+                cash_usd=account.cash,
+                decisions=decisions,
+            )
 
-        if state.position is not None:
-            stop_level = _effective_stop(state)
-            target = state.target_price
-            stop_hit = stop_level is not None and bar.l <= stop_level
-            target_hit = target is not None and bar.h >= target
+        account.cash += _check_stops(
+            runtime, bar=bar, index=index, settings=settings, trades=trades
+        )
+        _update_trailing(runtime, bar=bar, index=index)
+        account.cash += _close_phase(
+            runtime,
+            bar=bar,
+            index=index,
+            settings=settings,
+            is_last=(index == len(bars) - 1),
+            trades=trades,
+        )
 
-            if stop_hit and target_hit:
-                state.ambiguous_bars += 1
-
-            stop_first = settings.risk.ambiguous_bar_policy is AmbiguousBarPolicy.STOP_FIRST
-            if stop_hit and (stop_first or not target_hit):
-                assert stop_level is not None
-                reference = min(bar.o, stop_level)
-                trailing_binding = state.trailing_stop is not None and (
-                    state.stop_loss_price is None or state.trailing_stop >= state.stop_loss_price
-                )
-                exit_reason = ExitReason.TRAILING_STOP if trailing_binding else ExitReason.STOP_LOSS
-                position = state.position
-                intent_id = ledger.propose(
-                    kind=IntentKind.EXIT,
-                    ts=bar.ts,
-                    index=index,
-                    desired_notional_usd=position.quantity * reference,
-                    detail=f"{exit_reason} touched inside the bar",
-                )
-                trade, proceeds = _close(
-                    position,
-                    pool_id=pool_id,
-                    bar=bar,
-                    index=index,
-                    reference_price=reference,
-                    reason=exit_reason,
-                    costs=costs,
-                    stop_price=stop_level,
-                    gap_loss_usd=max(0.0, stop_level - reference) * position.quantity,
-                )
-                state.cash += proceeds
-                trades.append(trade)
-                _record_exit(ledger, intent_id, position, trade, detail="stop filled in this bar")
-                _clear(state)
-            elif target_hit and target is not None:
-                reference = max(bar.o, target)
-                position = state.position
-                intent_id = ledger.propose(
-                    kind=IntentKind.EXIT,
-                    ts=bar.ts,
-                    index=index,
-                    desired_notional_usd=position.quantity * reference,
-                    detail="target touched inside the bar",
-                )
-                trade, proceeds = _close(
-                    position,
-                    pool_id=pool_id,
-                    bar=bar,
-                    index=index,
-                    reference_price=reference,
-                    reason=ExitReason.TAKE_PROFIT,
-                    costs=costs,
-                    stop_price=stop_level,
-                )
-                state.cash += proceeds
-                trades.append(trade)
-                _record_exit(ledger, intent_id, position, trade, detail="target filled in this bar")
-                _clear(state)
-
-        if state.position is not None:
-            state.peak_high = max(state.peak_high, bar.h)
-            trailing = stops.trailing
-            if trailing is not None:
-                if isinstance(trailing, PercentStop):
-                    candidate: float | None = state.peak_high * (1 - trailing.pct / 100)
-                else:
-                    value = trailing_atr[index] if trailing_atr is not None else None
-                    candidate = (
-                        state.peak_high - trailing.mult * value if value is not None else None
-                    )
-                if candidate is not None:
-                    state.trailing_stop = (
-                        candidate
-                        if state.trailing_stop is None
-                        else max(state.trailing_stop, candidate)
-                    )
-
-        if state.position is not None:
-            if compiled.exit_at(index) is True:
-                state.pending_exit = ExitReason.SIGNAL
-                state.pending_exit_intent = ledger.propose(
-                    kind=IntentKind.EXIT,
-                    ts=bar.ts,
-                    index=index,
-                    desired_notional_usd=state.position.quantity * bar.c,
-                    detail="exit signal at the close",
-                )
-            elif (
-                stops.max_hold_bars is not None
-                and index - state.position.entry_index >= stops.max_hold_bars
-            ):
-                state.pending_exit = ExitReason.MAX_HOLD
-                state.pending_exit_intent = ledger.propose(
-                    kind=IntentKind.EXIT,
-                    ts=bar.ts,
-                    index=index,
-                    desired_notional_usd=state.position.quantity * bar.c,
-                    detail="holding limit reached at the close",
-                )
-        elif compiled.entry_at(index) is True:
-            state.pending_entry = True
-
-        position_value = state.position.quantity * bar.c if state.position is not None else 0.0
-        marked = state.cash + position_value
+        position_value = (
+            runtime.state.position.quantity * bar.c if runtime.state.position is not None else 0.0
+        )
+        marked = account.cash + position_value
         high_water = max(high_water, marked)
         equity.append(
             EquityPoint(
                 ts=bar.ts,
-                cash_usd=state.cash,
+                cash_usd=account.cash,
                 position_usd=position_value,
                 equity_usd=marked,
             )
         )
+        runtime.last_close = bar.c
 
-        if held_at_open or state.position is not None:
-            state.bars_in_market += 1
-
-    if state.position is not None and bars:
-        last_index = len(bars) - 1
-        last = bars[last_index]
-        if state.pending_exit_intent is not None:
-            ledger.unfilled(
-                state.pending_exit_intent,
-                reason=TerminalReason.UNFILLED_NO_BAR,
-                detail="the data ended before the next open",
-            )
-        position = state.position
-        intent_id = ledger.propose(
-            kind=IntentKind.EXIT,
-            ts=last.ts,
-            index=last_index,
-            desired_notional_usd=position.quantity * last.c,
-            detail="the pool ended with a position open",
-        )
-        trade, proceeds = _close(
-            position,
-            pool_id=pool_id,
-            bar=last,
-            index=last_index,
-            reference_price=last.c,
-            reason=ExitReason.POOL_ENDED,
-            costs=costs,
-            stop_price=_effective_stop(state),
-            forced=True,
-        )
-        state.cash += proceeds
-        trades.append(trade)
-        _record_exit(ledger, intent_id, position, trade, detail="forced close at the last close")
-        _clear(state)
-        equity[-1] = EquityPoint(
-            ts=last.ts, cash_usd=state.cash, position_usd=0.0, equity_usd=state.cash
-        )
+        if held_at_open or runtime.state.position is not None:
+            runtime.state.bars_in_market += 1
 
     metrics = compute_metrics(
         trades,
         equity,
         initial_equity_usd=settings.initial_equity_usd,
-        bars_in_market=state.bars_in_market,
+        bars_in_market=runtime.state.bars_in_market,
         total_bars=len(bars),
-        ambiguous_bars=state.ambiguous_bars,
+        ambiguous_bars=runtime.state.ambiguous_bars,
     )
 
     return BacktestResult(
@@ -695,13 +960,205 @@ def run_compiled(
         equity=tuple(equity),
         metrics=metrics,
         decisions=tuple(decisions),
-        intents=tuple(ledger.records),
-        ambiguous_bars=state.ambiguous_bars,
+        intents=tuple(runtime.ledger.records),
+        ambiguous_bars=runtime.state.ambiguous_bars,
         bars=len(bars),
-        bars_in_market=state.bars_in_market,
+        bars_in_market=runtime.state.bars_in_market,
         warmup_bars=compiled.warmup_bars,
         start_ts=bars[0].ts if bars else None,
         end_ts=bars[-1].ts if bars else None,
+        pool_ids=(pool_id,),
+        allocation=(),
+    )
+
+
+def run_portfolio(
+    strategy: Strategy,
+    pools: Sequence[PoolSpec],
+    *,
+    config: BacktestConfig | None = None,
+    allocation: AllocationConfig | None = None,
+) -> BacktestResult:
+    """Fold one strategy over several pools on one merged timeline.
+
+    Every pool keeps its own bars, indicators, position and ledger. What they
+    share is cash, the marked equity curve and the allocator, so a bar on which
+    two pools signal is answered once, in the policy's order, rather than by
+    whichever pool the loop visited first.
+    """
+    settings = config or BacktestConfig()
+    allocation_config = allocation or AllocationConfig()
+    specs = tuple(pools)
+    if not specs:
+        raise ValueError("a portfolio run needs at least one pool")
+    seen: set[str] = set()
+    for spec in specs:
+        if spec.pool_id in seen:
+            raise ValueError(f"pool {spec.pool_id} appears twice in one portfolio")
+        seen.add(spec.pool_id)
+        if not spec.candles:
+            raise ValueError(f"pool {spec.pool_id} has no bars")
+
+    runtimes: list[_PoolRuntime] = []
+    for spec in specs:
+        try:
+            compiled = compile_strategy(strategy, spec.candles)
+        except ValueError as exc:
+            raise ValueError(f"pool {spec.pool_id}: {exc}") from exc
+        runtimes.append(
+            _make_runtime(
+                compiled,
+                pool_id=spec.pool_id,
+                symbol=spec.symbol or spec.pool_id,
+                settings=settings,
+            )
+        )
+
+    declared_rank = {spec.pool_id: rank for rank, spec in enumerate(specs)}
+
+    by_ts: dict[int, list[tuple[_PoolRuntime, Candle, int]]] = {}
+    for runtime in runtimes:
+        for index, bar in enumerate(runtime.bars):
+            by_ts.setdefault(bar.ts, []).append((runtime, bar, index))
+    timeline = sorted(by_ts.items())
+    for _ts, active in timeline:
+        active.sort(key=lambda item: item[0].pool_id)
+
+    account = _Account(settings.initial_equity_usd)
+    trades: list[Trade] = []
+    equity: list[EquityPoint] = []
+    decisions: list[EntryDecision] = []
+    allocation_rows: list[AllocationRow] = []
+    high_water = settings.initial_equity_usd
+    bars_in_market = 0
+
+    for ts, active in timeline:
+        in_market_at_open = any(runtime.state.position is not None for runtime in runtimes)
+
+        for runtime, bar, index in active:
+            account.cash += _fill_pending_exit(
+                runtime, bar=bar, index=index, settings=settings, trades=trades
+            )
+
+        equity_before = account.cash + _marked_positions(runtimes)
+        staged: list[tuple[_PoolRuntime, Candle, _StagedEntry]] = []
+        for runtime, bar, index in active:
+            if runtime.state.pending_entry and runtime.state.position is None:
+                item = _stage_entry(
+                    runtime,
+                    bar=bar,
+                    index=index,
+                    settings=settings,
+                    cash_usd=account.cash,
+                    equity_usd=equity_before,
+                    high_water=high_water,
+                    decisions=decisions,
+                )
+                if item is not None:
+                    staged.append((runtime, bar, item))
+            runtime.state.pending_entry = False
+
+        if staged:
+            candidates = [
+                EntryCandidate(
+                    pool_id=runtime.pool_id,
+                    symbol=runtime.symbol,
+                    planned_notional_usd=item.decision.notional_usd,
+                    planned_risk_usd=item.decision.planned_risk_usd or 0.0,
+                    trailing_median_volume_usd=trailing_median_volume(
+                        runtime.bars,
+                        item.signal_index,
+                        allocation_config.liquidity_lookback_bars,
+                    ),
+                    declared_rank=declared_rank[runtime.pool_id],
+                )
+                for runtime, _bar, item in staged
+            ]
+            state = _portfolio_state(runtimes, cash_usd=account.cash, equity_usd=equity_before)
+            outcome = allocate(
+                candidates, config=allocation_config, state=state, risk=settings.risk
+            )
+            allocation_rows.extend(outcome.rows)
+            due = {runtime.pool_id: (runtime, bar, item) for runtime, bar, item in staged}
+            for row in outcome.rows:
+                runtime, bar, item = due[row.pool_id]
+                if row.taken:
+                    account.cash -= _apply_entry(
+                        runtime,
+                        item,
+                        bar=bar,
+                        settings=settings,
+                        cash_usd=account.cash,
+                        decisions=decisions,
+                    )
+                else:
+                    _refuse_entry(runtime, item, row)
+
+        for runtime, bar, index in active:
+            account.cash += _check_stops(
+                runtime, bar=bar, index=index, settings=settings, trades=trades
+            )
+        for runtime, bar, index in active:
+            _update_trailing(runtime, bar=bar, index=index)
+        for runtime, bar, index in active:
+            account.cash += _close_phase(
+                runtime,
+                bar=bar,
+                index=index,
+                settings=settings,
+                is_last=(index == len(runtime.bars) - 1),
+                trades=trades,
+            )
+
+        for runtime, bar, _index in active:
+            runtime.last_close = bar.c
+        position_value = _marked_positions(runtimes)
+        marked = account.cash + position_value
+        high_water = max(high_water, marked)
+        equity.append(
+            EquityPoint(
+                ts=ts,
+                cash_usd=account.cash,
+                position_usd=position_value,
+                equity_usd=marked,
+            )
+        )
+        if in_market_at_open or any(runtime.state.position is not None for runtime in runtimes):
+            bars_in_market += 1
+
+    trades.sort(key=lambda trade: (trade.exit_ts, trade.pool_id, trade.entry_ts, trade.entry_index))
+    records = [record for runtime in runtimes for record in runtime.ledger.records]
+    records.sort(key=lambda record: (record.ts, record.pool_id))
+
+    metrics = compute_metrics(
+        trades,
+        equity,
+        initial_equity_usd=settings.initial_equity_usd,
+        bars_in_market=bars_in_market,
+        total_bars=len(timeline),
+        ambiguous_bars=sum(runtime.state.ambiguous_bars for runtime in runtimes),
+    )
+
+    return BacktestResult(
+        pool_id="portfolio",
+        strategy_hash=strategy.strategy_hash(),
+        risk_hash=settings.risk.config_hash(),
+        engine_version=ENGINE_VERSION,
+        base_timeframe=strategy.base_timeframe,
+        initial_equity_usd=settings.initial_equity_usd,
+        trades=tuple(trades),
+        equity=tuple(equity),
+        metrics=metrics,
+        decisions=tuple(decisions),
+        intents=tuple(records),
+        ambiguous_bars=sum(runtime.state.ambiguous_bars for runtime in runtimes),
+        bars=len(timeline),
+        bars_in_market=bars_in_market,
+        warmup_bars=max(runtime.compiled.warmup_bars for runtime in runtimes),
+        start_ts=timeline[0][0] if timeline else None,
+        end_ts=timeline[-1][0] if timeline else None,
+        pool_ids=tuple(sorted(runtime.pool_id for runtime in runtimes)),
+        allocation=tuple(allocation_rows),
     )
 
 

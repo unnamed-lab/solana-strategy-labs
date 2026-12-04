@@ -24,8 +24,10 @@ from strategy_lab.engine.loop import (
     BacktestConfig,
     BacktestResult,
     EntryDecision,
+    PoolSpec,
     run_backtest,
     run_compiled,
+    run_portfolio,
 )
 from strategy_lab.engine.manifest import (
     Manifest,
@@ -70,6 +72,7 @@ __all__ = [
     "ManifestError",
     "Metrics",
     "OrderRejected",
+    "PoolSpec",
     "Position",
     "ReproduceReport",
     "ResampledSeries",
@@ -94,6 +97,7 @@ __all__ = [
     "result_payload",
     "run_backtest",
     "run_compiled",
+    "run_portfolio",
     "single_pool_run",
     "summary_line",
     "trades_csv",

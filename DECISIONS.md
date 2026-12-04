@@ -147,3 +147,9 @@ day it happens.
 103. `liquidityFirst` is the default, ranked by the trailing median of quote volume over 500 bars. Zero-volume bars stay in the median: dropping them would rank a pool that is dead half the time as if it were liquid. `equalWeight` follows the strategy's declared order and `riskFirst` the planned loss at the stop. `signalStrength` stays absent because the DSL produces a boolean, and ranking by a score that does not exist would be inventing information.
 104. The allocator is not wired into the single-pool loop yet. `single_pool_run` records the policy document beside `mode: single-pool`, so the manifest says the policy existed and did not bind instead of implying it ordered one pool.
 105. `ENGINE_VERSION` is 0.5.0, covering the entry clamp and the allocation document. Both change what a result means, so a 0.4.0 run is not comparable with a 0.5.0 one.
+
+## Portfolio loop, landed 4 Dec
+
+106. `run_portfolio` shares one cash account and one marked equity curve across its pools; each pool keeps its own bars, indicators, position and fill ledger. Per-pool sub-accounts would make "how much cash is left" a function of which pool the loop visited first, which is the ordering problem the allocator exists to remove.
+107. Allocation happens at the open where the entries fill, not at the close where they were signalled, because sizing reads the fill bar's open and volume. A pool that gapped past the shared bar is allocated on its next open beside whatever else is due then, and the gap count says how often that happened.
+108. The portfolio's `pool_ids` are sorted, and trades, intents and decisions are ordered by `(ts, pool_id)`. Reversing the caller's list therefore cannot change the hash under `liquidityFirst`. `equalWeight` is the one policy that reads the declared order, and a test pins both behaviours. `ENGINE_VERSION` is 0.6.0.
