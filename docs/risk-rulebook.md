@@ -66,18 +66,21 @@ Everything else in 5.4 stands.
 | Market data | Prices, volume, coverage flags | `ingest/`, `store.candles` |
 | Strategy | Proposed entry, exit, stop, target, holding limit | `strategy/schema.py`, `strategy/compile.py` |
 | Risk | Sizing, heat, exposure, drawdown, halts, rejection | `risk/` |
+| Allocation | Rank the bar's candidates, stop when a portfolio limit binds | `engine/allocate.py`, `risk/portfolio.py` |
 | Execution | Spread, slippage, fees, fills, gaps | `engine/costs.py`, `engine/loop.py` |
 | Portfolio | Marked equity, realised and unrealised PnL, breach detection, metrics | `engine/loop.py`, `engine/metrics.py` |
 
-The engine calls risk twice per bar, in this fixed order, and the order is part of the
-contract:
+The engine calls risk in this fixed order, and the order is part of the contract:
 
 1. `post_bar()` after the bar closes and equity is marked. Updates halt state, drawdown,
    daily and weekly windows. May flatten or halt.
 2. Strategy evaluates on the closed bar.
-3. `pre_trade()` for each proposed entry. Returns an approved quantity or a rejection with
+3. `size_entry()` for each proposed entry. Returns an approved quantity or a rejection with
    a reason code.
-4. Execution fills approved orders at the next bar's open.
+4. `permit_entry()` per candidate in the allocator's rank order, once the loop carries more
+   than one pool. A refusal names the constraint and, when it is portfolio-wide, ends the
+   walk.
+5. Execution fills approved orders at the next bar's open.
 
 Nothing else calls risk. A test asserts the call sites.
 

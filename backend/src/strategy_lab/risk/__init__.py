@@ -11,6 +11,14 @@ from strategy_lab.risk.config import (
     RiskConfig,
     RiskState,
 )
+from strategy_lab.risk.portfolio import (
+    PORTFOLIO_WIDE,
+    EntryRequest,
+    Permission,
+    PortfolioConstraint,
+    PortfolioState,
+    permit_entry,
+)
 from strategy_lab.risk.sizing import (
     SizingDecision,
     SizingRejection,
@@ -20,12 +28,18 @@ from strategy_lab.risk.sizing import (
 
 __all__ = [
     "DEFAULT_LADDER",
+    "PORTFOLIO_WIDE",
     "AmbiguousBarPolicy",
     "DrawdownBand",
+    "EntryRequest",
+    "Permission",
+    "PortfolioConstraint",
+    "PortfolioState",
     "RiskConfig",
     "RiskState",
     "SizingDecision",
     "SizingRejection",
     "affordable_quantity",
+    "permit_entry",
     "size_entry",
 ]

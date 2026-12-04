@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 from typing import Any
 
+from strategy_lab.engine.allocate import AllocationConfig
 from strategy_lab.engine.costs import CostModel
 from strategy_lab.engine.loop import ENGINE_VERSION, BacktestConfig, BacktestResult, run_backtest
 from strategy_lab.engine.manifest import Manifest, build_manifest, hash_document
@@ -67,6 +68,7 @@ def single_pool_run(
     initial_equity_usd: float = 10_000.0,
     costs: CostModel | None = None,
     risk: RiskConfig | None = None,
+    allocation: AllocationConfig | None = None,
     owner: str | None = None,
     api_calls: int = 0,
     code_state: tuple[str | None, bool] | None = None,
@@ -79,6 +81,7 @@ def single_pool_run(
     timeframe = strategy.base_timeframe
     model = costs or CostModel()
     risk_config = risk or RiskConfig()
+    allocation_config = allocation or AllocationConfig()
     now = clock or (lambda: int(time.time()))
     bars = list(candles)
     quality = candle_quality(bars, timeframe)
@@ -103,7 +106,11 @@ def single_pool_run(
         strategy_hash=strategy.strategy_hash(),
         strategy_document=strategy.canonical(),
         risk=risk_config,
-        allocation={"mode": "single-pool", "pool_ids": [pool_id]},
+        allocation={
+            "mode": "single-pool",
+            "pool_ids": [pool_id],
+            **allocation_config.document(),
+        },
         universe_hash=hash_document({"pool_ids": [pool_id]}),
         candle_hashes={f"{pool_id}:{timeframe.value}": candle_checksum(bars)},
         base_timeframe=timeframe.value,

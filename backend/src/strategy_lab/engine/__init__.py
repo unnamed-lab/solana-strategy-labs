@@ -1,5 +1,15 @@
 """The simulation engine: resampling, costs, metrics, and the bar loop."""
 
+from strategy_lab.engine.allocate import (
+    Allocation,
+    AllocationConfig,
+    AllocationPolicy,
+    AllocationRow,
+    EntryCandidate,
+    allocate,
+    rank_key,
+    trailing_median_volume,
+)
 from strategy_lab.engine.costs import CostModel, OrderRejected, SlippageModel
 from strategy_lab.engine.decisions import (
     FillLedger,
@@ -38,11 +48,16 @@ from strategy_lab.resample import ResampledSeries, resample
 
 __all__ = [
     "ENGINE_VERSION",
+    "Allocation",
+    "AllocationConfig",
+    "AllocationPolicy",
+    "AllocationRow",
     "BacktestConfig",
     "BacktestResult",
     "CandleSource",
     "CostModel",
     "Drawdown",
+    "EntryCandidate",
     "EntryDecision",
     "EquityPoint",
     "ExitReason",
@@ -66,12 +81,14 @@ __all__ = [
     "StoredRun",
     "TerminalReason",
     "Trade",
+    "allocate",
     "build_manifest",
     "candle_quality",
     "compute_metrics",
     "first_divergence",
     "hash_document",
     "max_drawdown",
+    "rank_key",
     "reproduce_run",
     "resample",
     "result_payload",
@@ -80,4 +97,5 @@ __all__ = [
     "single_pool_run",
     "summary_line",
     "trades_csv",
+    "trailing_median_volume",
 ]

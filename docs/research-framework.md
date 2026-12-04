@@ -90,17 +90,18 @@ product. It is not this sprint.
 | 01 | Data ingestion and quality | `core` | `ingest/`, `store.py` | Built, M1 |
 | 02 | Instrument registry and lifecycle | `core` | `ingest/pools.py` (new), `store.pools` | Partial, no lifecycle events |
 | 03 | Strategy engine | `core` | `strategy/` | Built, M2 |
-| 04 | Portfolio allocation | `core` | `engine/allocate.py` (new) | Missing |
+| 04 | Portfolio allocation | `core` | `engine/allocate.py`, `risk/portfolio.py` | Built, not yet in the loop |
 | 05 | Risk engine | `core` | `risk/` | Built, M3 |
-| 06 | Execution simulator | `core` | `engine/costs.py`, `engine/loop.py` | Built, no haircut |
+| 06 | Execution simulator | `core` | `engine/costs.py`, `engine/loop.py` | Built, entry clamp |
 | 07 | Accounting and portfolio state | `core` | `engine/loop.py`, `engine/metrics.py` | Built, single pool |
 | 08 | Research validation | `core` | `research/` (new) | Missing |
 | 09 | Analytics and attribution | `next` | `research/attribution.py`, `engine/metrics.py` | Missing |
-| 10 | Experiment registry and audit | `core` | `store.experiments`, `engine/manifest.py` (new) | Partial |
+| 10 | Experiment registry and audit | `core` | `store.runs`, `engine/manifest.py` | Built, no experiments table |
 
-The four `core` gaps, in dependency order, are the portfolio allocator, the fill ledger,
-the manifest with `reproduce`, and the research validation layer. That is the whole of the
-remaining work this file authorises.
+The four `core` gaps named when this file was written were the portfolio allocator, the
+fill ledger, the manifest with `reproduce`, and the research validation layer. The first
+three have landed. The validation layer is what remains, and wiring the allocator into the
+multi-pool loop is the step before it.
 
 ---
 
@@ -344,11 +345,13 @@ next bar's OHLC to decide anything.
 ### 5.1 Why this is a correctness bug, not a feature
 
 `core`. Today `run_backtest` folds one pool: `BacktestResult` carries a single `pool_id`.
-Multi-pool is M4. The moment two pools can signal on the same bar, the answer to "which
-one gets the cash" is whatever order the loop happens to iterate, which is a Python dict
-or list order, which is stable but arbitrary. A result that depends on iteration order is
-not reproducible in any meaningful sense, and it is exactly the kind of thing a judge can
-find by reading the loop.
+The allocator that orders a multi-pool bar has landed (`engine/allocate.py`, with the
+limits in `risk/portfolio.py` and the F07 to F09 tests), but the loop that calls it is the
+next step. The moment two pools can signal on the same bar, the answer to "which one gets
+the cash" is whatever order the loop happens to iterate, which is a Python dict or list
+order, which is stable but arbitrary. A result that depends on iteration order is not
+reproducible in any meaningful sense, and it is exactly the kind of thing a judge can find
+by reading the loop.
 
 So the allocator is not an optimisation. It is the thing that makes a multi-pool result
 mean something.
@@ -360,9 +363,11 @@ mean something.
    guarantees a total order, so identical signals never depend on insertion order.
 3. Walk the ranked list. For each candidate, ask risk whether its planned size and
    exposure are permitted. Take it if permitted, skip it if not, recording the reason.
-4. Stop when a binding constraint is reached: `max_positions`, portfolio heat, gross
-   exposure, per-token notional, or cash. Every remaining candidate is recorded as
-   `rejectedCapital` with the constraint that bound.
+4. Stop when a portfolio-wide constraint is reached: `max_positions`, portfolio heat,
+   gross exposure, or cash. Every remaining candidate is recorded as rejected against that
+   constraint, with "not asked" as the detail, because asking would re-ask a question the
+   portfolio has already answered. A candidate-specific refusal, per-token notional or the
+   correlated group, skips that candidate and the walk continues.
 5. Never re-rank after a rejection. The order is fixed before any decision, so the run
    cannot depend on how the walk went.
 
@@ -384,7 +389,8 @@ able to print.
 by a score that does not exist would be inventing information. A score becomes possible
 when the DSL gains one, and that is `later`.
 
-Default is `liquidityFirst`, recorded in DECISIONS when it is implemented.
+Default is `liquidityFirst`, with a 500-bar trailing median that keeps zero-volume bars
+(DECISIONS 103).
 
 ### 5.4 Constraints the allocator must respect
 
@@ -396,6 +402,10 @@ It delegates all of these to `risk/`; it does not re-implement any of them:
 - `max_symbol_notional_pct` (20% per base token)
 - `max_correlated_group_risk_pct` (correlated group is base token, DECISIONS 45)
 - available cash, with `min_notional_usd` as the floor
+
+Each answer is a yes or a no. A limit that would leave a partial position refuses the
+candidate instead of quietly resizing it: rulebook 5.3 chose rejection for heat so the
+reason stays legible, and one rule is easier to defend than four.
 
 The allocator's only job is order and termination. If it ever computes a limit itself, the
 boundary check has a hole.
