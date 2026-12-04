@@ -12,6 +12,7 @@
     "api": "node scripts/run.mjs api",
     "seed": "node scripts/run.mjs seed",
     "universe": "node scripts/run.mjs universe",
+    "cli": "node scripts/run.mjs cli",
     "budget": "node scripts/run.mjs budget",
     "budget:note": "node scripts/run.mjs budget-note"
   }

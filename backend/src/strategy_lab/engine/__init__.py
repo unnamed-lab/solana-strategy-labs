@@ -9,7 +9,22 @@ from strategy_lab.engine.loop import (
     run_backtest,
     run_compiled,
 )
+from strategy_lab.engine.manifest import (
+    Manifest,
+    ManifestError,
+    build_manifest,
+    hash_document,
+)
 from strategy_lab.engine.metrics import Drawdown, Metrics, compute_metrics, max_drawdown
+from strategy_lab.engine.report import result_payload, summary_line, trades_csv
+from strategy_lab.engine.reproduce import (
+    CandleSource,
+    ReproduceReport,
+    first_divergence,
+    reproduce_run,
+)
+from strategy_lab.engine.runner import RunOutcome, candle_quality, single_pool_run
+from strategy_lab.engine.runstore import RunExists, RunStore, StoredRun
 from strategy_lab.engine.types import EquityPoint, ExitReason, Position, Side, Trade
 from strategy_lab.resample import ResampledSeries, resample
 
@@ -17,21 +32,38 @@ __all__ = [
     "ENGINE_VERSION",
     "BacktestConfig",
     "BacktestResult",
+    "CandleSource",
     "CostModel",
     "Drawdown",
     "EntryDecision",
     "EquityPoint",
     "ExitReason",
+    "Manifest",
+    "ManifestError",
     "Metrics",
     "OrderRejected",
     "Position",
+    "ReproduceReport",
     "ResampledSeries",
+    "RunExists",
+    "RunOutcome",
+    "RunStore",
     "Side",
     "SlippageModel",
+    "StoredRun",
     "Trade",
+    "build_manifest",
+    "candle_quality",
     "compute_metrics",
+    "first_divergence",
+    "hash_document",
     "max_drawdown",
+    "reproduce_run",
     "resample",
+    "result_payload",
     "run_backtest",
     "run_compiled",
+    "single_pool_run",
+    "summary_line",
+    "trades_csv",
 ]

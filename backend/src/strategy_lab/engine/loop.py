@@ -102,6 +102,7 @@ class BacktestResult:
             "pool": self.pool_id,
             "trades": [asdict(trade) for trade in self.trades],
             "equity": [asdict(point) for point in self.equity],
+            "decisions": [asdict(decision) for decision in self.decisions],
         }
         text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
         return hashlib.sha256(text.encode("utf-8")).hexdigest()

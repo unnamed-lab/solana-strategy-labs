@@ -17,7 +17,8 @@ Built in public during the Superteam x CoinGecko "Long Tail" hackathon, from
 | Data layer: CoinGecko client, limiter, ledger, budget guard, cache, validation | Built, tested offline |
 | Universe builder, survivorship aware, frozen and hashed | Built, tested offline; live discovery needs an Analyst key |
 | Indicator registry (20 indicators), rule DSL, single-pool engine, risk engine | Built, tested offline |
-| Portfolio backtest across a universe, run registry, `reproduce` | Next |
+| Run registry: manifest, stored trades and equity, `reproduce` | Built, tested offline |
+| Portfolio backtest across a universe: allocator, splits, cost sensitivity | Next |
 | Paper trading loop, dashboard, wallet sign-in, onchain anchoring | Not started |
 
 There are no performance numbers in this README yet, and there will be none that
@@ -32,6 +33,8 @@ pnpm check          # lint, types, tests, secret scan, boundary check
 pnpm universe -- --days 90   # dry run: prints the discovery plan and stops
 pnpm seed -- --pool <solana pool address> --tf 15m --days 30   # dry run first
 pnpm budget         # what the ledger says you have spent
+pnpm cli backtest --strategy fixtures/strategies/ema-trend-pullback.json --pool <address>
+pnpm cli reproduce <runId>   # re-runs from cache, asserts the result hash
 ```
 
 `pnpm universe` and `pnpm seed` print the planned API call count and stop. Add
@@ -107,8 +110,16 @@ config and call count, so `reproduce` can recompute any published number.
 
 ## Reproducibility
 
-Planned: `pnpm cli reproduce <runId>` re-runs a stored run from cache and asserts
-the result hash matches. The engine will have no randomness to seed.
+Every run is stored with a manifest: the engine version, the strategy document
+and its hash, the risk config, the allocation, the universe hash, a hash of the
+cached candles, the bar window, the cost model, the git state and the result
+hash. `pnpm cli reproduce <runId>` re-reads those candles, refuses if their hash
+no longer matches, re-runs the engine and asserts the same result hash. The
+engine has no randomness to seed. When the hashes disagree, the command names
+the first differing trade or equity point rather than just reporting a mismatch.
+
+A run made from a dirty or uncommitted tree records `code_dirty: true` and no
+commit, so a result never claims provenance it does not have.
 
 ## Attribution, licence and disclaimer
 

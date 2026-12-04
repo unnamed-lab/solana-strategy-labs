@@ -1,0 +1,136 @@
+"""The run registry: one row per backtest, with its manifest and its result.
+
+The `runs` table already carried the columns; this module is the only writer and
+the only reader, so a run and its trades cannot drift apart. A run is written in
+one transaction, because a half-saved run is a result nobody can reproduce.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import dataclass
+from typing import Any
+
+from strategy_lab.engine.manifest import Manifest
+
+__all__ = ["RunExists", "RunStore", "StoredRun"]
+
+
+class RunExists(RuntimeError):
+    """A run id that is already taken. Ids are never overwritten."""
+
+
+@dataclass(frozen=True, slots=True)
+class StoredRun:
+    run_id: str
+    manifest: Manifest
+    result: dict[str, Any]
+    status: str
+
+
+class RunStore:
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self._db = connection
+
+    def save(
+        self,
+        run_id: str,
+        manifest: Manifest,
+        result: dict[str, Any],
+        *,
+        owner: str | None = None,
+    ) -> None:
+        """Write a finished run, its trades and its equity in one transaction."""
+        try:
+            self._db.execute("BEGIN")
+            self._db.execute(
+                """
+                INSERT INTO runs (
+                    id, owner, strategy_hash, universe_hash, manifest_json,
+                    status, result_hash, started_at, finished_at, result_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    run_id,
+                    owner,
+                    manifest.strategy_hash,
+                    manifest.universe_hash,
+                    manifest.stored_json(),
+                    "complete",
+                    manifest.result_hash,
+                    manifest.started_at,
+                    manifest.finished_at,
+                    json.dumps(result, sort_keys=True, ensure_ascii=True),
+                ),
+            )
+            for seq, trade in enumerate(result.get("trades", [])):
+                self._db.execute(
+                    "INSERT INTO trades (run_id, seq, pool_id, payload_json) VALUES (?, ?, ?, ?)",
+                    (
+                        run_id,
+                        seq,
+                        str(trade.get("pool_id", "")),
+                        json.dumps(trade, sort_keys=True, ensure_ascii=True),
+                    ),
+                )
+            for point in result.get("equity", []):
+                self._db.execute(
+                    "INSERT INTO equity_points (run_id, ts, equity) VALUES (?, ?, ?)",
+                    (run_id, int(point["ts"]), float(point["equity_usd"])),
+                )
+            self._db.execute("COMMIT")
+        except sqlite3.IntegrityError as exc:
+            self._rollback()
+            raise RunExists(f"run {run_id} already exists") from exc
+        except Exception:
+            self._rollback()
+            raise
+
+    def _rollback(self) -> None:
+        try:
+            self._db.execute("ROLLBACK")
+        except sqlite3.OperationalError:
+            return
+
+    def get(self, run_id: str) -> StoredRun | None:
+        row = self._db.execute(
+            "SELECT id, manifest_json, result_json, status FROM runs WHERE id = ?",
+            (run_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        manifest = Manifest.from_json(str(row["manifest_json"]))
+        raw_result = row["result_json"]
+        if raw_result is None:
+            raise ValueError(f"run {run_id} has no stored result")
+        result = json.loads(str(raw_result))
+        if not isinstance(result, dict):
+            raise ValueError(f"run {run_id} has a malformed result")
+        return StoredRun(
+            run_id=str(row["id"]),
+            manifest=manifest,
+            result=result,
+            status=str(row["status"]),
+        )
+
+    def recent(self, *, limit: int = 20) -> list[tuple[str, int, str, str | None]]:
+        """Newest first, for `runs list` and the dashboard."""
+        rows = self._db.execute(
+            """
+            SELECT id, started_at, status, result_hash
+            FROM runs
+            ORDER BY started_at DESC, id
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+        return [
+            (
+                str(row["id"]),
+                int(row["started_at"]),
+                str(row["status"]),
+                None if row["result_hash"] is None else str(row["result_hash"]),
+            )
+            for row in rows
+        ]

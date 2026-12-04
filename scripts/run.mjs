@@ -107,9 +107,14 @@ switch (task) {
   case "budget:note":
     run(python(), ["-m", "strategy_lab.cli", "budget", "note", ...args]);
     break;
+  case "cli":
+    run(python(), ["-m", "strategy_lab.cli", ...args]);
+    break;
   case "dev":
     console.log("  Start the API with `pnpm api` and the web app with `pnpm --dir web dev`.");
     break;
   default:
-    fail(`Unknown task "${task ?? ""}". Try: setup, check, test, lint, typecheck, api, seed.`);
+    fail(
+      `Unknown task "${task ?? ""}". Try: setup, check, test, lint, typecheck, api, seed, cli.`,
+    );
 }

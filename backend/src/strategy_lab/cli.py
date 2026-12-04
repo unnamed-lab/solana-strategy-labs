@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import sqlite3
 import sys
 import time
 from datetime import UTC, datetime
@@ -18,6 +19,11 @@ import structlog
 from pydantic import ValidationError
 
 from strategy_lab.config import Settings, get_settings
+from strategy_lab.engine.costs import CostModel
+from strategy_lab.engine.report import summary_line, trades_csv
+from strategy_lab.engine.reproduce import reproduce_run
+from strategy_lab.engine.runner import single_pool_run
+from strategy_lab.engine.runstore import RunStore
 from strategy_lab.ingest.cache import CandleCache
 from strategy_lab.ingest.client import CoinGeckoClient
 from strategy_lab.ingest.ledger import ApiLedger
@@ -49,10 +55,10 @@ def _configure_logging() -> None:
     )
 
 
-def _build(args: argparse.Namespace) -> tuple[Settings, CandleCache, ApiLedger]:
+def _build(args: argparse.Namespace) -> tuple[Settings, CandleCache, ApiLedger, sqlite3.Connection]:
     settings = get_settings()
     connection = connect(Path(settings.db_file))
-    return settings, CandleCache(connection), ApiLedger(connection)
+    return settings, CandleCache(connection), ApiLedger(connection), connection
 
 
 def _plan_pages(seconds: int, timeframe: Timeframe) -> int:
@@ -61,7 +67,7 @@ def _plan_pages(seconds: int, timeframe: Timeframe) -> int:
 
 
 async def _seed(args: argparse.Namespace) -> int:
-    settings, cache, ledger = _build(args)
+    settings, cache, ledger, _connection = _build(args)
     timeframe = Timeframe.parse(args.tf)
     end = int(time.time())
     start = end - args.days * 86_400
@@ -125,7 +131,7 @@ def _write_json(target: Path, document: dict[str, object]) -> None:
 
 
 async def _universe(args: argparse.Namespace) -> int:
-    settings, cache, ledger = _build(args)
+    settings, cache, ledger, _connection = _build(args)
     now = int(time.time())
     created_after = args.after if args.after is not None else now - args.days * 86_400
     criteria = UniverseCriteria(
@@ -224,7 +230,7 @@ async def _universe(args: argparse.Namespace) -> int:
 
 
 def _budget(args: argparse.Namespace) -> int:
-    settings, _cache, ledger = _build(args)
+    settings, _cache, ledger, _connection = _build(args)
     if args.budget_command == "note":
         if args.calls is None or not args.reason:
             print('Usage: budget note <calls> "<why>"')
@@ -285,6 +291,132 @@ def _strategy_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def _resolve_pool(cache: CandleCache, pool: str) -> str | None:
+    """Accept the discovery id (`solana_<address>`) or the bare address.
+
+    The seed command keys candles by the address it was given, while discovery
+    records the API pool id, so both spellings exist in the wild. Unifying them
+    is a separate fix; until then a run resolves what the cache actually holds.
+    """
+    if pool.startswith("solana_"):
+        candidates = [pool, pool.removeprefix("solana_")]
+    else:
+        candidates = [pool, f"solana_{pool}"]
+    for candidate in candidates:
+        if cache.get_pool(candidate) is not None:
+            return candidate
+    return None
+
+
+def _backtest(args: argparse.Namespace) -> int:
+    _settings, cache, _ledger, connection = _build(args)
+    path = Path(args.strategy)
+    if not path.is_file():
+        print(f"No such strategy file: {path}")
+        return 2
+    try:
+        strategy = parse_strategy_json(path.read_text(encoding="utf-8"))
+    except ValidationError as exc:
+        print(f"{path}: {len(format_errors(exc))} problem(s)")
+        for problem in format_errors(exc):
+            print(f"  {problem.path or '(root)'}: {problem.message}")
+        return 1
+    except ValueError as exc:
+        print(f"{path}: {exc}")
+        return 1
+
+    requested = args.pool or []
+    if len(requested) != 1:
+        print(
+            "One --pool is required. A portfolio run needs the allocator, which "
+            "has not landed yet, so this command will not pretend to share capital."
+        )
+        return 2
+    pool_id = _resolve_pool(cache, requested[0])
+    if pool_id is None:
+        print(f"No cached pool matches {requested[0]}.")
+        print(
+            f"  Seed it first: pnpm seed --pool {requested[0]} --tf "
+            f"{strategy.base_timeframe.value} --yes"
+        )
+        return 2
+
+    timeframe = strategy.base_timeframe
+    candles = cache.read_candles(pool_id, timeframe, start=args.start, end=args.end)
+    if not candles:
+        print(f"No cached {timeframe.value} bars for {pool_id} over that window.")
+        print("  Seed the range first, then run again. Nothing was computed.")
+        return 2
+
+    costs = CostModel(
+        fee_bps=args.fee_bps,
+        network_fee_usd=args.network_fee,
+        base_slippage_bps=args.slippage_bps,
+        impact_bps=args.impact_bps,
+    )
+    outcome = single_pool_run(
+        strategy=strategy,
+        pool_id=pool_id,
+        candles=candles,
+        store=RunStore(connection),
+        initial_equity_usd=args.initial_equity,
+        costs=costs,
+    )
+    manifest = outcome.manifest
+    quality = outcome.quality
+    payload = outcome.payload
+
+    print(f"{strategy.name} v{strategy.version} on {pool_id}")
+    print(
+        f"  {quality['rows']} {timeframe.value} bars from "
+        f"{_stamp(outcome.result.start_ts or 0)} to {_stamp(outcome.result.end_ts or 0)}"
+    )
+    print(
+        f"  data: {quality['gaps']} gap(s), {quality['missing_bars']} missing bar(s), "
+        f"{quality['flagged_bars']} flagged"
+    )
+    print(f"  {summary_line(payload)}")
+    if outcome.result.ambiguous_bars:
+        print(
+            f"  {outcome.result.ambiguous_bars} bar(s) touched both stop and target, "
+            "stop assumed first"
+        )
+    print(f"Result hash {manifest.result_hash[:12]}, manifest {manifest.manifest_hash()[:12]}")
+    if manifest.code_dirty:
+        print("Code state: working tree dirty, so this run is not tied to a commit.")
+    print(f"Run stored as {outcome.run_id}")
+    print(f"  Prove it with: pnpm cli reproduce {outcome.run_id}")
+
+    if args.json:
+        target = Path(args.json)
+        _write_json(
+            target,
+            {
+                "run_id": outcome.run_id,
+                "manifest": manifest.model_dump(),
+                "result": payload,
+            },
+        )
+        print(f"Wrote {target}")
+    if args.csv:
+        target = Path(args.csv)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(trades_csv(outcome.result), encoding="utf-8", newline="")
+        print(f"Wrote {target}")
+    return 0
+
+
+def _reproduce(args: argparse.Namespace) -> int:
+    _settings, cache, _ledger, connection = _build(args)
+    report = reproduce_run(args.run_id, store=RunStore(connection), cache=cache)
+    print(report.message)
+    if report.first_divergence:
+        print(f"  first difference: {report.first_divergence}")
+    if report.ok:
+        return 0
+    return 2 if report.recomputed_hash is None else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     _configure_logging()
     parser = argparse.ArgumentParser(prog="strategy-lab", description="Solana Strategy Lab CLI")
@@ -338,6 +470,33 @@ def main(argv: list[str] | None = None) -> int:
     check = strategy_sub.add_parser("check", help="Validate a strategy JSON file")
     check.add_argument("path")
 
+    backtest = sub.add_parser("backtest", help="Run a strategy over cached candles")
+    backtest.add_argument("--strategy", required=True, help="Strategy JSON file")
+    backtest.add_argument("--pool", action="append", help="Pool address. One pool for now.")
+    backtest.add_argument("--start", type=int, default=None, help="Range start, epoch seconds")
+    backtest.add_argument("--end", type=int, default=None, help="Range end, epoch seconds")
+    backtest.add_argument(
+        "--initial-equity", type=float, default=10_000.0, help="Starting cash in USD"
+    )
+    backtest.add_argument("--fee-bps", type=float, default=30.0, help="Fee per side, basis points")
+    backtest.add_argument(
+        "--network-fee", type=float, default=0.02, help="Flat network cost per transaction, USD"
+    )
+    backtest.add_argument(
+        "--slippage-bps", type=float, default=5.0, help="Slippage floor per side, basis points"
+    )
+    backtest.add_argument(
+        "--impact-bps",
+        type=float,
+        default=100.0,
+        help="Impact at 100%% of bar volume, basis points",
+    )
+    backtest.add_argument("--json", default=None, help="Write the run with its manifest here")
+    backtest.add_argument("--csv", default=None, help="Write the trade list here")
+
+    reproduce = sub.add_parser("reproduce", help="Re-run a stored result and compare hashes")
+    reproduce.add_argument("run_id")
+
     args = parser.parse_args(argv)
     if args.command == "seed":
         return asyncio.run(_seed(args))
@@ -347,6 +506,10 @@ def main(argv: list[str] | None = None) -> int:
         return _budget(args)
     if args.command == "strategy":
         return _strategy_check(args)
+    if args.command == "backtest":
+        return _backtest(args)
+    if args.command == "reproduce":
+        return _reproduce(args)
     parser.print_help()
     return 2
 
