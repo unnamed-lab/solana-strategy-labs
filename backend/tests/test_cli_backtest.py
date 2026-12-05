@@ -84,7 +84,7 @@ def test_a_backtest_is_stored_and_reproduced_end_to_end(
     assert document["manifest"]["candle_hashes"]["POOL1:15m"]
     assert document["manifest"]["window_start"] == 0
     lines = trades.read_text(encoding="utf-8").strip().splitlines()
-    assert lines[0].startswith("pool_id,entry_ts")
+    assert lines[0].startswith("pool_id,side,entry_ts")
     assert len(lines) == 2
 
     # when

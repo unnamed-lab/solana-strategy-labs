@@ -18,6 +18,7 @@ __all__ = ["result_payload", "summary_line", "trades_csv"]
 
 TRADE_COLUMNS = (
     "pool_id",
+    "side",
     "entry_ts",
     "exit_ts",
     "entry_price",
@@ -27,6 +28,7 @@ TRADE_COLUMNS = (
     "exit_notional_usd",
     "fees_usd",
     "slippage_usd",
+    "financing_usd",
     "pnl_usd",
     "exit_reason",
     "bars_held",
