@@ -14,12 +14,12 @@ Built in public during the Superteam x CoinGecko "Long Tail" hackathon, from
 
 | Area | State |
 | --- | --- |
-| Data layer: CoinGecko client, limiter, ledger, budget guard, cache, validation | Built, tested offline |
-| Universe builder, survivorship aware, frozen and hashed | Built, tested offline; live discovery needs an Analyst key |
+| Data layer: CoinGecko client, limiter, ledger, budget guard, cache, validation | Built and run against the live API (54 calls) |
+| Universe builder, survivorship aware, frozen and hashed | Built; a 59-pool September universe frozen in 3 calls |
 | Indicator registry (20 indicators), rule DSL, single-pool engine, risk engine | Built, tested offline |
-| Portfolio engine: several pools on one timeline, shared cash, allocator | Built, tested offline |
-| Account models: spot and a synthetic margin account (long or short, carry, liquidation) | Built, tested offline |
-| Run registry: manifest, stored trades and equity, `reproduce` | Built, tested offline |
+| Portfolio engine: several pools on one timeline, shared cash, allocator | Built and run on 5,950 real 15m bars |
+| Account models: spot and a synthetic margin account (long or short, carry, liquidation) | Built, tested offline; a margin portfolio run replays exactly |
+| Run registry: manifest, stored trades and equity, `reproduce` | Built; a real-data run reproduced from cache |
 | Splits, cost sensitivity, portfolio runs through the runner and CLI | Built, tested offline |
 | Paper trading loop, dashboard, wallet sign-in, onchain anchoring | Not started |
 
@@ -48,12 +48,17 @@ recorded responses with `--offline`.
 
 - **Pool OHLCV** (`/onchain/networks/solana/pools/{address}/ohlcv/{timeframe}`) is
   the input to backtests and to paper trading bars. History pages backwards with
-  `before_timestamp`, `limit=1000` per page, one range capped at six months.
+  `before_timestamp`, `limit=1000` per page, one range capped at six months. Only
+  bars that have closed are requested and stored, so a partial bar can never enter
+  a run.
 - **Pool discovery** (`/onchain/pools/megafilter`, newest first) resolves the
   universe, including pools that later died. Survivorship bias is the problem this
   project exists to remove, so the universe is frozen with the criteria that
   produced it and hashed into every run. The API's reserve and volume filters are
   deliberately not sent: they filter on today and would drop exactly those pools.
+  A creation window goes to the API as a pool-age band, because Solana creates
+  about 43,000 pools a day and paging back three months would cost about 195,000
+  calls. Age is a fact about the past, so the band keeps dead pools too.
 - **WebSocket** (`OnchainOHLCV`) is planned for the live display only. Closed REST
   bars remain the source of truth for decisions.
 - **Token metadata** (market cap, pool age) will supply context filters.

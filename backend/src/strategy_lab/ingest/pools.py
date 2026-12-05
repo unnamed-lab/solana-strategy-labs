@@ -9,8 +9,16 @@ anyone and must never be trusted downstream.
 Selection applies the criteria locally rather than in the query. The API's
 `reserve_in_usd_min` filters on today's reserve, which removes exactly the pools
 that died, so sending it would defeat the point of the exercise. The same goes
-for a volume filter. Discovery therefore asks only for pools created inside a
-window, newest first, and the lab decides afterwards which of them qualify.
+for a volume filter.
+
+A creation window is different. Solana mints roughly 43,000 pools a day, so
+paging from the newest pool back to a window three months old is about 195,000
+requests and cannot be part of any honest budget. The megafilter therefore takes
+the window server-side as an age band (`pool_created_hour_min` and
+`pool_created_hour_max`), and that filter is safe for the survivorship claim
+because age is a fact about the past: every pool created in the window is
+eligible whether it trades today or not. The exact epoch bounds are still
+applied locally, because the API rounds to whole hours.
 
 A pool's identity is its onchain address. The API's `solana_<address>` id is
 kept as `api_pool_id` metadata, so a discovery row, a seed command and a run all
@@ -181,15 +189,26 @@ def discovery_plan(criteria: UniverseCriteria, *, limit: int | None = None) -> D
         calls=pages,
         required_plan=REQUIRED_PLAN,
         note=(
-            "Discovery asks only for pools created inside the window, newest first. "
-            "No reserve or volume filter is sent, because either would drop the "
-            "pools that died."
+            "Discovery asks only for pools created inside the window, newest first, "
+            "with the window sent to the API as a pool-age band. No reserve or volume "
+            "filter is sent, because either would drop the pools that died."
         ),
     )
 
 
-def discovery_params(criteria: UniverseCriteria, page: int) -> dict[str, str | int]:
-    """The exact query for one megafilter page."""
+def discovery_params(
+    criteria: UniverseCriteria,
+    page: int,
+    *,
+    now: int,
+) -> dict[str, str | int]:
+    """The exact query for one megafilter page.
+
+    `now` is passed in rather than read here so the query for a given window and
+    moment is reproducible in a test. A set bound becomes an age in whole hours:
+    the floor for the newest allowed pool, the ceiling for the oldest, so the
+    band is never narrower than the epoch window it came from.
+    """
     if page < 1:
         raise ValueError(f"Page numbers start at 1, got {page}")
     params: dict[str, str | int] = {
@@ -200,6 +219,10 @@ def discovery_params(criteria: UniverseCriteria, page: int) -> dict[str, str | i
     }
     if criteria.dexes:
         params["dexes"] = ",".join(criteria.dexes)
+    if criteria.created_before is not None:
+        params["pool_created_hour_min"] = max(0, math.floor((now - criteria.created_before) / 3600))
+    if criteria.created_after is not None:
+        params["pool_created_hour_max"] = max(0, math.ceil((now - criteria.created_after) / 3600))
     return params
 
 

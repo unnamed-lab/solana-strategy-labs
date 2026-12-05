@@ -168,7 +168,7 @@ def test_discovery_never_asks_the_api_to_filter_on_liquidity_or_volume() -> None
     )
 
     # when
-    params = discovery_params(criteria, 2)
+    params = discovery_params(criteria, 2, now=1_800_000_000)
 
     # then
     assert params == {
@@ -180,6 +180,39 @@ def test_discovery_never_asks_the_api_to_filter_on_liquidity_or_volume() -> None
     }
     assert "reserve_in_usd_min" not in params
     assert "h24_volume_usd_min" not in params
+    assert "pool_created_hour_min" not in params
+    assert "pool_created_hour_max" not in params
+
+
+def test_a_creation_window_is_sent_as_an_age_band() -> None:
+    # given: 90 to 60 days before now, with half-hour offsets that must not shrink the band
+    now = 1_800_000_000
+    criteria = UniverseCriteria(
+        created_after=now - 90 * 86_400 + 1_800,
+        created_before=now - 60 * 86_400 - 1_800,
+    )
+
+    # when
+    params = discovery_params(criteria, 1, now=now)
+
+    # then
+    assert params["pool_created_hour_min"] == 60 * 24
+    assert params["pool_created_hour_max"] == 90 * 24
+
+
+def test_an_open_ended_window_sends_only_the_bound_it_has() -> None:
+    # given
+    now = 1_800_000_000
+
+    # when
+    recent = discovery_params(UniverseCriteria(created_after=now - 86_400), 1, now=now)
+    old = discovery_params(UniverseCriteria(created_before=now - 86_400), 1, now=now)
+
+    # then
+    assert recent["pool_created_hour_max"] == 24
+    assert "pool_created_hour_min" not in recent
+    assert old["pool_created_hour_min"] == 24
+    assert "pool_created_hour_max" not in old
 
 
 def test_a_page_below_one_is_refused() -> None:
@@ -188,7 +221,7 @@ def test_a_page_below_one_is_refused() -> None:
 
     # when / then
     with pytest.raises(ValueError):
-        discovery_params(criteria, 0)
+        discovery_params(criteria, 0, now=1_800_000_000)
 
 
 def test_the_plan_counts_pages_before_spending_anything() -> None:

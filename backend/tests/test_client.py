@@ -21,7 +21,7 @@ from strategy_lab.ingest.client import (
 )
 from strategy_lab.ingest.ledger import ApiLedger, BudgetRefused
 from strategy_lab.ingest.limiter import RetryPolicy, TokenBucket
-from strategy_lab.ingest.models import Candle, Timeframe
+from strategy_lab.ingest.models import Candle, Interval, Timeframe
 from strategy_lab.ingest.pools import DiscoveryError
 from strategy_lab.ingest.universes import UniverseCriteria
 
@@ -83,7 +83,7 @@ def build_client(
     handler: Callable[[httpx.Request], httpx.Response],
     *,
     offline: bool = False,
-    now: int = 9_000,
+    now: int = 9_015,
 ) -> CoinGeckoClient:
     return CoinGeckoClient(
         settings,
@@ -133,6 +133,85 @@ async def test_second_fetch_of_the_same_range_spends_no_calls(
     assert again.new_rows == 0
     assert again.fetched_from_cache
     assert ledger.total_calls() == 4
+
+
+async def test_a_forming_bar_is_left_for_the_next_run(
+    settings: Settings, cache: CandleCache, ledger: ApiLedger
+) -> None:
+    # given: now sits inside the newest bar the page can return
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=ohlcv_body([1_800, 900, 0]))
+
+    client = build_client(settings, cache, ledger, handler, now=2_250)
+
+    # when
+    async with client:
+        outcome = await client.fetch_pool_ohlcv(POOL, Timeframe.M15, start=0, end=2_250)
+
+    # then
+    assert outcome.new_rows == 2
+    assert [candle.ts for candle in cache.read_candles(POOL, Timeframe.M15)] == [0, 900]
+    assert outcome.requested == Interval(0, 1_800)
+    assert outcome.covered == Interval(0, 1_800)
+
+
+async def test_a_second_run_inside_the_same_bar_spends_no_calls(
+    settings: Settings, cache: CandleCache, ledger: ApiLedger
+) -> None:
+    # given: a range whose newest bar has already been settled
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=ohlcv_body([900, 0]))
+
+    async with build_client(settings, cache, ledger, handler, now=2_250) as first:
+        first_outcome = await first.fetch_pool_ohlcv(POOL, Timeframe.M15, start=0, end=2_250)
+
+    # when: two and a half minutes later, still inside the same forming bar
+    async with build_client(settings, cache, ledger, handler, now=2_400) as second:
+        second_outcome = await second.fetch_pool_ohlcv(POOL, Timeframe.M15, start=0, end=2_400)
+
+    # then
+    assert first_outcome.api_calls == 1
+    assert second_outcome.api_calls == 0
+    assert second_outcome.new_rows == 0
+
+
+async def test_a_forming_bar_is_fetched_once_it_closes(
+    settings: Settings, cache: CandleCache, ledger: ApiLedger
+) -> None:
+    # given: the first request sees a bar that has not closed yet
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=ohlcv_body([1_800, 900, 0]))
+
+    async with build_client(settings, cache, ledger, handler, now=2_250) as first:
+        await first.fetch_pool_ohlcv(POOL, Timeframe.M15, start=0, end=2_250)
+
+    # when: the bar has closed, so only the unsettled tail is asked for again
+    async with build_client(settings, cache, ledger, handler, now=3_600) as second:
+        outcome = await second.fetch_pool_ohlcv(POOL, Timeframe.M15, start=0, end=3_600)
+
+    # then
+    assert outcome.api_calls == 1
+    assert outcome.new_rows == 1
+    assert [candle.ts for candle in cache.read_candles(POOL, Timeframe.M15)] == [0, 900, 1_800]
+
+
+async def test_a_bar_closed_exactly_at_the_grace_boundary_is_stored(
+    settings: Settings, cache: CandleCache, ledger: ApiLedger
+) -> None:
+    # given: the 1,800 bar closes at 2,700 and the grace ends at 2,715
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=ohlcv_body([1_800, 900, 0]))
+
+    client = build_client(settings, cache, ledger, handler, now=2_715)
+
+    # when
+    async with client:
+        outcome = await client.fetch_pool_ohlcv(POOL, Timeframe.M15, start=0, end=2_715)
+
+    # then
+    assert outcome.new_rows == 3
+    assert cache.row_count(POOL, Timeframe.M15) == 3
+    assert not any("forming" in note for note in outcome.notes)
 
 
 async def test_only_the_uncovered_tail_is_fetched(

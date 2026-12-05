@@ -115,8 +115,11 @@ able to check the claims in one place.
 | Guarantee | Where | Note |
 | --- | --- | --- |
 | Closed candles are immutable | DECISIONS 11 | `ON CONFLICT DO NOTHING`, so a reseed cannot rewrite history |
+| Only settled bars are stored | DECISIONS 141 | The bar still forming is never requested and never cached, so a reseed cannot freeze a partial bar |
 | A gap is a gap | DECISIONS 13 | Counted and flagged, never forward filled, `include_empty_intervals` stays off |
 | Coverage is tracked from `fetch_log`, not rows | DECISIONS 12 | A quiet pool is covered and empty, not missing |
+| Coverage stops at the last settled bar | DECISIONS 142 | So a bar dropped while forming is still asked for once it closes, and a repeat run costs nothing inside the same bar |
+| A creation window is an age band | DECISIONS 140 | Sent server-side, which is the only way to reach a three-month-old window at 43,000 pools a day |
 | Every attempt is ledgered | DECISIONS 15 | Including each retry |
 | Raw responses are kept | DECISIONS 14 | Gzipped, content addressed, replayable offline |
 | Candles are USD quote | DECISIONS 18, costs.py | So a notional is a dollar amount by construction |

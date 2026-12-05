@@ -42,6 +42,7 @@ log = structlog.get_logger(__name__)
 DEFAULT_PAGE_LIMIT = 1000
 MAX_PAGES_PER_REQUEST = 200
 MAX_RANGE_SECONDS = 6 * 30 * 86_400  # the API caps a single range at six months
+CLOSE_GRACE_SECONDS = 15  # a bar is closed once its interval plus this is past
 
 QueryValue = str | int | float | bool | None
 
@@ -126,6 +127,12 @@ class FixtureStore:
         with target.open("rt", encoding="utf-8") as handle:
             payload: object = json.load(handle)
         return payload
+
+
+def _settled_end(now: int, timeframe: Timeframe) -> int:
+    """Exclusive end of the newest bar whose interval and grace are in the past."""
+    step = timeframe.seconds
+    return ((now - step - CLOSE_GRACE_SECONDS) // step) * step + step
 
 
 def _parse_ohlcv(payload: object, *, pool_id: str) -> list[list[float]]:
@@ -216,8 +223,13 @@ class CoinGeckoClient:
         `pool_id` is the pool address, which is what the OHLCV path needs and
         what the cache keys on. CoinGecko's `solana_<address>` id is kept as
         metadata on the pool, not used as an identity.
+
+        Only closed bars are requested and stored. A range that reaches into the
+        bar still forming is clamped back to the last settled bar, so a pool with
+        no new bar due costs no call at all.
         """
-        end_ts = min(end if end is not None else self._now(), self._now())
+        now = self._now()
+        end_ts = now if end is None else min(end, now)
         if end_ts <= start:
             raise ValueError(f"Empty range: start {start} is not before end {end_ts}")
         if end_ts - start > MAX_RANGE_SECONDS:
@@ -226,7 +238,24 @@ class CoinGeckoClient:
                 "Split it into smaller ranges."
             )
 
-        requested = Interval(start, end_ts)
+        # Nothing can be known about a bar before it closes, so the API is never
+        # asked for one. Clamping to the newest settled bar is also what makes a
+        # repeat run free: the tail moves only when a bar closes, and asking again
+        # inside the same bar would spend a call to learn nothing.
+        settled_to = min(end_ts, _settled_end(now, timeframe))
+        if settled_to <= start:
+            return FetchOutcome(
+                pool_id=pool_id,
+                timeframe=timeframe,
+                requested=Interval(start, end_ts),
+                covered=None,
+                quality=self._cache.quality(pool_id, timeframe),
+                new_rows=0,
+                api_calls=0,
+                notes=("the range sits inside the bar that is still forming",),
+            )
+
+        requested = Interval(start, settled_to)
         gaps = self._cache.missing(pool_id, timeframe, requested)
 
         new_rows = 0
@@ -246,15 +275,35 @@ class CoinGeckoClient:
             calls += calls_for_gap
             if gap_covered is None:
                 continue
-            covered_parts.append(gap_covered)
 
-            validated = validate_candles(rows, timeframe, pool_id=pool_id)
+            # A bar is closed when its whole interval plus the grace period is in
+            # the past. The newest bar on a live request is still forming, and
+            # caching it as if it were closed would leak the future into every
+            # backtest: `ON CONFLICT DO NOTHING` would then keep that partial bar
+            # forever. It is dropped here, at the boundary, and refetched on the
+            # next run once it is closed.
+            closed_rows = [
+                row for row in rows if int(row[0]) + timeframe.seconds + CLOSE_GRACE_SECONDS <= now
+            ]
+            validated = validate_candles(closed_rows, timeframe, pool_id=pool_id)
             if validated.dropped:
                 notes.append(f"{validated.dropped} malformed rows dropped")
+            forming = len(rows) - len(closed_rows)
+            if forming:
+                notes.append(f"{forming} forming bar(s) left for the next run")
             new_rows += self._cache.upsert_candles(pool_id, timeframe, validated.candles)
+
+            # Coverage is a claim about settled bars, not about the clock. Ending
+            # it at wall-clock now would claim the forming bar that was just
+            # dropped, and `subtract` would then never ask for it again.
+            settled = Interval(
+                gap_covered.start,
+                max(gap_covered.start, min(gap_covered.end, _settled_end(now, timeframe))),
+            )
+            covered_parts.append(settled)
             # Coverage is recorded even when the range held no trades: a gap is a
             # fact about the pool, not a missing fetch, and refetching it wastes calls.
-            self._cache.record_fetch(pool_id, timeframe, gap_covered, rows=len(validated.candles))
+            self._cache.record_fetch(pool_id, timeframe, settled, rows=len(validated.candles))
 
         covered: Interval | None = None
         if covered_parts:
@@ -285,8 +334,11 @@ class CoinGeckoClient:
 
         The API pages forwards only and sorts by creation time, so the stop
         condition is the oldest creation time on the page, not a timestamp
-        cursor. No reserve or volume filter is sent: either would remove the
-        pools that stopped trading, which are the ones worth testing on.
+        cursor. A window is sent as an age band, which is what makes an older
+        window reachable at all: roughly 43,000 pools a day exist, so paging from
+        the newest pool back three months would cost about 195,000 requests. No
+        reserve or volume filter is sent: either would remove the pools that
+        stopped trading, which are the ones worth testing on.
         """
         if self._offline:
             raise DiscoveryError(
@@ -308,7 +360,9 @@ class CoinGeckoClient:
 
         for page_number in range(1, max_pages + 1):
             self._guard.check(essential=False, allow_over_soft=allow_over_soft_budget)
-            params: dict[str, QueryValue] = dict(discovery_params(criteria, page_number))
+            params: dict[str, QueryValue] = dict(
+                discovery_params(criteria, page_number, now=self._now())
+            )
             key = RawStore.key_of(MEGAFILTER_PATH, params)
             payload = await self._request_payload(
                 MEGAFILTER_PATH, params, key, label=f"pool discovery page {page_number}"

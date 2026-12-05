@@ -4,9 +4,9 @@ Updated 5 Dec 2026. A fresh session should be able to resume from this file alon
 
 ## State
 
-`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 456 tests, secret scan, boundary check. Nothing is pushed.
+`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 462 tests, secret scan, boundary check. Nothing is pushed.
 
-The M2 and M3 lanes landed together in one slice: the rule compiler, the risk config and sizing module, the single-pool bar loop with the rulebook's intra-bar order, and their tests. The indicator registry then replaced the hardcoded indicator tables, so the DSL, the compiler and the generated reference all read one source. Universe discovery followed: pools are found by creation time through the megafilter, filtered locally so dead pools survive, frozen with a hash and stored in SQLite. The data layer (M1) is complete against fixtures. Live seeding still waits on a key in `.env`.
+The M2 and M3 lanes landed together in one slice: the rule compiler, the risk config and sizing module, the single-pool bar loop with the rulebook's intra-bar order, and their tests. The indicator registry then replaced the hardcoded indicator tables, so the DSL, the compiler and the generated reference all read one source. Universe discovery followed: pools are found by creation time through the megafilter, filtered locally so dead pools survive, frozen with a hash and stored in SQLite. The data layer (M1) is complete against fixtures, and it is now proven against the live API. The Analyst key works: discovery froze a 59-pool September universe in 3 calls, seeding put 5,950 real 15m bars across four long-tail pools into the cache (two of them nearly dead, one with 9 bars in total), a margin portfolio backtest ran on those bars with its splits and 1x/2x cost table, and `reproduce` matched its hash exactly from cache. The second seed spent 0 calls and wrote 0 rows. Total spend so far is 54 calls of 500,000.
 
 The run registry landed next: a self-contained manifest, a store that writes a run, its trades and its equity curve in one transaction, `pnpm cli backtest` and `pnpm cli reproduce`. `reproduce` checks the candle hash before it spends any compute and names the first differing trade or equity point when the engine disagrees. The allocator that orders a multi-pool bar is called by `engine.loop.run_portfolio`, which folds several pools on one merged timeline over one cash account and one marked curve. `engine/runner.portfolio_run` now wires that loop into the manifest, the store and the CLI, so a repeated `--pool` shares one cash account end to end and `reproduce` replays it.
 
@@ -30,6 +30,13 @@ The second account model landed after that. `MarketMode.MARGIN` is a synthetic m
 2. A pool without a creation time is excluded when a window is set, and counted. Do not quietly keep it. Decision 74.
 3. `reserve_usd` and `volume_h24_usd` in the pool row are running maxima, not the latest snapshot. Lowering them on a later discovery pass would erase the fact that the pool was once liquid.
 4. `universe --offline` reads the cached catalogue. It does not replay pages, because page numbers are not a cursor over a window. Decision 71.
+
+## Before you touch the data client
+
+1. A closed creation window goes to the API as an age band, never as a deep page walk. Solana creates about 43,000 pools a day, so paging from the newest pool back to September is roughly 195,000 calls. Decision 140.
+2. Only settled bars are requested and stored: a bar is closed once `ts + timeframe + 15s <= now`. A forming bar cached once stays forever under `ON CONFLICT DO NOTHING`, so never remove the clamp to "get the newest bar". Decision 141.
+3. Coverage ends at the last settled bar, not at wall-clock now. Ending it at now is what let a dropped partial bar become both cached and unfetchable. Decision 142.
+4. A range is capped at six months and refused before a call is spent. `_fetch_interval` pages inside the gap, so a backfill never needs a manual split.
 
 ## Before you touch the run registry
 
@@ -120,18 +127,20 @@ The second account model landed after that. `MarketMode.MARGIN` is a synthetic m
 
 - Splits, cost sensitivity and portfolio runs (M4 slice 7): `engine/splits.py` partitions one continuous run 60/20/20 by bar count, attributes a trade to the segment its exit falls in, labels a thin segment low confidence and reports the holdout entry count. `engine/sensitivity.py` replays the run through `CostModel.scaled` at 1x and 2x and stores the rows; the 1x row is a determinism check against the run's own hash. `engine/runner.py` gained `portfolio_run` and one `_record` path for both shapes, with the split config and multipliers in the manifest's `validation` document, and `reproduce` recomputes both tables and dispatches on the stored mode so a one-pool portfolio replays through the allocator. The CLI takes repeated `--pool`, `--policy`, split shares, `--sensitivity`, the market model and leverage flags, and writes trades and the marked curve as separate CSVs.
 
+- Live data (M1 signed off, 5 Dec): discovery now sends a creation window as a pool-age band, so a 59-pool September universe cost 3 calls where a page walk would have cost about 195,000. Four long-tail pools seeded 5,950 real 15m bars for 18 calls; a margin portfolio run on them replayed exactly from cache, splits and sensitivity included; a repeat seed cost 0 calls and wrote nothing. The client refuses to request or store a bar that is still forming, and coverage stops at the last settled bar, which also removed a partial bar that the first live seed had cached. 54 calls spent in total, all recorded in `api_ledger`. Three decisions record why: 140 for the age band, 141 for settled bars, 142 for settled coverage.
+
 ## In progress
 
 - Nothing mid-edit. The tree is clean apart from the next task.
 
 ## Next actions
 
-1. With the key in `.env`: run `pnpm universe --days 90 --yes`, then seed candles for a small slice of it and prove a second run makes zero calls.
+1. Seed a wider slice of the September universe, about 20 pools at 15m, so the demo portfolio has several pools that die mid-run. Freeze that list as the demo universe and record its hash.
 2. M5 web shell and the Lab screen against recorded run data, including the market model switch and the leverage control; then M6 paper trading, M7 wallet and anchor, M8 hardening. The Analytics project is dropped so the margin scope can be paid for.
 
 ## Blocked
 
-- No CoinGecko key yet. Everything is built against fixtures and the offline replay path, so nothing is blocked; live seeding needs the key in `.env`.
+- Nothing blocked. The Analyst key is in `.env` and works. Discovery needs Analyst or above, which is what we have; a Demo key cannot discover.
 
 ## Boundaries that must not be crossed
 
