@@ -461,6 +461,18 @@ The holdout rule, stated plainly because it is the rule most often broken quietl
   presented as evidence of edge. It is presented as evidence that the strategy was
   iterated.
 
+Implementation notes, landed 5 Dec:
+
+- The split is a partition of one continuous run, not three restarted runs. A position
+  opened in training is still open in validation; restarting a segment would start it
+  flat and flatter the holdout.
+- A trade is attributed to the segment its exit falls in, with its fees, slippage and
+  financing, because the PnL landed in one bar.
+- The per-run payload reports `holdout_evaluations`: the entry decisions evaluated inside
+  the holdout. It is deliberately not called `oos_evaluations`, which is reserved for the
+  cross-run peek counter above and needs run history.
+- A segment under `LOW_CONFIDENCE_TRADES` is labelled low confidence, never dropped.
+
 ### 6.2 Rolling walk-forward
 
 `core`. The build doc says "out-of-sample split (walk-forward)" and that conflates two
@@ -568,6 +580,19 @@ best of 64 noise draws looks like a signal. So:
 `core`, already specified in phase-1-2: every run can repeat at 1x and 2x costs. The 2x run
 is not a scenario, it is a fragility test, and the results screen shows both side by side.
 A strategy that dies at 2x costs is a strategy that is paying itself.
+
+Implementation notes, landed 5 Dec:
+
+- The replay goes through `CostModel.scaled`, which multiplies fees, the flat network fee
+  and both slippage components. The participation cap, a liquidity snapshot and the
+  dead-pool haircut are copied unchanged, because they decide which orders exist rather
+  than what those orders cost.
+- Rows are stored in the payload and the manifest's `validation` document, and `reproduce`
+  recomputes them. The 1x row's hash must equal the run's own `result_hash()`; if it does
+  not, the engine is nondeterministic and the table is not the problem.
+- The default multipliers are 1 and 2, so a run costs three engine passes including its
+  own. That is affordable offline and keeps the stored table checkable rather than
+  decorative.
 
 ---
 

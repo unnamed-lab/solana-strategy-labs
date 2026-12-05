@@ -20,7 +20,7 @@ Built in public during the Superteam x CoinGecko "Long Tail" hackathon, from
 | Portfolio engine: several pools on one timeline, shared cash, allocator | Built, tested offline |
 | Account models: spot and a synthetic margin account (long or short, carry, liquidation) | Built, tested offline |
 | Run registry: manifest, stored trades and equity, `reproduce` | Built, tested offline |
-| Splits, cost sensitivity, portfolio runs through the runner and CLI | Next |
+| Splits, cost sensitivity, portfolio runs through the runner and CLI | Built, tested offline |
 | Paper trading loop, dashboard, wallet sign-in, onchain anchoring | Not started |
 
 There are no performance numbers in this README yet, and there will be none that
@@ -36,6 +36,7 @@ pnpm universe -- --days 90   # dry run: prints the discovery plan and stops
 pnpm seed -- --pool <solana pool address> --tf 15m --days 30   # dry run first
 pnpm budget         # what the ledger says you have spent
 pnpm cli backtest --strategy fixtures/strategies/ema-trend-pullback.json --pool <address>
+pnpm cli backtest --strategy fixtures/strategies/ema-trend-pullback.json --pool <a> --pool <b> --market-mode margin --max-leverage 3   # one cash account
 pnpm cli reproduce <runId>   # re-runs from cache, asserts the result hash
 ```
 
