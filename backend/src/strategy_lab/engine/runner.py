@@ -2,8 +2,13 @@
 
 The CLI, the API and the tests must all produce the same manifest for the same
 inputs, so the sequence lives here rather than in each entry point: hash the
-bars, run the engine, record the manifest, save the run. The single-pool path is
-the whole of it until the portfolio allocator lands.
+bars, run the engine, record the manifest, save the run. The single-pool and
+portfolio paths share everything after the engine call, so a result cannot
+differ because it was produced by a different entry point.
+
+Every run also carries its time segments and its cost sensitivity table. Both
+are deterministic functions of the bars and the config, so `reproduce` checks
+them as well instead of trusting the stored copy.
 """
 
 from __future__ import annotations
@@ -11,22 +16,36 @@ from __future__ import annotations
 import hashlib
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 from typing import Any
 
 from strategy_lab.engine.allocate import AllocationConfig
 from strategy_lab.engine.costs import CostModel
-from strategy_lab.engine.loop import ENGINE_VERSION, BacktestConfig, BacktestResult, run_backtest
+from strategy_lab.engine.loop import (
+    ENGINE_VERSION,
+    BacktestConfig,
+    BacktestResult,
+    PoolSpec,
+    run_backtest,
+    run_portfolio,
+)
 from strategy_lab.engine.manifest import Manifest, build_manifest, hash_document
 from strategy_lab.engine.report import result_payload
 from strategy_lab.engine.runstore import RunStore
+from strategy_lab.engine.sensitivity import (
+    DEFAULT_MULTIPLIERS,
+    CostSensitivityRow,
+    cost_sensitivity,
+    sensitivity_document,
+)
+from strategy_lab.engine.splits import SplitConfig, split_report
 from strategy_lab.ingest.client import candle_checksum
 from strategy_lab.ingest.models import Candle, Timeframe
 from strategy_lab.risk.config import RiskConfig
 from strategy_lab.strategy.schema import Strategy
 
-__all__ = ["RunOutcome", "candle_quality", "single_pool_run"]
+__all__ = ["RunOutcome", "candle_quality", "portfolio_run", "single_pool_run"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,7 +54,8 @@ class RunOutcome:
     manifest: Manifest
     result: BacktestResult
     payload: dict[str, Any]
-    quality: dict[str, object]
+    quality: dict[str, dict[str, object]]
+    sensitivity: tuple[CostSensitivityRow, ...] = ()
 
 
 def candle_quality(candles: Sequence[Candle], timeframe: Timeframe) -> dict[str, object]:
@@ -69,6 +89,8 @@ def single_pool_run(
     costs: CostModel | None = None,
     risk: RiskConfig | None = None,
     allocation: AllocationConfig | None = None,
+    split: SplitConfig | None = None,
+    multipliers: Sequence[float] = DEFAULT_MULTIPLIERS,
     owner: str | None = None,
     api_calls: int = 0,
     code_state: tuple[str | None, bool] | None = None,
@@ -82,43 +104,175 @@ def single_pool_run(
     model = costs or CostModel()
     risk_config = risk or RiskConfig()
     allocation_config = allocation or AllocationConfig()
-    now = clock or (lambda: int(time.time()))
+    split_config = split or SplitConfig()
     bars = list(candles)
-    quality = candle_quality(bars, timeframe)
-    window_start = bars[0].ts
-    window_end = bars[-1].ts + timeframe.seconds
-
-    started_at = now()
-    result = run_backtest(
-        strategy,
-        bars,
-        pool_id=pool_id,
-        config=BacktestConfig(
-            initial_equity_usd=initial_equity_usd,
-            costs=model,
-            risk=risk_config,
-        ),
-    )
-    finished_at = now()
-
-    manifest = build_manifest(
-        engine_version=ENGINE_VERSION,
-        strategy_hash=strategy.strategy_hash(),
-        strategy_document=strategy.canonical(),
+    config = BacktestConfig(
+        initial_equity_usd=initial_equity_usd,
+        costs=model,
         risk=risk_config,
-        allocation={
+    )
+
+    def replay(replayed_costs: CostModel) -> BacktestResult:
+        return run_backtest(
+            strategy,
+            bars,
+            pool_id=pool_id,
+            config=replace(config, costs=replayed_costs),
+        )
+
+    return _record(
+        strategy=strategy,
+        replay=replay,
+        store=store,
+        pools=[PoolSpec(pool_id=pool_id, candles=tuple(bars))],
+        bars_by_pool={pool_id: bars},
+        timeframe=timeframe,
+        initial_equity_usd=initial_equity_usd,
+        costs=model,
+        risk=risk_config,
+        allocation_document={
             "mode": "single-pool",
             "pool_ids": [pool_id],
             **allocation_config.document(),
         },
-        universe_hash=hash_document({"pool_ids": [pool_id]}),
-        candle_hashes={f"{pool_id}:{timeframe.value}": candle_checksum(bars)},
+        split=split_config,
+        multipliers=multipliers,
+        owner=owner,
+        api_calls=api_calls,
+        code_state=code_state,
+        clock=clock,
+        nonce=nonce,
+    )
+
+
+def portfolio_run(
+    *,
+    strategy: Strategy,
+    pools: Sequence[PoolSpec],
+    store: RunStore,
+    initial_equity_usd: float = 10_000.0,
+    costs: CostModel | None = None,
+    risk: RiskConfig | None = None,
+    allocation: AllocationConfig | None = None,
+    split: SplitConfig | None = None,
+    multipliers: Sequence[float] = DEFAULT_MULTIPLIERS,
+    owner: str | None = None,
+    api_calls: int = 0,
+    code_state: tuple[str | None, bool] | None = None,
+    clock: Callable[[], int] | None = None,
+    nonce: str | None = None,
+) -> RunOutcome:
+    """Run several pools on one timeline and one cash account."""
+    specs = tuple(pools)
+    if not specs:
+        raise ValueError("a portfolio run needs at least one pool")
+    timeframe = strategy.base_timeframe
+    model = costs or CostModel()
+    risk_config = risk or RiskConfig()
+    allocation_config = allocation or AllocationConfig()
+    split_config = split or SplitConfig()
+    config = BacktestConfig(
+        initial_equity_usd=initial_equity_usd,
+        costs=model,
+        risk=risk_config,
+    )
+
+    def replay(replayed_costs: CostModel) -> BacktestResult:
+        return run_portfolio(
+            strategy,
+            specs,
+            config=replace(config, costs=replayed_costs),
+            allocation=allocation_config,
+        )
+
+    pool_ids = sorted(spec.pool_id for spec in specs)
+    return _record(
+        strategy=strategy,
+        replay=replay,
+        store=store,
+        pools=list(specs),
+        bars_by_pool={spec.pool_id: list(spec.candles) for spec in specs},
+        timeframe=timeframe,
+        initial_equity_usd=initial_equity_usd,
+        costs=model,
+        risk=risk_config,
+        allocation_document={
+            "mode": "portfolio",
+            "pool_ids": pool_ids,
+            "declaration": [spec.pool_id for spec in specs],
+            "symbols": {spec.pool_id: spec.symbol for spec in specs},
+            **allocation_config.document(),
+        },
+        split=split_config,
+        multipliers=multipliers,
+        owner=owner,
+        api_calls=api_calls,
+        code_state=code_state,
+        clock=clock,
+        nonce=nonce,
+    )
+
+
+def _record(
+    *,
+    strategy: Strategy,
+    replay: Callable[[CostModel], BacktestResult],
+    store: RunStore,
+    pools: Sequence[PoolSpec],
+    bars_by_pool: dict[str, list[Candle]],
+    timeframe: Timeframe,
+    initial_equity_usd: float,
+    costs: CostModel,
+    risk: RiskConfig,
+    allocation_document: dict[str, Any],
+    split: SplitConfig,
+    multipliers: Sequence[float],
+    owner: str | None,
+    api_calls: int,
+    code_state: tuple[str | None, bool] | None,
+    clock: Callable[[], int] | None,
+    nonce: str | None,
+) -> RunOutcome:
+    now = clock or (lambda: int(time.time()))
+    quality = {pool_id: candle_quality(bars, timeframe) for pool_id, bars in bars_by_pool.items()}
+    starts = [bars[0].ts for bars in bars_by_pool.values() if bars]
+    ends = [bars[-1].ts + timeframe.seconds for bars in bars_by_pool.values() if bars]
+    window_start = min(starts) if starts else None
+    window_end = max(ends) if ends else None
+
+    started_at = now()
+    result = replay(costs)
+    finished_at = now()
+
+    rows = cost_sensitivity(replay, costs, multipliers)
+    segments = split_report(result, split)
+    pool_ids = sorted(spec.pool_id for spec in pools)
+    manifest = build_manifest(
+        engine_version=ENGINE_VERSION,
+        strategy_hash=strategy.strategy_hash(),
+        strategy_document=strategy.canonical(),
+        risk=risk,
+        allocation=allocation_document,
+        universe_hash=hash_document(
+            {
+                "pool_ids": pool_ids,
+                "symbols": allocation_document.get("symbols", {}),
+            }
+        ),
+        candle_hashes={
+            f"{pool_id}:{timeframe.value}": candle_checksum(bars)
+            for pool_id, bars in bars_by_pool.items()
+        },
         base_timeframe=timeframe.value,
         window_start=window_start,
         window_end=window_end,
         initial_equity_usd=initial_equity_usd,
-        costs=model,
-        validation={"candles": {pool_id: quality}},
+        costs=costs,
+        validation={
+            "candles": quality,
+            "splits": split.document(),
+            "cost_sensitivity": {"multipliers": [row.multiplier for row in rows]},
+        },
         api_calls=api_calls,
         result_hash=result.result_hash(),
         started_at=started_at,
@@ -127,6 +281,8 @@ def single_pool_run(
     )
     run_id = _run_id(manifest.manifest_hash(), nonce)
     payload = result_payload(result)
+    payload["splits"] = segments
+    payload["cost_sensitivity"] = sensitivity_document(rows)
     store.save(run_id, manifest, payload, owner=owner)
     return RunOutcome(
         run_id=run_id,
@@ -134,6 +290,7 @@ def single_pool_run(
         result=result,
         payload=payload,
         quality=quality,
+        sensitivity=rows,
     )
 
 

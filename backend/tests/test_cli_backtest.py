@@ -140,11 +140,14 @@ def test_a_changed_cache_stops_a_replay_with_a_named_reason(
     assert "candle hash" in output
 
 
-def test_two_pools_are_refused_until_the_allocator_exists(
+def test_two_pools_run_on_one_cash_account_and_replay(
     cli_settings: Settings, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # given
+    # given: two pools with the same bars, so both signal on the same close
+    seed_candles(cli_settings, "POOL1")
+    seed_candles(cli_settings, "POOL2")
     strategy_path = write_strategy(tmp_path, simple_strategy())
+    report = tmp_path / "portfolio.json"
 
     # when
     code = cli.main(
@@ -156,12 +159,32 @@ def test_two_pools_are_refused_until_the_allocator_exists(
             "POOL1",
             "--pool",
             "POOL2",
+            "--json",
+            str(report),
         ]
     )
 
     # then
-    assert code == 2
-    assert "allocator" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert code == 0
+    assert "2 pools" in output
+    document = json.loads(report.read_text(encoding="utf-8"))
+    assert set(document["manifest"]["candle_hashes"]) == {"POOL1:15m", "POOL2:15m"}
+    assert document["manifest"]["allocation"]["mode"] == "portfolio"
+    assert document["result"]["splits"]["holdout_evaluations"] >= 0
+    assert [row["multiplier"] for row in document["result"]["cost_sensitivity"]["runs"]] == [
+        1.0,
+        2.0,
+    ]
+
+    # when
+    match = RUN_ID.search(output)
+    assert match is not None
+    replay = cli.main(["reproduce", match.group(0)])
+
+    # then
+    assert replay == 0
+    assert "Reproduced exactly" in capsys.readouterr().out
 
 
 def test_an_unknown_pool_says_how_to_seed_it(

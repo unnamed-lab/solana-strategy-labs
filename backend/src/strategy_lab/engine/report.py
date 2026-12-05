@@ -14,7 +14,7 @@ from typing import Any
 
 from strategy_lab.engine.loop import BacktestResult
 
-__all__ = ["result_payload", "summary_line", "trades_csv"]
+__all__ = ["equity_csv", "result_payload", "summary_line", "trades_csv"]
 
 TRADE_COLUMNS = (
     "pool_id",
@@ -33,6 +33,8 @@ TRADE_COLUMNS = (
     "exit_reason",
     "bars_held",
 )
+
+EQUITY_COLUMNS = ("ts", "cash_usd", "position_usd", "equity_usd")
 
 
 def result_payload(result: BacktestResult) -> dict[str, Any]:
@@ -66,6 +68,17 @@ def trades_csv(result: BacktestResult) -> str:
     for trade in result.trades:
         row = asdict(trade)
         writer.writerow({column: row[column] for column in TRADE_COLUMNS})
+    return buffer.getvalue()
+
+
+def equity_csv(result: BacktestResult) -> str:
+    """The marked curve, one row per bar, so a chart can be checked in a spreadsheet."""
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=list(EQUITY_COLUMNS), lineterminator="\n")
+    writer.writeheader()
+    for point in result.equity:
+        row = asdict(point)
+        writer.writerow({column: row[column] for column in EQUITY_COLUMNS})
     return buffer.getvalue()
 
 

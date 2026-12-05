@@ -12,7 +12,7 @@ because a stop that cannot fill is a lie about the risk.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 
@@ -51,6 +51,25 @@ class CostModel:
             raise ValueError("dead_pool_haircut must be a fraction between 0 and 1")
         if self.slippage_model is SlippageModel.CPMM_LIQUIDITY and self.liquidity_usd is None:
             raise ValueError("the cpmmLiquidity model needs a liquidity snapshot")
+
+    def scaled(self, multiplier: float) -> CostModel:
+        """The same model with every per-unit cost multiplied.
+
+        Used by sensitivity runs, which answer "does this survive worse fills".
+        Participation and the liquidity snapshot are structural, so they are
+        copied unchanged: scaling them would change which orders exist rather
+        than what they cost, and a strategy that only survives at a different
+        order size has not survived higher costs.
+        """
+        if multiplier <= 0:
+            raise ValueError("a cost multiplier must be positive")
+        return replace(
+            self,
+            fee_bps=self.fee_bps * multiplier,
+            network_fee_usd=self.network_fee_usd * multiplier,
+            base_slippage_bps=self.base_slippage_bps * multiplier,
+            impact_bps=self.impact_bps * multiplier,
+        )
 
     def participation(self, notional_usd: float, bar_volume_usd: float) -> float:
         if notional_usd <= 0:

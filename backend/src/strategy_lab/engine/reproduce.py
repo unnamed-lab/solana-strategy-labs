@@ -5,14 +5,27 @@ equity point and every sizing decision. Anything else is a bug in the engine or
 a different data set wearing the same run id, and both are worth failing loudly
 over. A run whose candle hash no longer matches is refused before the engine
 starts, because recomputing over changed bars would hide the change.
+
+The derived tables are checked too. The split segments and the cost sensitivity
+rows are deterministic functions of the bars, the config and the result, so a
+replay that reproduces the hash but not the table has still drifted.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from strategy_lab.engine.loop import BacktestConfig, run_backtest
+from strategy_lab.engine.allocate import AllocationConfig
+from strategy_lab.engine.costs import CostModel
+from strategy_lab.engine.loop import (
+    BacktestConfig,
+    BacktestResult,
+    PoolSpec,
+    run_backtest,
+    run_portfolio,
+)
 from strategy_lab.engine.manifest import (
     ManifestError,
     cost_model_from_document,
@@ -22,6 +35,13 @@ from strategy_lab.engine.manifest import (
 )
 from strategy_lab.engine.report import result_payload
 from strategy_lab.engine.runstore import RunStore
+from strategy_lab.engine.sensitivity import (
+    DEFAULT_MULTIPLIERS,
+    CostSensitivityRow,
+    cost_sensitivity,
+    sensitivity_document,
+)
+from strategy_lab.engine.splits import SplitConfig, split_report
 from strategy_lab.ingest.client import candle_checksum
 from strategy_lab.ingest.models import Candle, Timeframe
 from strategy_lab.strategy.schema import Strategy
@@ -101,36 +121,57 @@ def reproduce_run(
         return refuse("The stored risk config no longer hashes to the manifest")
 
     timeframe = Timeframe.parse(manifest.base_timeframe)
-    if len(manifest.candle_hashes) != 1:
-        return refuse(
-            "This run covers several pools. Replaying a portfolio needs the "
-            "allocator, which is not built yet; the run is stored and unchanged."
+    symbols: dict[str, str | None] = manifest.allocation.get("symbols") or {}
+    specs: list[PoolSpec] = []
+    for key, expected_hash in sorted(manifest.candle_hashes.items()):
+        pool_id, separator, _ = key.rpartition(":")
+        if not separator:
+            return refuse(f"Malformed candle key in the manifest: {key}")
+        candles = cache.read_candles(
+            pool_id,
+            timeframe,
+            start=manifest.window_start,
+            end=manifest.window_end,
         )
-    key, expected_hash = next(iter(manifest.candle_hashes.items()))
-    pool_id, separator, _ = key.rpartition(":")
-    if not separator:
-        return refuse(f"Malformed candle key in the manifest: {key}")
+        actual_hash = candle_checksum(candles)
+        if actual_hash != expected_hash:
+            return refuse(
+                f"The cached candles for {pool_id} are not the ones this run used, "
+                "so it is a different run wearing the same id. Nothing was recomputed.",
+                divergence=f"{pool_id} candle hash {expected_hash[:12]} -> {actual_hash[:12]}",
+            )
+        specs.append(PoolSpec(pool_id=pool_id, candles=tuple(candles), symbol=symbols.get(pool_id)))
 
-    candles = cache.read_candles(
-        pool_id,
-        timeframe,
-        start=manifest.window_start,
-        end=manifest.window_end,
-    )
-    actual_hash = candle_checksum(candles)
-    if actual_hash != expected_hash:
-        return refuse(
-            "The cached candles are not the ones this run used, so it is a "
-            "different run wearing the same id. Nothing was recomputed.",
-            divergence=f"candle hash {expected_hash[:12]} -> {actual_hash[:12]}",
-        )
+    declared = manifest.allocation.get("declaration") or [spec.pool_id for spec in specs]
+    by_id = {spec.pool_id: spec for spec in specs}
+    ordered = [by_id[pool_id] for pool_id in declared if pool_id in by_id]
+    ordered.extend(spec for spec in specs if spec.pool_id not in declared)
+    if not ordered:
+        return refuse("The manifest lists no pools, so there is nothing to replay")
 
     config = BacktestConfig(
         initial_equity_usd=manifest.initial_equity_usd,
         costs=costs,
         risk=risk,
     )
-    fresh = run_backtest(strategy, candles, pool_id=pool_id, config=config)
+
+    def replay(replayed_costs: CostModel) -> BacktestResult:
+        settings = BacktestConfig(
+            initial_equity_usd=config.initial_equity_usd,
+            costs=replayed_costs,
+            risk=config.risk,
+        )
+        if len(ordered) > 1 or manifest.allocation.get("mode") == "portfolio":
+            return run_portfolio(
+                strategy,
+                ordered,
+                config=settings,
+                allocation=AllocationConfig.from_document(manifest.allocation),
+            )
+        only = ordered[0]
+        return run_backtest(strategy, list(only.candles), pool_id=only.pool_id, config=settings)
+
+    fresh = replay(costs)
     recomputed = fresh.result_hash()
     if recomputed != stored_hash:
         return ReproduceReport(
@@ -141,6 +182,24 @@ def reproduce_run(
             message="The engine produced a different result from identical inputs",
             first_divergence=first_divergence(stored.result, result_payload(fresh)),
         )
+
+    extras_divergence = _check_extras(
+        stored.result,
+        fresh,
+        split=_split_config(manifest.validation),
+        multipliers=_multipliers(manifest.validation),
+        replay=replay,
+        costs=costs,
+    )
+    if extras_divergence is not None:
+        return ReproduceReport(
+            ok=False,
+            run_id=run_id,
+            stored_hash=stored_hash,
+            recomputed_hash=recomputed,
+            message="The result is identical but its derived tables are not",
+            first_divergence=extras_divergence,
+        )
     return ReproduceReport(
         ok=True,
         run_id=run_id,
@@ -148,6 +207,58 @@ def reproduce_run(
         recomputed_hash=recomputed,
         message=f"Reproduced exactly from cache, hash {stored_hash[:12]}",
     )
+
+
+def _split_config(validation: dict[str, Any]) -> SplitConfig | None:
+    document = validation.get("splits")
+    if isinstance(document, dict):
+        return SplitConfig.from_document(document)
+    return None
+
+
+def _multipliers(validation: dict[str, Any]) -> tuple[float, ...] | None:
+    document = validation.get("cost_sensitivity")
+    if isinstance(document, dict) and isinstance(document.get("multipliers"), list):
+        return tuple(float(value) for value in document["multipliers"])
+    return None
+
+
+def _check_extras(
+    stored: dict[str, Any],
+    fresh: BacktestResult,
+    *,
+    split: SplitConfig | None,
+    multipliers: tuple[float, ...] | None,
+    replay: Callable[[CostModel], BacktestResult],
+    costs: CostModel,
+) -> str | None:
+    """Compare the derived tables only when the stored run claims to have them.
+
+    A run written before these tables existed has neither key, and refusing to
+    replay it would punish an old row for a feature it predates.
+    """
+    if "splits" in stored and split is not None:
+        expected = stored["splits"]
+        actual = split_report(fresh, split)
+        if expected != actual:
+            return _document_divergence("splits", expected, actual)
+    if "cost_sensitivity" in stored and multipliers is not None:
+        expected = stored["cost_sensitivity"]
+        rows: tuple[CostSensitivityRow, ...] = cost_sensitivity(
+            replay, costs, multipliers if multipliers else DEFAULT_MULTIPLIERS
+        )
+        actual = sensitivity_document(rows)
+        if expected != actual:
+            return _document_divergence("cost_sensitivity", expected, actual)
+    return None
+
+
+def _document_divergence(label: str, expected: Any, actual: Any) -> str:
+    if isinstance(expected, dict) and isinstance(actual, dict):
+        for key in sorted(set(expected) | set(actual)):
+            if expected.get(key) != actual.get(key):
+                return f"{label}.{key}: {expected.get(key)!r} -> {actual.get(key)!r}"
+    return f"{label}: {expected!r} -> {actual!r}"
 
 
 def first_divergence(stored: dict[str, Any], fresh: dict[str, Any]) -> str:

@@ -63,6 +63,18 @@ class AllocationConfig:
             "liquidity_lookback_bars": self.liquidity_lookback_bars,
         }
 
+    @classmethod
+    def from_document(cls, document: dict[str, Any]) -> AllocationConfig:
+        """Read back what `document()` wrote, defaulting nothing silently.
+
+        A missing key means the caller passed a hand-written document, so the
+        default applies only when the key is absent; an unknown policy is an
+        error rather than a quiet fall back to the default.
+        """
+        policy = AllocationPolicy(str(document.get("policy", AllocationPolicy.LIQUIDITY_FIRST)))
+        lookback = document.get("liquidity_lookback_bars", 500)
+        return cls(policy=policy, liquidity_lookback_bars=int(lookback))
+
 
 @dataclass(frozen=True, slots=True)
 class EntryCandidate:

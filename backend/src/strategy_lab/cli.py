@@ -14,16 +14,20 @@ import sys
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import structlog
 from pydantic import ValidationError
 
 from strategy_lab.config import Settings, get_settings
+from strategy_lab.engine.allocate import AllocationConfig, AllocationPolicy
 from strategy_lab.engine.costs import CostModel
-from strategy_lab.engine.report import summary_line, trades_csv
+from strategy_lab.engine.loop import PoolSpec
+from strategy_lab.engine.report import equity_csv, summary_line, trades_csv
 from strategy_lab.engine.reproduce import reproduce_run
-from strategy_lab.engine.runner import single_pool_run
+from strategy_lab.engine.runner import portfolio_run, single_pool_run
 from strategy_lab.engine.runstore import RunStore
+from strategy_lab.engine.splits import SplitConfig
 from strategy_lab.ingest.cache import CandleCache
 from strategy_lab.ingest.client import CoinGeckoClient
 from strategy_lab.ingest.ledger import ApiLedger
@@ -36,6 +40,7 @@ from strategy_lab.ingest.universes import (
     split_by_activity,
     universe_document,
 )
+from strategy_lab.risk.config import MarketMode, RiskConfig
 from strategy_lab.store import connect
 from strategy_lab.strategy.schema import format_errors, parse_strategy_json
 
@@ -302,6 +307,41 @@ def _pool_id(pool: str) -> str:
     return pool.removeprefix("solana_")
 
 
+def _multipliers(text: str) -> tuple[float, ...]:
+    values = tuple(float(part) for part in text.split(",") if part.strip())
+    if not values:
+        raise ValueError("at least one cost multiplier is required")
+    return values
+
+
+def _quality_total(quality: dict[str, dict[str, object]], key: str) -> int:
+    total = 0
+    for pool_quality in quality.values():
+        value = pool_quality.get(key)
+        if isinstance(value, int):
+            total += value
+    return total
+
+
+def _print_segments(payload: dict[str, Any]) -> None:
+    splits = payload.get("splits")
+    if not isinstance(splits, dict):
+        return
+    segments = splits.get("segments") or []
+    print("  segments, split by bar count:")
+    for segment in segments:
+        name = str(segment["name"])
+        trade_count = int(segment["trade_count"])
+        total_return = float(segment["total_return"]) * 100.0
+        drawdown = float(segment["max_drawdown_fraction"]) * 100.0
+        note = " (low confidence)" if segment["low_confidence"] else ""
+        print(
+            f"    {name:<12} {trade_count:>4} trades  "
+            f"return {total_return:+7.2f}%  max drawdown {drawdown:6.2f}%{note}"
+        )
+    print(f"  holdout entry signals: {int(splits['holdout_evaluations'])}")
+
+
 def _backtest(args: argparse.Namespace) -> int:
     _settings, cache, _ledger, connection = _build(args)
     path = Path(args.strategy)
@@ -320,26 +360,48 @@ def _backtest(args: argparse.Namespace) -> int:
         return 1
 
     requested = args.pool or []
-    if len(requested) != 1:
-        print(
-            "One --pool is required. A portfolio run needs the allocator, which "
-            "has not landed yet, so this command will not pretend to share capital."
-        )
+    if not requested:
+        print("At least one --pool is required.")
         return 2
-    pool_id = _pool_id(requested[0])
-    if cache.get_pool(pool_id) is None:
-        print(f"No cached pool matches {requested[0]}.")
-        print(
-            f"  Seed it first: pnpm seed --pool {pool_id} --tf "
-            f"{strategy.base_timeframe.value} --yes"
-        )
-        return 2
-
     timeframe = strategy.base_timeframe
-    candles = cache.read_candles(pool_id, timeframe, start=args.start, end=args.end)
-    if not candles:
-        print(f"No cached {timeframe.value} bars for {pool_id} over that window.")
-        print("  Seed the range first, then run again. Nothing was computed.")
+    pool_ids: list[str] = []
+    for pool in requested:
+        pool_id = _pool_id(pool)
+        if pool_id not in pool_ids:
+            pool_ids.append(pool_id)
+
+    specs: list[PoolSpec] = []
+    for pool_id in pool_ids:
+        meta = cache.get_pool(pool_id)
+        if meta is None:
+            print(f"No cached pool matches {pool_id}.")
+            print(f"  Seed it first: pnpm seed --pool {pool_id} --tf {timeframe.value} --yes")
+            return 2
+        candles = cache.read_candles(pool_id, timeframe, start=args.start, end=args.end)
+        if not candles:
+            print(f"No cached {timeframe.value} bars for {pool_id} over that window.")
+            print("  Seed the range first, then run again. Nothing was computed.")
+            return 2
+        specs.append(PoolSpec(pool_id=pool_id, candles=tuple(candles), symbol=meta.base_symbol))
+
+    try:
+        multipliers = _multipliers(args.sensitivity)
+        split = SplitConfig(
+            train_pct=args.split_train,
+            validation_pct=args.split_validation,
+            out_of_sample_pct=args.split_oos,
+        )
+        risk = RiskConfig(
+            market_mode=MarketMode(args.market_mode),
+            max_leverage=args.max_leverage,
+            allow_short=args.allow_short,
+            maintenance_margin_pct=args.maintenance_pct,
+            liquidation_fee_bps=args.liquidation_fee_bps,
+            borrow_rate_bps_per_day=args.borrow_rate_bps,
+        )
+        allocation = AllocationConfig(policy=AllocationPolicy(args.policy))
+    except ValueError as exc:
+        print(f"Invalid assumption: {exc}")
         return 2
 
     costs = CostModel(
@@ -348,33 +410,66 @@ def _backtest(args: argparse.Namespace) -> int:
         base_slippage_bps=args.slippage_bps,
         impact_bps=args.impact_bps,
     )
-    outcome = single_pool_run(
-        strategy=strategy,
-        pool_id=pool_id,
-        candles=candles,
-        store=RunStore(connection),
-        initial_equity_usd=args.initial_equity,
-        costs=costs,
-    )
+    store = RunStore(connection)
+    try:
+        if len(specs) == 1:
+            spec = specs[0]
+            outcome = single_pool_run(
+                strategy=strategy,
+                pool_id=spec.pool_id,
+                candles=spec.candles,
+                store=store,
+                initial_equity_usd=args.initial_equity,
+                costs=costs,
+                risk=risk,
+                allocation=allocation,
+                split=split,
+                multipliers=multipliers,
+            )
+        else:
+            outcome = portfolio_run(
+                strategy=strategy,
+                pools=specs,
+                store=store,
+                initial_equity_usd=args.initial_equity,
+                costs=costs,
+                risk=risk,
+                allocation=allocation,
+                split=split,
+                multipliers=multipliers,
+            )
+    except ValueError as exc:
+        print(f"Nothing ran: {exc}")
+        return 2
     manifest = outcome.manifest
-    quality = outcome.quality
     payload = outcome.payload
+    result = outcome.result
 
-    print(f"{strategy.name} v{strategy.version} on {pool_id}")
+    where = pool_ids[0] if len(pool_ids) == 1 else f"{len(pool_ids)} pools"
+    print(f"{strategy.name} v{strategy.version} on {where}, {risk.market_mode.value} account")
     print(
-        f"  {quality['rows']} {timeframe.value} bars from "
-        f"{_stamp(outcome.result.start_ts or 0)} to {_stamp(outcome.result.end_ts or 0)}"
+        f"  {result.bars} {timeframe.value} bars from "
+        f"{_stamp(result.start_ts or 0)} to {_stamp(result.end_ts or 0)}"
     )
+    total_gaps = _quality_total(outcome.quality, "gaps")
+    total_missing = _quality_total(outcome.quality, "missing_bars")
+    total_flagged = _quality_total(outcome.quality, "flagged_bars")
     print(
-        f"  data: {quality['gaps']} gap(s), {quality['missing_bars']} missing bar(s), "
-        f"{quality['flagged_bars']} flagged"
+        f"  data: {total_gaps} gap(s), {total_missing} missing bar(s), "
+        f"{total_flagged} flagged across {len(outcome.quality)} pool(s)"
     )
     print(f"  {summary_line(payload)}")
-    if outcome.result.ambiguous_bars:
-        print(
-            f"  {outcome.result.ambiguous_bars} bar(s) touched both stop and target, "
-            "stop assumed first"
-        )
+    if result.ambiguous_bars:
+        print(f"  {result.ambiguous_bars} bar(s) touched both stop and target, stop assumed first")
+    _print_segments(payload)
+    if outcome.sensitivity:
+        print("  cost sensitivity, same run replayed:")
+        for row in outcome.sensitivity:
+            print(
+                f"    {row.multiplier:>4g}x  return {row.total_return * 100.0:+7.2f}%  "
+                f"max drawdown {row.max_drawdown_fraction * 100.0:6.2f}%  "
+                f"{row.trade_count} trades"
+            )
     print(f"Result hash {manifest.result_hash[:12]}, manifest {manifest.manifest_hash()[:12]}")
     if manifest.code_dirty:
         print("Code state: working tree dirty, so this run is not tied to a commit.")
@@ -395,7 +490,12 @@ def _backtest(args: argparse.Namespace) -> int:
     if args.csv:
         target = Path(args.csv)
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(trades_csv(outcome.result), encoding="utf-8", newline="")
+        target.write_text(trades_csv(result), encoding="utf-8", newline="")
+        print(f"Wrote {target}")
+    if args.equity_csv:
+        target = Path(args.equity_csv)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(equity_csv(result), encoding="utf-8", newline="")
         print(f"Wrote {target}")
     return 0
 
@@ -466,7 +566,11 @@ def main(argv: list[str] | None = None) -> int:
 
     backtest = sub.add_parser("backtest", help="Run a strategy over cached candles")
     backtest.add_argument("--strategy", required=True, help="Strategy JSON file")
-    backtest.add_argument("--pool", action="append", help="Pool address. One pool for now.")
+    backtest.add_argument(
+        "--pool",
+        action="append",
+        help="Pool address. Repeatable; more than one shares one cash account.",
+    )
     backtest.add_argument("--start", type=int, default=None, help="Range start, epoch seconds")
     backtest.add_argument("--end", type=int, default=None, help="Range end, epoch seconds")
     backtest.add_argument(
@@ -485,8 +589,48 @@ def main(argv: list[str] | None = None) -> int:
         default=100.0,
         help="Impact at 100%% of bar volume, basis points",
     )
+    backtest.add_argument(
+        "--policy",
+        default=AllocationPolicy.LIQUIDITY_FIRST.value,
+        choices=[policy.value for policy in AllocationPolicy],
+        help="Allocation policy when more than one pool is given",
+    )
+    backtest.add_argument(
+        "--market-mode",
+        default=MarketMode.SPOT.value,
+        choices=[mode.value for mode in MarketMode],
+        help="spot is long only; margin is a simulated leveraged account",
+    )
+    backtest.add_argument(
+        "--max-leverage", type=float, default=1.0, help="Run leverage ceiling, at most 40"
+    )
+    backtest.add_argument(
+        "--allow-short", action="store_true", help="Allow shortEntry in a margin run"
+    )
+    backtest.add_argument(
+        "--maintenance-pct", type=float, default=5.0, help="Maintenance margin, percent of gross"
+    )
+    backtest.add_argument(
+        "--liquidation-fee-bps", type=float, default=50.0, help="Fee on a liquidated position"
+    )
+    backtest.add_argument(
+        "--borrow-rate-bps", type=float, default=10.0, help="Modelled borrow rate per day"
+    )
+    backtest.add_argument("--split-train", type=float, default=60.0, help="Training share, percent")
+    backtest.add_argument(
+        "--split-validation", type=float, default=20.0, help="Validation share, percent"
+    )
+    backtest.add_argument(
+        "--split-oos", type=float, default=20.0, help="Out-of-sample share, percent"
+    )
+    backtest.add_argument(
+        "--sensitivity",
+        default="1,2",
+        help="Cost multipliers to replay, comma separated. Default 1,2",
+    )
     backtest.add_argument("--json", default=None, help="Write the run with its manifest here")
     backtest.add_argument("--csv", default=None, help="Write the trade list here")
+    backtest.add_argument("--equity-csv", default=None, help="Write the marked equity curve here")
 
     reproduce = sub.add_parser("reproduce", help="Re-run a stored result and compare hashes")
     reproduce.add_argument("run_id")
