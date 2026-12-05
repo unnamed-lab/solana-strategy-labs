@@ -1,0 +1,165 @@
+{
+  "fixture": "synthetic, generated 2026-12-05 by web/scripts/generate_fixtures.py",
+  "_proposed": "placeholder, not engine output",
+  "presets": [
+    {
+      "id": "conservative",
+      "name": "Conservative, spot",
+      "description": "No leverage, no shorts, 0.25% risk per trade. The shipped default.",
+      "config": {
+        "profile": "conservative-v1",
+        "market_mode": "spot",
+        "risk_per_trade_pct": 0.25,
+        "max_open_stop_risk_pct": 2.0,
+        "daily_loss_limit_pct": 1.5,
+        "weekly_loss_limit_pct": 4.0,
+        "max_drawdown_pct": 10.0,
+        "max_gross_exposure_pct": 100.0,
+        "max_symbol_notional_pct": 20.0,
+        "max_correlated_group_risk_pct": null,
+        "max_positions": 5,
+        "max_leverage": 1.0,
+        "leverage_ceiling": 40.0,
+        "allow_short": false,
+        "maintenance_margin_pct": 5.0,
+        "liquidation_fee_bps": 50.0,
+        "borrow_rate_bps_per_day": 10.0,
+        "liquidation_before_stop": true,
+        "min_notional_usd": 1.0,
+        "quantity_increment": 1e-09,
+        "drawdown_ladder": [
+          {
+            "min_pct": 0.0,
+            "max_pct": 5.0,
+            "multiplier": 1.0
+          },
+          {
+            "min_pct": 5.0,
+            "max_pct": 8.0,
+            "multiplier": 0.5
+          },
+          {
+            "min_pct": 8.0,
+            "max_pct": 10.0,
+            "multiplier": 0.25
+          },
+          {
+            "min_pct": 10.0,
+            "max_pct": null,
+            "multiplier": 0.0
+          }
+        ],
+        "require_defined_risk": true,
+        "ambiguous_bar_policy": "stopFirst",
+        "flatten_on_halt": false,
+        "require_explicit_rearm": true
+      }
+    },
+    {
+      "id": "long-short-3x",
+      "name": "Long and short, 3x",
+      "description": "Margin profile with 3x cap, shorts allowed, 5% maintenance margin.",
+      "config": {
+        "profile": "fixture-long-3x",
+        "market_mode": "margin",
+        "risk_per_trade_pct": 1.0,
+        "max_open_stop_risk_pct": 100.0,
+        "daily_loss_limit_pct": 100.0,
+        "weekly_loss_limit_pct": 100.0,
+        "max_drawdown_pct": 100.0,
+        "max_gross_exposure_pct": 100.0,
+        "max_symbol_notional_pct": null,
+        "max_correlated_group_risk_pct": 100.0,
+        "max_positions": 1,
+        "max_leverage": 3.0,
+        "leverage_ceiling": 40.0,
+        "allow_short": true,
+        "maintenance_margin_pct": 5.0,
+        "liquidation_fee_bps": 50.0,
+        "borrow_rate_bps_per_day": 10.0,
+        "liquidation_before_stop": true,
+        "min_notional_usd": 1.0,
+        "quantity_increment": 1e-09,
+        "drawdown_ladder": [
+          {
+            "min_pct": 0.0,
+            "max_pct": 5.0,
+            "multiplier": 1.0
+          },
+          {
+            "min_pct": 5.0,
+            "max_pct": 8.0,
+            "multiplier": 0.5
+          },
+          {
+            "min_pct": 8.0,
+            "max_pct": 10.0,
+            "multiplier": 0.25
+          },
+          {
+            "min_pct": 10.0,
+            "max_pct": null,
+            "multiplier": 0.0
+          }
+        ],
+        "require_defined_risk": false,
+        "ambiguous_bar_policy": "stopFirst",
+        "flatten_on_halt": false,
+        "require_explicit_rearm": true
+      }
+    },
+    {
+      "id": "aggressive-10x",
+      "name": "Aggressive, 10x",
+      "description": "10x cap with a wider leverage ceiling. Shown to make the cost visible, not recommended.",
+      "config": {
+        "profile": "fixture-aggressive-10x",
+        "market_mode": "margin",
+        "risk_per_trade_pct": 1.0,
+        "max_open_stop_risk_pct": 100.0,
+        "daily_loss_limit_pct": 100.0,
+        "weekly_loss_limit_pct": 100.0,
+        "max_drawdown_pct": 100.0,
+        "max_gross_exposure_pct": 100.0,
+        "max_symbol_notional_pct": null,
+        "max_correlated_group_risk_pct": 100.0,
+        "max_positions": 1,
+        "max_leverage": 10.0,
+        "leverage_ceiling": 40.0,
+        "allow_short": true,
+        "maintenance_margin_pct": 5.0,
+        "liquidation_fee_bps": 50.0,
+        "borrow_rate_bps_per_day": 10.0,
+        "liquidation_before_stop": true,
+        "min_notional_usd": 1.0,
+        "quantity_increment": 1e-09,
+        "drawdown_ladder": [
+          {
+            "min_pct": 0.0,
+            "max_pct": 5.0,
+            "multiplier": 1.0
+          },
+          {
+            "min_pct": 5.0,
+            "max_pct": 8.0,
+            "multiplier": 0.5
+          },
+          {
+            "min_pct": 8.0,
+            "max_pct": 10.0,
+            "multiplier": 0.25
+          },
+          {
+            "min_pct": 10.0,
+            "max_pct": null,
+            "multiplier": 0.0
+          }
+        ],
+        "require_defined_risk": false,
+        "ambiguous_bar_policy": "stopFirst",
+        "flatten_on_halt": false,
+        "require_explicit_rearm": true
+      }
+    }
+  ]
+}

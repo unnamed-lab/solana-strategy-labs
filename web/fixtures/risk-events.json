@@ -1,0 +1,36 @@
+{
+  "fixture": "synthetic, generated 2026-12-05 by web/scripts/generate_fixtures.py",
+  "_proposed": "placeholder, not engine output",
+  "run_id": "run-liquidation",
+  "session_id": null,
+  "events": [
+    {
+      "seq": 1,
+      "ts": 1784909700,
+      "run_id": "run-liquidation",
+      "session_id": null,
+      "pool_id": "solana_MASi45ub7Qe4ZE36UT5G6cU4ud8Fhhe4deS4F3cw9KTA",
+      "rule": "maxLeverage",
+      "severity": "warning",
+      "observed": 15.0,
+      "limit": 15.0,
+      "action": "accepted at the cap",
+      "detail": "The position was sized to the leverage ceiling, leaving a thin maintenance buffer.",
+      "state_after": "ACTIVE"
+    },
+    {
+      "seq": 2,
+      "ts": 1784910600,
+      "run_id": "run-liquidation",
+      "session_id": null,
+      "pool_id": "solana_MASi45ub7Qe4ZE36UT5G6cU4ud8Fhhe4deS4F3cw9KTA",
+      "rule": "maintenanceMargin",
+      "severity": "liquidation",
+      "observed": 0.5861,
+      "limit": 1.0,
+      "action": "liquidated at the bar",
+      "detail": "Equity fell to 3615.96 USD against 6169.89 USD of maintenance before the stop was reached.",
+      "state_after": "ACTIVE"
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+{
+  "fixture": "synthetic, generated 2026-12-05 by web/scripts/generate_fixtures.py",
+  "_proposed": "placeholder, not engine output",
+  "id": "paper-session-1",
+  "status": "running",
+  "started_at": 1788543900,
+  "uptime_seconds": 86400,
+  "last_tick_at": 1788630300,
+  "feed": {
+    "status": "fresh",
+    "last_bar_ts": 1788543000,
+    "age_seconds": 240
+  },
+  "next_bar_at": 1788543900,
+  "initial_equity_usd": 10000.0,
+  "equity_usd": 10620.0,
+  "positions": [
+    {
+      "pool_id": "solana_GL7oSXA652ScKtq4FabQJrCu7HE2vitHtJDBLKhxowwy",
+      "entry_ts": 1788480900,
+      "exit_ts": null,
+      "side": "short",
+      "quantity": 1800.643465242,
+      "entry_price": 2.02179235383,
+      "exit_price": null,
+      "notional_usd": 3640.5271900002313,
+      "margin_usd": 1213.51,
+      "leverage": 3.0,
+      "margin_mode": "isolated",
+      "maintenance_margin_rate": 0.05,
+      "liquidation_price": 2.59463352,
+      "funding_accrued_usd": 0.0,
+      "distance_to_liquidation": 0.283333,
+      "pnl_usd": null
+    },
+    {
+      "pool_id": "solana_Geb9QfXhe5f1vXHcFDnXbvcXShxAFhAxaRp1jr5Bqe3L",
+      "entry_ts": 1788484500,
+      "exit_ts": null,
+      "side": "long",
+      "quantity": 1000.0,
+      "entry_price": 1.85077974,
+      "exit_price": null,
+      "notional_usd": 1850.77974,
+      "margin_usd": 925.39,
+      "leverage": 2.0,
+      "margin_mode": "isolated",
+      "maintenance_margin_rate": 0.05,
+      "liquidation_price": 1.01792886,
+      "funding_accrued_usd": 0.0,
+      "distance_to_liquidation": 0.45,
+      "pnl_usd": null
+    }
+  ],
+  "funding_accrued_usd": -3.42,
+  "risk_state": "ACTIVE",
+  "replay": {
+    "verified": true,
+    "bars": 288,
+    "trades": 3,
+    "first_difference": null
+  },
+  "strategy_name": "Short the break",
+  "strategy_version": "1.0.0",
+  "direction": "short",
+  "leverage": 3.0,
+  "margin_mode": "isolated",
+  "pools": [
+    "solana_GL7oSXA652ScKtq4FabQJrCu7HE2vitHtJDBLKhxowwy",
+    "solana_Geb9QfXhe5f1vXHcFDnXbvcXShxAFhAxaRp1jr5Bqe3L"
+  ],
+  "funding": {
+    "model": "fixedRate",
+    "rate_per_8h": 0.000333,
+    "interval_hours": 8,
+    "source": "modelled"
+  }
+}

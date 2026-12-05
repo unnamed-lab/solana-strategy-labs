@@ -1,0 +1,2803 @@
+{
+  "run_id": "run-dead-pool",
+  "manifest": {
+    "engine_version": "0.7.0",
+    "code_commit": null,
+    "code_dirty": true,
+    "strategy_hash": "f41f3c1565615bce6f4bd901c9498147816d35f0e1f58698975d9a4e9a848ff7",
+    "strategy": "{\"baseTimeframe\":\"15m\",\"entry\":{\"all\":null,\"any\":null,\"lag\":0,\"left\":{\"price\":\"close\"},\"not\":null,\"op\":\"crossesAbove\",\"right\":{\"component\":null,\"deviations\":null,\"fast\":null,\"ind\":\"sma\",\"period\":20,\"signal\":null,\"slow\":null,\"smoothing\":null,\"tf\":null},\"upper\":null},\"exit\":{\"all\":null,\"any\":null,\"lag\":0,\"left\":{\"price\":\"close\"},\"not\":null,\"op\":\"crossesBelow\",\"right\":{\"component\":null,\"deviations\":null,\"fast\":null,\"ind\":\"sma\",\"period\":40,\"signal\":null,\"slow\":null,\"smoothing\":null,\"tf\":null},\"upper\":null},\"name\":\"Trend pullback, dead pool\",\"schema\":\"strategy/v1\",\"shortEntry\":null,\"sizing\":{\"type\":\"fixedUsd\",\"usd\":24000.0},\"stops\":{\"maxHoldBars\":96,\"stopLoss\":{\"pct\":12.0,\"type\":\"percent\"},\"takeProfit\":{\"r\":2.0,\"type\":\"rMultiple\"},\"trailing\":null},\"version\":\"1.0.0\"}",
+    "risk_hash": "c1bd531991e583ea9e54b55348cd46b74cf3bf649e580ecd7f1410f59ea193ec",
+    "risk_config": {
+      "profile": "fixture-long-3x",
+      "market_mode": "margin",
+      "risk_per_trade_pct": 1.0,
+      "max_open_stop_risk_pct": 100.0,
+      "daily_loss_limit_pct": 100.0,
+      "weekly_loss_limit_pct": 100.0,
+      "max_drawdown_pct": 100.0,
+      "max_gross_exposure_pct": 100.0,
+      "max_symbol_notional_pct": null,
+      "max_correlated_group_risk_pct": 100.0,
+      "max_positions": 1,
+      "max_leverage": 3.0,
+      "leverage_ceiling": 40.0,
+      "allow_short": true,
+      "maintenance_margin_pct": 5.0,
+      "liquidation_fee_bps": 50.0,
+      "borrow_rate_bps_per_day": 10.0,
+      "liquidation_before_stop": true,
+      "min_notional_usd": 1.0,
+      "quantity_increment": 1e-09,
+      "drawdown_ladder": [
+        {
+          "min_pct": 0.0,
+          "max_pct": 5.0,
+          "multiplier": 1.0
+        },
+        {
+          "min_pct": 5.0,
+          "max_pct": 8.0,
+          "multiplier": 0.5
+        },
+        {
+          "min_pct": 8.0,
+          "max_pct": 10.0,
+          "multiplier": 0.25
+        },
+        {
+          "min_pct": 10.0,
+          "max_pct": null,
+          "multiplier": 0.0
+        }
+      ],
+      "require_defined_risk": false,
+      "ambiguous_bar_policy": "stopFirst",
+      "flatten_on_halt": false,
+      "require_explicit_rearm": true
+    },
+    "allocation_hash": "ce3651dd4d124526359c46a37ce49eaa947cc42f453102702d95e9aa157f06ee",
+    "allocation": {
+      "mode": "single-pool",
+      "pool_ids": [
+        "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy"
+      ],
+      "policy": "liquidityFirst",
+      "liquidity_lookback_bars": 500
+    },
+    "universe_hash": "3c0746ebaef39d45da1c1df034f7598187740ac190fe8dc6548bb85d6b46b600",
+    "candle_hashes": {
+      "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:15m": "378cf8ba41f33351542bbbf1d85ab84894bba280c7bac2fdd009f3aa01e5f09a"
+    },
+    "base_timeframe": "15m",
+    "window_start": 1784764800,
+    "window_end": 1785034800,
+    "initial_equity_usd": 10000.0,
+    "cost_model": {
+      "fee_bps": 30.0,
+      "network_fee_usd": 0.02,
+      "slippage_model": "volumeParticipation",
+      "base_slippage_bps": 5.0,
+      "impact_bps": 100.0,
+      "max_participation": 0.05,
+      "liquidity_usd": null,
+      "dead_pool_haircut": 0.0
+    },
+    "validation": {
+      "candles": {
+        "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy": {
+          "rows": 300,
+          "first_ts": 1784764800,
+          "last_ts": 1785033900,
+          "gaps": 0,
+          "missing_bars": 0,
+          "flagged_bars": 0,
+          "zero_volume_bars": 0
+        }
+      },
+      "splits": {
+        "trainPct": 60.0,
+        "validationPct": 20.0,
+        "outOfSamplePct": 20.0
+      },
+      "cost_sensitivity": {
+        "multipliers": [
+          1.0,
+          2.0
+        ]
+      }
+    },
+    "bootstrap_seed": null,
+    "api_calls": 0,
+    "result_hash": "f7cd3f8ba075359e25bb504aca2b7f6c8fc34ef43bd5cade515816565d23c548",
+    "started_at": 1796432681,
+    "finished_at": 1796432681
+  },
+  "result": {
+    "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+    "strategy_hash": "f41f3c1565615bce6f4bd901c9498147816d35f0e1f58698975d9a4e9a848ff7",
+    "risk_hash": "c1bd531991e583ea9e54b55348cd46b74cf3bf649e580ecd7f1410f59ea193ec",
+    "engine_version": "0.7.0",
+    "base_timeframe": "15m",
+    "initial_equity_usd": 10000.0,
+    "result_hash": "f7cd3f8ba075359e25bb504aca2b7f6c8fc34ef43bd5cade515816565d23c548",
+    "bars": 300,
+    "bars_in_market": 149,
+    "warmup_bars": 20,
+    "ambiguous_bars": 0,
+    "start_ts": 1784764800,
+    "end_ts": 1785033900,
+    "metrics": {
+      "total_return": 0.0963420892295293,
+      "final_equity_usd": 10963.420892295293,
+      "max_drawdown_fraction": 0.013948877104364647,
+      "max_drawdown_bars": 48,
+      "max_drawdown_usd": 145.9626359066824,
+      "profit_factor": null,
+      "profit_factor_note": "no losing trades, so the profit factor is undefined",
+      "win_rate": 1.0,
+      "average_win_usd": 240.85522307382283,
+      "average_loss_usd": null,
+      "largest_win_usd": 321.91364751635854,
+      "largest_loss_usd": null,
+      "expected_payoff_usd": null,
+      "trade_count": 4,
+      "winning_trades": 4,
+      "losing_trades": 0,
+      "time_in_market": 0.49666666666666665,
+      "fees_usd": 85.83975128083908,
+      "slippage_usd": 30.038680323849785,
+      "low_confidence": true,
+      "stop_slippage_bps_mean": null,
+      "stop_slippage_bps_worst": null,
+      "gap_loss_usd": 0.0,
+      "risk_budget_breach_rate": null,
+      "worst_budget_excess_usd": null,
+      "turnover": 2.7473002225351704,
+      "cost_contribution": 0.10736449939204025,
+      "plan_vs_fill_fraction": 0.14328466901032644,
+      "expected_shortfall_usd": 173.12453176519114,
+      "longest_losing_streak": 0,
+      "ambiguous_bars": 0,
+      "forced_exit_count": 1,
+      "financing_usd": 0.0,
+      "liquidation_count": 0,
+      "net_funding_usd": 4.96496,
+      "funding_cost_bps": 4.96496,
+      "min_margin_ratio": 1.0,
+      "max_leverage_used": 0.3997,
+      "time_in_liquidation_risk": 0.0
+    },
+    "trades": [
+      {
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "entry_ts": 1784827800,
+        "exit_ts": 1784869200,
+        "entry_price": 0.7605991693299999,
+        "exit_price": 0.8266247088011085,
+        "quantity": 5255.196233683,
+        "entry_notional_usd": 3997.0978900054342,
+        "exit_notional_usd": 4344.075056360892,
+        "fees_usd": 25.063518839098975,
+        "slippage_usd": 9.018865451750406,
+        "pnl_usd": 321.91364751635854,
+        "exit_reason": "signal",
+        "bars_held": 46,
+        "entry_index": 70,
+        "exit_index": 116,
+        "stop_price": 0.6693272690104,
+        "planned_risk_usd": 479.651746800652,
+        "planned_notional_usd": 24000.000000047465,
+        "filled_fraction": 0.16654574541656372,
+        "participation_exceeded_usd": 1032.1448220274224,
+        "gap_loss_usd": 0.0,
+        "side": "long",
+        "financing_usd": 0.0
+      },
+      {
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "entry_ts": 1784900700,
+        "exit_ts": 1784943000,
+        "entry_price": 0.75905505676,
+        "exit_price": 0.8274796130935841,
+        "quantity": 2796.751765365,
+        "entry_notional_usd": 2122.8885700027604,
+        "exit_notional_usd": 2314.2550687230287,
+        "fees_usd": 13.351430916177367,
+        "slippage_usd": 4.17578437988624,
+        "pnl_usd": 178.0150678040909,
+        "exit_reason": "signal",
+        "bars_held": 47,
+        "entry_index": 151,
+        "exit_index": 198,
+        "stop_price": 0.6679684499488,
+        "planned_risk_usd": 254.74662840033113,
+        "planned_notional_usd": 24000.000000047043,
+        "filled_fraction": 0.0884536904166083,
+        "participation_exceeded_usd": 0.0,
+        "gap_loss_usd": 0.0,
+        "side": "long",
+        "financing_usd": 0.0
+      },
+      {
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "entry_ts": 1784974500,
+        "exit_ts": 1785016800,
+        "entry_price": 0.7596896807499999,
+        "exit_price": 0.8242930310030684,
+        "quantity": 4852.144393176,
+        "entry_notional_usd": 3686.1240250047776,
+        "exit_notional_usd": 3999.5888087155895,
+        "fees_usd": 23.097138501161098,
+        "slippage_usd": 8.654574640407448,
+        "pnl_usd": 290.36764520965073,
+        "exit_reason": "signal",
+        "bars_held": 47,
+        "entry_index": 233,
+        "exit_index": 280,
+        "stop_price": 0.6685269190599998,
+        "planned_risk_usd": 442.3348830005736,
+        "planned_notional_usd": 24000.0000000475,
+        "filled_fraction": 0.15358850104156174,
+        "participation_exceeded_usd": 1304.6780567725755,
+        "gap_loss_usd": 0.0,
+        "side": "long",
+        "financing_usd": 0.0
+      },
+      {
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "entry_ts": 1785029400,
+        "exit_ts": 1785033900,
+        "entry_price": 0.82164885803,
+        "exit_price": 0.8627294924860179,
+        "quantity": 4806.454364793,
+        "entry_notional_usd": 3949.217740005478,
+        "exit_notional_usd": 4146.669934795071,
+        "fees_usd": 24.327663024401645,
+        "slippage_usd": 8.189455851805691,
+        "pnl_usd": 173.12453176519114,
+        "exit_reason": "poolEnded",
+        "bars_held": 5,
+        "entry_index": 294,
+        "exit_index": 299,
+        "stop_price": 0.7230509950664,
+        "planned_risk_usd": 473.90612880065714,
+        "planned_notional_usd": 24000.0000000472,
+        "filled_fraction": 0.1645507391665713,
+        "participation_exceeded_usd": 178.51616817933882,
+        "gap_loss_usd": 0.0,
+        "side": "long",
+        "financing_usd": 0.0
+      }
+    ],
+    "equity": [
+      {
+        "ts": 1784764800,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784765700,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784766600,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784767500,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784768400,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784769300,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784770200,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784771100,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784772000,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784772900,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784773800,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784774700,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784775600,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784776500,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784777400,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784778300,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784779200,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784780100,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784781000,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784781900,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784782800,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784783700,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784784600,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784785500,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784786400,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784787300,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784788200,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784789100,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784790000,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784790900,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784791800,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784792700,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784793600,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784794500,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784795400,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784796300,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784797200,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784798100,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784799000,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784799900,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784800800,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784801700,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784802600,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784803500,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784804400,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784805300,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784806200,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784807100,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784808000,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784808900,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784809800,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784810700,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784811600,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784812500,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784813400,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784814300,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784815200,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784816100,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784817000,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784817900,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784818800,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784819700,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784820600,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784821500,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784822400,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784823300,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784824200,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784825100,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784826000,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784826900,
+        "cash_usd": 10000.0,
+        "position_usd": 0.0,
+        "equity_usd": 10000.0
+      },
+      {
+        "ts": 1784827800,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4002.4991316634328,
+        "equity_usd": 9993.389947987982
+      },
+      {
+        "ts": 1784828700,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4021.704614163164,
+        "equity_usd": 10012.595430487714
+      },
+      {
+        "ts": 1784829600,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4032.4771883706285,
+        "equity_usd": 10023.368004695178
+      },
+      {
+        "ts": 1784830500,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4050.87489465728,
+        "equity_usd": 10041.76571098183
+      },
+      {
+        "ts": 1784831400,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4058.5874206498333,
+        "equity_usd": 10049.478236974383
+      },
+      {
+        "ts": 1784832300,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4085.2404621480146,
+        "equity_usd": 10076.131278472563
+      },
+      {
+        "ts": 1784833200,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4098.177914443945,
+        "equity_usd": 10089.068730768495
+      },
+      {
+        "ts": 1784834100,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4108.332635230216,
+        "equity_usd": 10099.223451554764
+      },
+      {
+        "ts": 1784835000,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4140.709899225936,
+        "equity_usd": 10131.600715550485
+      },
+      {
+        "ts": 1784835900,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4147.757485239042,
+        "equity_usd": 10138.648301563591
+      },
+      {
+        "ts": 1784836800,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4163.819729767482,
+        "equity_usd": 10154.710546092032
+      },
+      {
+        "ts": 1784837700,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4181.4750344822005,
+        "equity_usd": 10172.36585080675
+      },
+      {
+        "ts": 1784838600,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4209.880210956655,
+        "equity_usd": 10200.771027281204
+      },
+      {
+        "ts": 1784839500,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4224.386286776377,
+        "equity_usd": 10215.277103100927
+      },
+      {
+        "ts": 1784840400,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4259.887134309474,
+        "equity_usd": 10250.777950634023
+      },
+      {
+        "ts": 1784841300,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4279.976067848051,
+        "equity_usd": 10270.8668841726
+      },
+      {
+        "ts": 1784842200,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4283.87805105156,
+        "equity_usd": 10274.76886737611
+      },
+      {
+        "ts": 1784843100,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4300.349307502867,
+        "equity_usd": 10291.240123827418
+      },
+      {
+        "ts": 1784844000,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4327.509738197411,
+        "equity_usd": 10318.40055452196
+      },
+      {
+        "ts": 1784844900,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4337.4480500027785,
+        "equity_usd": 10328.338866327329
+      },
+      {
+        "ts": 1784845800,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4361.970634947826,
+        "equity_usd": 10352.861451272376
+      },
+      {
+        "ts": 1784846700,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4383.362857152354,
+        "equity_usd": 10374.253673476904
+      },
+      {
+        "ts": 1784847600,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4386.308447193296,
+        "equity_usd": 10377.199263517847
+      },
+      {
+        "ts": 1784848500,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4403.458990309769,
+        "equity_usd": 10394.34980663432
+      },
+      {
+        "ts": 1784849400,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4425.946605617247,
+        "equity_usd": 10416.837421941796
+      },
+      {
+        "ts": 1784850300,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4427.5116556076,
+        "equity_usd": 10418.40247193215
+      },
+      {
+        "ts": 1784851200,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4435.195698436567,
+        "equity_usd": 10426.086514761117
+      },
+      {
+        "ts": 1784852100,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4455.188199124254,
+        "equity_usd": 10446.079015448804
+      },
+      {
+        "ts": 1784853000,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4460.541089455921,
+        "equity_usd": 10451.431905780471
+      },
+      {
+        "ts": 1784853900,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4467.779964611932,
+        "equity_usd": 10458.670780936482
+      },
+      {
+        "ts": 1784854800,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4467.436747745911,
+        "equity_usd": 10458.32756407046
+      },
+      {
+        "ts": 1784855700,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4464.136957478819,
+        "equity_usd": 10455.02777380337
+      },
+      {
+        "ts": 1784856600,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4470.966242640377,
+        "equity_usd": 10461.857058964926
+      },
+      {
+        "ts": 1784857500,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4473.222876455083,
+        "equity_usd": 10464.113692779632
+      },
+      {
+        "ts": 1784858400,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4467.0532235247765,
+        "equity_usd": 10457.944039849326
+      },
+      {
+        "ts": 1784859300,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4454.915296783839,
+        "equity_usd": 10445.806113108389
+      },
+      {
+        "ts": 1784860200,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4450.887609286419,
+        "equity_usd": 10441.77842561097
+      },
+      {
+        "ts": 1784861100,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4446.584654610279,
+        "equity_usd": 10437.475470934829
+      },
+      {
+        "ts": 1784862000,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4446.043211742324,
+        "equity_usd": 10436.934028066873
+      },
+      {
+        "ts": 1784862900,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4431.9838801544265,
+        "equity_usd": 10422.874696478975
+      },
+      {
+        "ts": 1784863800,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4420.944394530254,
+        "equity_usd": 10411.835210854802
+      },
+      {
+        "ts": 1784864700,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4414.593752641659,
+        "equity_usd": 10405.484568966209
+      },
+      {
+        "ts": 1784865600,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4386.129823073313,
+        "equity_usd": 10377.020639397862
+      },
+      {
+        "ts": 1784866500,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4382.625395464881,
+        "equity_usd": 10373.51621178943
+      },
+      {
+        "ts": 1784867400,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4360.812599905771,
+        "equity_usd": 10351.70341623032
+      },
+      {
+        "ts": 1784868300,
+        "cash_usd": 5990.89081632455,
+        "position_usd": 4349.100817027423,
+        "equity_usd": 10339.991633351972
+      },
+      {
+        "ts": 1784869200,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784870100,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784871000,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784871900,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784872800,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784873700,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784874600,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784875500,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784876400,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784877300,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784878200,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784879100,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784880000,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784880900,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784881800,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784882700,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784883600,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784884500,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784885400,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784886300,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784887200,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784888100,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784889000,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784889900,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784890800,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784891700,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784892600,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784893500,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784894400,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784895300,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784896200,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784897100,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784898000,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784898900,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784899800,
+        "cash_usd": 10321.913647516358,
+        "position_usd": 0.0,
+        "equity_usd": 10321.913647516358
+      },
+      {
+        "ts": 1784900700,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2125.514645069361,
+        "equity_usd": 10318.15105687295
+      },
+      {
+        "ts": 1784901600,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2131.329483534802,
+        "equity_usd": 10323.965895338391
+      },
+      {
+        "ts": 1784902500,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2135.0360466169577,
+        "equity_usd": 10327.672458420548
+      },
+      {
+        "ts": 1784903400,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2143.1542618688354,
+        "equity_usd": 10335.790673672425
+      },
+      {
+        "ts": 1784904300,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2151.837085367106,
+        "equity_usd": 10344.473497170695
+      },
+      {
+        "ts": 1784905200,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2160.1552404026897,
+        "equity_usd": 10352.791652206279
+      },
+      {
+        "ts": 1784906100,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2176.801087397377,
+        "equity_usd": 10369.437499200965
+      },
+      {
+        "ts": 1784907000,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2179.561621227381,
+        "equity_usd": 10372.19803303097
+      },
+      {
+        "ts": 1784907900,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2190.0897415404384,
+        "equity_usd": 10382.726153344027
+      },
+      {
+        "ts": 1784908800,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2200.7306268846755,
+        "equity_usd": 10393.367038688264
+      },
+      {
+        "ts": 1784909700,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2215.6655330193835,
+        "equity_usd": 10408.301944822972
+      },
+      {
+        "ts": 1784910600,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2222.5199520835286,
+        "equity_usd": 10415.156363887118
+      },
+      {
+        "ts": 1784911500,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2234.1005180534103,
+        "equity_usd": 10426.736929857
+      },
+      {
+        "ts": 1784912400,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2241.5172520274996,
+        "equity_usd": 10434.153663831088
+      },
+      {
+        "ts": 1784913300,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2252.4828961867306,
+        "equity_usd": 10445.11930799032
+      },
+      {
+        "ts": 1784914200,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2260.9778339014033,
+        "equity_usd": 10453.614245704992
+      },
+      {
+        "ts": 1784915100,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2272.854156370473,
+        "equity_usd": 10465.490568174062
+      },
+      {
+        "ts": 1784916000,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2283.5898795670737,
+        "equity_usd": 10476.226291370662
+      },
+      {
+        "ts": 1784916900,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2300.0973992194463,
+        "equity_usd": 10492.733811023036
+      },
+      {
+        "ts": 1784917800,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2305.761996180052,
+        "equity_usd": 10498.398407983641
+      },
+      {
+        "ts": 1784918700,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2310.549447884486,
+        "equity_usd": 10503.185859688076
+      },
+      {
+        "ts": 1784919600,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2323.206259868716,
+        "equity_usd": 10515.842671672304
+      },
+      {
+        "ts": 1784920500,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2327.5879308595136,
+        "equity_usd": 10520.224342663103
+      },
+      {
+        "ts": 1784921400,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2340.2141184119128,
+        "equity_usd": 10532.850530215503
+      },
+      {
+        "ts": 1784922300,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2345.8713039803397,
+        "equity_usd": 10538.50771578393
+      },
+      {
+        "ts": 1784923200,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2356.924598339898,
+        "equity_usd": 10549.561010143487
+      },
+      {
+        "ts": 1784924100,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2355.9381000897006,
+        "equity_usd": 10548.57451189329
+      },
+      {
+        "ts": 1784925000,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2367.553877164309,
+        "equity_usd": 10560.190288967899
+      },
+      {
+        "ts": 1784925900,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2365.0563219028027,
+        "equity_usd": 10557.692733706392
+      },
+      {
+        "ts": 1784926800,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2376.7583508018542,
+        "equity_usd": 10569.394762605443
+      },
+      {
+        "ts": 1784927700,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2375.547581027593,
+        "equity_usd": 10568.183992831182
+      },
+      {
+        "ts": 1784928600,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2370.809519959335,
+        "equity_usd": 10563.445931762924
+      },
+      {
+        "ts": 1784929500,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2380.4217040692356,
+        "equity_usd": 10573.058115872824
+      },
+      {
+        "ts": 1784930400,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2374.709702166207,
+        "equity_usd": 10567.346113969796
+      },
+      {
+        "ts": 1784931300,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2375.0858093436136,
+        "equity_usd": 10567.722221147204
+      },
+      {
+        "ts": 1784932200,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2371.257084144346,
+        "equity_usd": 10563.893495947936
+      },
+      {
+        "ts": 1784933100,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2376.7544912844182,
+        "equity_usd": 10569.390903088008
+      },
+      {
+        "ts": 1784934000,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2365.3641603696165,
+        "equity_usd": 10558.000572173205
+      },
+      {
+        "ts": 1784934900,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2368.795243402884,
+        "equity_usd": 10561.431655206474
+      },
+      {
+        "ts": 1784935800,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2360.385019299184,
+        "equity_usd": 10553.021431102774
+      },
+      {
+        "ts": 1784936700,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2358.246483061798,
+        "equity_usd": 10550.882894865386
+      },
+      {
+        "ts": 1784937600,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2347.9087935764437,
+        "equity_usd": 10540.545205380033
+      },
+      {
+        "ts": 1784938500,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2338.82337766155,
+        "equity_usd": 10531.459789465138
+      },
+      {
+        "ts": 1784939400,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2340.875410366833,
+        "equity_usd": 10533.511822170422
+      },
+      {
+        "ts": 1784940300,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2330.067307234545,
+        "equity_usd": 10522.703719038134
+      },
+      {
+        "ts": 1784941200,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2316.20822760142,
+        "equity_usd": 10508.844639405008
+      },
+      {
+        "ts": 1784942100,
+        "cash_usd": 8192.636411803589,
+        "position_usd": 2316.3100853007145,
+        "equity_usd": 10508.946497104303
+      },
+      {
+        "ts": 1784943000,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784943900,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784944800,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784945700,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784946600,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784947500,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784948400,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784949300,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784950200,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784951100,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784952000,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784952900,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784953800,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784954700,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784955600,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784956500,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784957400,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784958300,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784959200,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784960100,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784961000,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784961900,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784962800,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784963700,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784964600,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784965500,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784966400,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784967300,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784968200,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784969100,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784970000,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784970900,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784971800,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784972700,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784973600,
+        "cash_usd": 10499.92871532045,
+        "position_usd": 0.0,
+        "equity_usd": 10499.92871532045
+      },
+      {
+        "ts": 1784974500,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 3694.1733407423976,
+        "equity_usd": 10496.899658983055
+      },
+      {
+        "ts": 1784975400,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 3690.5832391058866,
+        "equity_usd": 10493.309557346543
+      },
+      {
+        "ts": 1784976300,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 3710.333456165314,
+        "equity_usd": 10513.059774405972
+      },
+      {
+        "ts": 1784977200,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 3730.571701907807,
+        "equity_usd": 10533.298020148464
+      },
+      {
+        "ts": 1784978100,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 3746.0046749719622,
+        "equity_usd": 10548.730993212619
+      },
+      {
+        "ts": 1784979000,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 3757.2759152686467,
+        "equity_usd": 10560.002233509305
+      },
+      {
+        "ts": 1784979900,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 3767.3200482482966,
+        "equity_usd": 10570.046366488954
+      },
+      {
+        "ts": 1784980800,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 3788.1153686885705,
+        "equity_usd": 10590.841686929229
+      },
+      {
+        "ts": 1784981700,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 3798.8852854265515,
+        "equity_usd": 10601.61160366721
+      },
+      {
+        "ts": 1784982600,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 3821.8443226160744,
+        "equity_usd": 10624.570640856731
+      },
+      {
+        "ts": 1784983500,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 3842.3133363459074,
+        "equity_usd": 10645.039654586566
+      },
+      {
+        "ts": 1784984400,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 3868.5168084053707,
+        "equity_usd": 10671.243126646028
+      },
+      {
+        "ts": 1784985300,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 3882.6240300569784,
+        "equity_usd": 10685.350348297636
+      },
+      {
+        "ts": 1784986200,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 3897.874125798955,
+        "equity_usd": 10700.600444039614
+      },
+      {
+        "ts": 1784987100,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 3913.145716540593,
+        "equity_usd": 10715.87203478125
+      },
+      {
+        "ts": 1784988000,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 3932.8172318179636,
+        "equity_usd": 10735.54355005862
+      },
+      {
+        "ts": 1784988900,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 3957.7185824080743,
+        "equity_usd": 10760.444900648732
+      },
+      {
+        "ts": 1784989800,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 3970.9182104509387,
+        "equity_usd": 10773.644528691597
+      },
+      {
+        "ts": 1784990700,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 3982.671026078646,
+        "equity_usd": 10785.397344319303
+      },
+      {
+        "ts": 1784991600,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4011.6634136924195,
+        "equity_usd": 10814.389731933077
+      },
+      {
+        "ts": 1784992500,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4022.558855405852,
+        "equity_usd": 10825.285173646509
+      },
+      {
+        "ts": 1784993400,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4045.013026971265,
+        "equity_usd": 10847.739345211923
+      },
+      {
+        "ts": 1784994300,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4050.5811537910977,
+        "equity_usd": 10853.307472031756
+      },
+      {
+        "ts": 1784995200,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4065.2047891704715,
+        "equity_usd": 10867.931107411128
+      },
+      {
+        "ts": 1784996100,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4073.2821539417914,
+        "equity_usd": 10876.00847218245
+      },
+      {
+        "ts": 1784997000,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4087.5169384694955,
+        "equity_usd": 10890.243256710153
+      },
+      {
+        "ts": 1784997900,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4103.0684979426205,
+        "equity_usd": 10905.79481618328
+      },
+      {
+        "ts": 1784998800,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4112.543765513614,
+        "equity_usd": 10915.270083754272
+      },
+      {
+        "ts": 1784999700,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4113.2796902537275,
+        "equity_usd": 10916.006008494385
+      },
+      {
+        "ts": 1785000600,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4114.40398063107,
+        "equity_usd": 10917.130298871729
+      },
+      {
+        "ts": 1785001500,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4111.488181500878,
+        "equity_usd": 10914.214499741536
+      },
+      {
+        "ts": 1785002400,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4129.387499560085,
+        "equity_usd": 10932.113817800742
+      },
+      {
+        "ts": 1785003300,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4122.060470397726,
+        "equity_usd": 10924.786788638383
+      },
+      {
+        "ts": 1785004200,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4121.8354764622145,
+        "equity_usd": 10924.561794702873
+      },
+      {
+        "ts": 1785005100,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4114.036721821951,
+        "equity_usd": 10916.763040062608
+      },
+      {
+        "ts": 1785006000,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4110.681318409737,
+        "equity_usd": 10913.407636650394
+      },
+      {
+        "ts": 1785006900,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4113.281776675816,
+        "equity_usd": 10916.008094916473
+      },
+      {
+        "ts": 1785007800,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4118.9210844538975,
+        "equity_usd": 10921.647402694554
+      },
+      {
+        "ts": 1785008700,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4107.32906889138,
+        "equity_usd": 10910.055387132037
+      },
+      {
+        "ts": 1785009600,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4098.358278772945,
+        "equity_usd": 10901.084597013603
+      },
+      {
+        "ts": 1785010500,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4087.9635298394433,
+        "equity_usd": 10890.689848080101
+      },
+      {
+        "ts": 1785011400,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4069.474093979139,
+        "equity_usd": 10872.200412219798
+      },
+      {
+        "ts": 1785012300,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4055.502877934872,
+        "equity_usd": 10858.229196175529
+      },
+      {
+        "ts": 1785013200,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4050.9060533796646,
+        "equity_usd": 10853.632371620322
+      },
+      {
+        "ts": 1785014100,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4026.4456656720054,
+        "equity_usd": 10829.171983912664
+      },
+      {
+        "ts": 1785015000,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4021.7165231391964,
+        "equity_usd": 10824.442841379854
+      },
+      {
+        "ts": 1785015900,
+        "cash_usd": 6802.726318240658,
+        "position_usd": 4004.560941772576,
+        "equity_usd": 10807.287260013234
+      },
+      {
+        "ts": 1785016800,
+        "cash_usd": 10790.296360530101,
+        "position_usd": 0.0,
+        "equity_usd": 10790.296360530101
+      },
+      {
+        "ts": 1785017700,
+        "cash_usd": 10790.296360530101,
+        "position_usd": 0.0,
+        "equity_usd": 10790.296360530101
+      },
+      {
+        "ts": 1785018600,
+        "cash_usd": 10790.296360530101,
+        "position_usd": 0.0,
+        "equity_usd": 10790.296360530101
+      },
+      {
+        "ts": 1785019500,
+        "cash_usd": 10790.296360530101,
+        "position_usd": 0.0,
+        "equity_usd": 10790.296360530101
+      },
+      {
+        "ts": 1785020400,
+        "cash_usd": 10790.296360530101,
+        "position_usd": 0.0,
+        "equity_usd": 10790.296360530101
+      },
+      {
+        "ts": 1785021300,
+        "cash_usd": 10790.296360530101,
+        "position_usd": 0.0,
+        "equity_usd": 10790.296360530101
+      },
+      {
+        "ts": 1785022200,
+        "cash_usd": 10790.296360530101,
+        "position_usd": 0.0,
+        "equity_usd": 10790.296360530101
+      },
+      {
+        "ts": 1785023100,
+        "cash_usd": 10790.296360530101,
+        "position_usd": 0.0,
+        "equity_usd": 10790.296360530101
+      },
+      {
+        "ts": 1785024000,
+        "cash_usd": 10790.296360530101,
+        "position_usd": 0.0,
+        "equity_usd": 10790.296360530101
+      },
+      {
+        "ts": 1785024900,
+        "cash_usd": 10790.296360530101,
+        "position_usd": 0.0,
+        "equity_usd": 10790.296360530101
+      },
+      {
+        "ts": 1785025800,
+        "cash_usd": 10790.296360530101,
+        "position_usd": 0.0,
+        "equity_usd": 10790.296360530101
+      },
+      {
+        "ts": 1785026700,
+        "cash_usd": 10790.296360530101,
+        "position_usd": 0.0,
+        "equity_usd": 10790.296360530101
+      },
+      {
+        "ts": 1785027600,
+        "cash_usd": 10790.296360530101,
+        "position_usd": 0.0,
+        "equity_usd": 10790.296360530101
+      },
+      {
+        "ts": 1785028500,
+        "cash_usd": 10790.296360530101,
+        "position_usd": 0.0,
+        "equity_usd": 10790.296360530101
+      },
+      {
+        "ts": 1785029400,
+        "cash_usd": 6829.210967304607,
+        "position_usd": 3979.5460919996876,
+        "equity_usd": 10808.757059304295
+      },
+      {
+        "ts": 1785030300,
+        "cash_usd": 6829.210967304607,
+        "position_usd": 4013.8197164614353,
+        "equity_usd": 10843.030683766043
+      },
+      {
+        "ts": 1785031200,
+        "cash_usd": 6829.210967304607,
+        "position_usd": 4048.0932928586394,
+        "equity_usd": 10877.304260163246
+      },
+      {
+        "ts": 1785032100,
+        "cash_usd": 6829.210967304607,
+        "position_usd": 4082.3669173203866,
+        "equity_usd": 10911.577884624994
+      },
+      {
+        "ts": 1785033000,
+        "cash_usd": 6829.210967304607,
+        "position_usd": 4116.640493717591,
+        "equity_usd": 10945.851461022197
+      },
+      {
+        "ts": 1785033900,
+        "cash_usd": 10963.420892295293,
+        "position_usd": 0.0,
+        "equity_usd": 10963.420892295293
+      }
+    ],
+    "decisions": [
+      {
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1784827800,
+        "index": 70,
+        "decision": {
+          "approved": true,
+          "quantity": 31554.070748198003,
+          "notional_usd": 24000.000000047465,
+          "entry_fill": 0.7605991693296201,
+          "stop_price": 0.6693272690100657,
+          "unit_risk_usd": 0.09765960896812478,
+          "planned_risk_usd": 3081.5582106215616,
+          "passes": 1,
+          "symbol_capped": false,
+          "cash_capped": false,
+          "leverage_capped": false,
+          "reason": null,
+          "detail": "approved"
+        }
+      },
+      {
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1784900700,
+        "index": 151,
+        "decision": {
+          "approved": true,
+          "quantity": 31618.259817018003,
+          "notional_usd": 24000.000000047043,
+          "entry_fill": 0.7590550567596209,
+          "stop_price": 0.6679684499484664,
+          "unit_risk_usd": 0.09901466832698529,
+          "planned_risk_usd": 3130.6715088584842,
+          "passes": 1,
+          "symbol_capped": false,
+          "cash_capped": false,
+          "leverage_capped": false,
+          "reason": null,
+          "detail": "approved"
+        }
+      },
+      {
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1784974500,
+        "index": 233,
+        "decision": {
+          "approved": true,
+          "quantity": 31591.846787185,
+          "notional_usd": 24000.0000000475,
+          "entry_fill": 0.7596896807496206,
+          "stop_price": 0.6685269190596661,
+          "unit_risk_usd": 0.09769138717210321,
+          "planned_risk_usd": 3086.251335968655,
+          "passes": 1,
+          "symbol_capped": false,
+          "cash_capped": false,
+          "leverage_capped": false,
+          "reason": null,
+          "detail": "approved"
+        }
+      },
+      {
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1785029400,
+        "index": 294,
+        "decision": {
+          "approved": true,
+          "quantity": 29209.558031398003,
+          "notional_usd": 24000.0000000472,
+          "entry_fill": 0.8216488580295896,
+          "stop_price": 0.7230509950660389,
+          "unit_risk_usd": 0.10552137289326849,
+          "planned_risk_usd": 3082.232665078714,
+          "passes": 1,
+          "symbol_capped": false,
+          "cash_capped": false,
+          "leverage_capped": false,
+          "reason": null,
+          "detail": "approved"
+        }
+      }
+    ],
+    "intents": [
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:entry:70:0",
+        "stage": "proposed",
+        "kind": "entry",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1784827800,
+        "index": 70,
+        "desired_notional_usd": 24000.000000047465,
+        "approved_notional_usd": null,
+        "fill_notional_usd": null,
+        "fill_price": null,
+        "filled_fraction": null,
+        "fees_usd": null,
+        "slippage_usd": null,
+        "reason": null,
+        "detail": "entry signal at the previous close"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:entry:70:0",
+        "stage": "decided",
+        "kind": "entry",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1784827800,
+        "index": 70,
+        "desired_notional_usd": 24000.000000047465,
+        "approved_notional_usd": 24000.000000047465,
+        "fill_notional_usd": null,
+        "fill_price": null,
+        "filled_fraction": null,
+        "fees_usd": null,
+        "slippage_usd": null,
+        "reason": null,
+        "detail": "approved after 1 sizing pass(es)"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:entry:70:0",
+        "stage": "filled",
+        "kind": "entry",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1784827800,
+        "index": 70,
+        "desired_notional_usd": 24000.000000047465,
+        "approved_notional_usd": 24000.000000047465,
+        "fill_notional_usd": 3997.0978900054342,
+        "fill_price": 0.7605991693299999,
+        "filled_fraction": 0.16654574541656372,
+        "fees_usd": 12.011293670016302,
+        "slippage_usd": 3.993104785219692,
+        "reason": "filled",
+        "detail": "clamped to 3997.10 USD of the 24000.00 USD planned"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:exit:115:0",
+        "stage": "proposed",
+        "kind": "exit",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1784868300,
+        "index": 115,
+        "desired_notional_usd": 4349.100817027423,
+        "approved_notional_usd": null,
+        "fill_notional_usd": null,
+        "fill_price": null,
+        "filled_fraction": null,
+        "fees_usd": null,
+        "slippage_usd": null,
+        "reason": null,
+        "detail": "exit signal at the close"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:exit:115:0",
+        "stage": "decided",
+        "kind": "exit",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1784868300,
+        "index": 115,
+        "desired_notional_usd": 4349.100817027423,
+        "approved_notional_usd": 4344.075056360892,
+        "fill_notional_usd": null,
+        "fill_price": null,
+        "filled_fraction": null,
+        "fees_usd": null,
+        "slippage_usd": null,
+        "reason": null,
+        "detail": "exits are never refused"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:exit:115:0",
+        "stage": "filled",
+        "kind": "exit",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1784868300,
+        "index": 115,
+        "desired_notional_usd": 4349.100817027423,
+        "approved_notional_usd": 4344.075056360892,
+        "fill_notional_usd": 4344.075056360892,
+        "fill_price": 0.8266247088011085,
+        "filled_fraction": 1.0,
+        "fees_usd": 13.052225169082673,
+        "slippage_usd": 5.025760666530713,
+        "reason": "filled",
+        "detail": "decided at the previous close, filled at this open"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:entry:151:0",
+        "stage": "proposed",
+        "kind": "entry",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1784900700,
+        "index": 151,
+        "desired_notional_usd": 24000.000000047043,
+        "approved_notional_usd": null,
+        "fill_notional_usd": null,
+        "fill_price": null,
+        "filled_fraction": null,
+        "fees_usd": null,
+        "slippage_usd": null,
+        "reason": null,
+        "detail": "entry signal at the previous close"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:entry:151:0",
+        "stage": "decided",
+        "kind": "entry",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1784900700,
+        "index": 151,
+        "desired_notional_usd": 24000.000000047043,
+        "approved_notional_usd": 24000.000000047043,
+        "fill_notional_usd": null,
+        "fill_price": null,
+        "filled_fraction": null,
+        "fees_usd": null,
+        "slippage_usd": null,
+        "reason": null,
+        "detail": "approved after 1 sizing pass(es)"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:entry:151:0",
+        "stage": "filled",
+        "kind": "entry",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1784900700,
+        "index": 151,
+        "desired_notional_usd": 24000.000000047043,
+        "approved_notional_usd": 24000.000000047043,
+        "fill_notional_usd": 2122.8885700027604,
+        "fill_price": 0.75905505676,
+        "filled_fraction": 0.0884536904166083,
+        "fees_usd": 6.388665710008281,
+        "slippage_usd": 2.120767802200402,
+        "reason": "filled",
+        "detail": "clamped to 2122.89 USD of the 24000.00 USD planned"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:exit:197:0",
+        "stage": "proposed",
+        "kind": "exit",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1784942100,
+        "index": 197,
+        "desired_notional_usd": 2316.3100853007145,
+        "approved_notional_usd": null,
+        "fill_notional_usd": null,
+        "fill_price": null,
+        "filled_fraction": null,
+        "fees_usd": null,
+        "slippage_usd": null,
+        "reason": null,
+        "detail": "exit signal at the close"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:exit:197:0",
+        "stage": "decided",
+        "kind": "exit",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1784942100,
+        "index": 197,
+        "desired_notional_usd": 2316.3100853007145,
+        "approved_notional_usd": 2314.2550687230287,
+        "fill_notional_usd": null,
+        "fill_price": null,
+        "filled_fraction": null,
+        "fees_usd": null,
+        "slippage_usd": null,
+        "reason": null,
+        "detail": "exits are never refused"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:exit:197:0",
+        "stage": "filled",
+        "kind": "exit",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1784942100,
+        "index": 197,
+        "desired_notional_usd": 2316.3100853007145,
+        "approved_notional_usd": 2314.2550687230287,
+        "fill_notional_usd": 2314.2550687230287,
+        "fill_price": 0.8274796130935841,
+        "filled_fraction": 1.0,
+        "fees_usd": 6.962765206169086,
+        "slippage_usd": 2.055016577685838,
+        "reason": "filled",
+        "detail": "decided at the previous close, filled at this open"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:entry:233:0",
+        "stage": "proposed",
+        "kind": "entry",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1784974500,
+        "index": 233,
+        "desired_notional_usd": 24000.0000000475,
+        "approved_notional_usd": null,
+        "fill_notional_usd": null,
+        "fill_price": null,
+        "filled_fraction": null,
+        "fees_usd": null,
+        "slippage_usd": null,
+        "reason": null,
+        "detail": "entry signal at the previous close"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:entry:233:0",
+        "stage": "decided",
+        "kind": "entry",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1784974500,
+        "index": 233,
+        "desired_notional_usd": 24000.0000000475,
+        "approved_notional_usd": 24000.0000000475,
+        "fill_notional_usd": null,
+        "fill_price": null,
+        "filled_fraction": null,
+        "fees_usd": null,
+        "slippage_usd": null,
+        "reason": null,
+        "detail": "approved after 1 sizing pass(es)"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:entry:233:0",
+        "stage": "filled",
+        "kind": "entry",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1784974500,
+        "index": 233,
+        "desired_notional_usd": 24000.0000000475,
+        "approved_notional_usd": 24000.0000000475,
+        "fill_notional_usd": 3686.1240250047776,
+        "fill_price": 0.7596896807499999,
+        "filled_fraction": 0.15358850104156174,
+        "fees_usd": 11.078372075014332,
+        "slippage_usd": 3.682441583420806,
+        "reason": "filled",
+        "detail": "clamped to 3686.12 USD of the 24000.00 USD planned"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:exit:279:0",
+        "stage": "proposed",
+        "kind": "exit",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1785015900,
+        "index": 279,
+        "desired_notional_usd": 4004.560941772576,
+        "approved_notional_usd": null,
+        "fill_notional_usd": null,
+        "fill_price": null,
+        "filled_fraction": null,
+        "fees_usd": null,
+        "slippage_usd": null,
+        "reason": null,
+        "detail": "exit signal at the close"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:exit:279:0",
+        "stage": "decided",
+        "kind": "exit",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1785015900,
+        "index": 279,
+        "desired_notional_usd": 4004.560941772576,
+        "approved_notional_usd": 3999.5888087155895,
+        "fill_notional_usd": null,
+        "fill_price": null,
+        "filled_fraction": null,
+        "fees_usd": null,
+        "slippage_usd": null,
+        "reason": null,
+        "detail": "exits are never refused"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:exit:279:0",
+        "stage": "filled",
+        "kind": "exit",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1785015900,
+        "index": 279,
+        "desired_notional_usd": 4004.560941772576,
+        "approved_notional_usd": 3999.5888087155895,
+        "fill_notional_usd": 3999.5888087155895,
+        "fill_price": 0.8242930310030684,
+        "filled_fraction": 1.0,
+        "fees_usd": 12.018766426146765,
+        "slippage_usd": 4.972133056986642,
+        "reason": "filled",
+        "detail": "decided at the previous close, filled at this open"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:entry:294:0",
+        "stage": "proposed",
+        "kind": "entry",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1785029400,
+        "index": 294,
+        "desired_notional_usd": 24000.0000000472,
+        "approved_notional_usd": null,
+        "fill_notional_usd": null,
+        "fill_price": null,
+        "filled_fraction": null,
+        "fees_usd": null,
+        "slippage_usd": null,
+        "reason": null,
+        "detail": "entry signal at the previous close"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:entry:294:0",
+        "stage": "decided",
+        "kind": "entry",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1785029400,
+        "index": 294,
+        "desired_notional_usd": 24000.0000000472,
+        "approved_notional_usd": 24000.0000000472,
+        "fill_notional_usd": null,
+        "fill_price": null,
+        "filled_fraction": null,
+        "fees_usd": null,
+        "slippage_usd": null,
+        "reason": null,
+        "detail": "approved after 1 sizing pass(es)"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:entry:294:0",
+        "stage": "filled",
+        "kind": "entry",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1785029400,
+        "index": 294,
+        "desired_notional_usd": 24000.0000000472,
+        "approved_notional_usd": 24000.0000000472,
+        "fill_notional_usd": 3949.217740005478,
+        "fill_price": 0.82164885803,
+        "filled_fraction": 0.1645507391665713,
+        "fees_usd": 11.867653220016432,
+        "slippage_usd": 3.9452724675376643,
+        "reason": "filled",
+        "detail": "clamped to 3949.22 USD of the 24000.00 USD planned"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:exit:299:0",
+        "stage": "proposed",
+        "kind": "exit",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1785033900,
+        "index": 299,
+        "desired_notional_usd": 4150.914118179339,
+        "approved_notional_usd": null,
+        "fill_notional_usd": null,
+        "fill_price": null,
+        "filled_fraction": null,
+        "fees_usd": null,
+        "slippage_usd": null,
+        "reason": null,
+        "detail": "the pool ended with a position open"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:exit:299:0",
+        "stage": "decided",
+        "kind": "exit",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1785033900,
+        "index": 299,
+        "desired_notional_usd": 4150.914118179339,
+        "approved_notional_usd": 4146.669934795071,
+        "fill_notional_usd": null,
+        "fill_price": null,
+        "filled_fraction": null,
+        "fees_usd": null,
+        "slippage_usd": null,
+        "reason": null,
+        "detail": "exits are never refused"
+      },
+      {
+        "intent_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy:exit:299:0",
+        "stage": "filled",
+        "kind": "exit",
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "ts": 1785033900,
+        "index": 299,
+        "desired_notional_usd": 4150.914118179339,
+        "approved_notional_usd": 4146.669934795071,
+        "fill_notional_usd": 4146.669934795071,
+        "fill_price": 0.8627294924860179,
+        "filled_fraction": 1.0,
+        "fees_usd": 12.460009804385212,
+        "slippage_usd": 4.244183384268027,
+        "reason": "filled",
+        "detail": "forced close at the last close"
+      }
+    ],
+    "splits": {
+      "config": {
+        "trainPct": 60.0,
+        "validationPct": 20.0,
+        "outOfSamplePct": 20.0
+      },
+      "segments": [
+        {
+          "name": "train",
+          "first_index": 0,
+          "last_index": 179,
+          "start_ts": 1784764800,
+          "end_ts": 1784925900,
+          "bars": 180,
+          "initial_equity_usd": 10000.0,
+          "final_equity_usd": 10557.692733706392,
+          "total_return": 0.055769273370639166,
+          "max_drawdown_fraction": 0.013948877104364647,
+          "trade_count": 1,
+          "win_rate": 1.0,
+          "profit_factor": null,
+          "fees_usd": 25.063518839098975,
+          "slippage_usd": 9.018865451750406,
+          "financing_usd": 0.0,
+          "liquidation_count": 0,
+          "entry_signals": 2,
+          "low_confidence": true
+        },
+        {
+          "name": "validation",
+          "first_index": 180,
+          "last_index": 239,
+          "start_ts": 1784926800,
+          "end_ts": 1784979900,
+          "bars": 60,
+          "initial_equity_usd": 10557.692733706392,
+          "final_equity_usd": 10570.046366488954,
+          "total_return": 0.0011701072473081337,
+          "max_drawdown_fraction": 0.007542619897885322,
+          "trade_count": 1,
+          "win_rate": 1.0,
+          "profit_factor": null,
+          "fees_usd": 13.351430916177367,
+          "slippage_usd": 4.17578437988624,
+          "financing_usd": 0.0,
+          "liquidation_count": 0,
+          "entry_signals": 1,
+          "low_confidence": true
+        },
+        {
+          "name": "outOfSample",
+          "first_index": 240,
+          "last_index": 299,
+          "start_ts": 1784980800,
+          "end_ts": 1785033900,
+          "bars": 60,
+          "initial_equity_usd": 10570.046366488954,
+          "final_equity_usd": 10963.420892295293,
+          "total_return": 0.03721596974763376,
+          "max_drawdown_fraction": 0.012972555869270227,
+          "trade_count": 2,
+          "win_rate": 1.0,
+          "profit_factor": null,
+          "fees_usd": 47.42480152556274,
+          "slippage_usd": 16.84403049221314,
+          "financing_usd": 0.0,
+          "liquidation_count": 0,
+          "entry_signals": 1,
+          "low_confidence": true
+        }
+      ],
+      "holdout_evaluations": 1
+    },
+    "cost_sensitivity": {
+      "multipliers": [
+        1.0,
+        2.0
+      ],
+      "runs": [
+        {
+          "multiplier": 1.0,
+          "total_return": 0.0963420892295293,
+          "max_drawdown_fraction": 0.013948877104364647,
+          "trade_count": 4,
+          "fees_usd": 85.83975128083908,
+          "slippage_usd": 30.038680323849785,
+          "financing_usd": 0.0,
+          "result_hash": "f7cd3f8ba075359e25bb504aca2b7f6c8fc34ef43bd5cade515816565d23c548"
+        },
+        {
+          "multiplier": 2.0,
+          "total_return": 0.08467292221130811,
+          "max_drawdown_fraction": 0.016497017212223616,
+          "trade_count": 4,
+          "fees_usd": 171.49327367504594,
+          "slippage_usd": 59.99968307865511,
+          "financing_usd": 0.0,
+          "result_hash": "19ee1d49567b567cd34eb51e86f5f1d04f2993b49965eef12caf7f23cb3c564d"
+        }
+      ]
+    },
+    "positions": [
+      {
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "entry_ts": 1784827800,
+        "exit_ts": 1784869200,
+        "side": "long",
+        "quantity": 5255.196233683,
+        "entry_price": 0.7605991693299999,
+        "exit_price": 0.8266247088011085,
+        "notional_usd": 3997.0978900054342,
+        "margin_usd": 3997.1,
+        "leverage": 0.3997,
+        "margin_mode": "isolated",
+        "maintenance_margin_rate": 0.05,
+        "liquidation_price": null,
+        "funding_accrued_usd": 0.0,
+        "distance_to_liquidation": null,
+        "pnl_usd": 321.91364751635854
+      },
+      {
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "entry_ts": 1784900700,
+        "exit_ts": 1784943000,
+        "side": "long",
+        "quantity": 2796.751765365,
+        "entry_price": 0.75905505676,
+        "exit_price": 0.8274796130935841,
+        "notional_usd": 2122.8885700027604,
+        "margin_usd": 2122.89,
+        "leverage": 0.2057,
+        "margin_mode": "isolated",
+        "maintenance_margin_rate": 0.05,
+        "liquidation_price": null,
+        "funding_accrued_usd": 0.0,
+        "distance_to_liquidation": null,
+        "pnl_usd": 178.0150678040909
+      },
+      {
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "entry_ts": 1784974500,
+        "exit_ts": 1785016800,
+        "side": "long",
+        "quantity": 4852.144393176,
+        "entry_price": 0.7596896807499999,
+        "exit_price": 0.8242930310030684,
+        "notional_usd": 3686.1240250047776,
+        "margin_usd": 3686.12,
+        "leverage": 0.3511,
+        "margin_mode": "isolated",
+        "maintenance_margin_rate": 0.05,
+        "liquidation_price": null,
+        "funding_accrued_usd": 0.0,
+        "distance_to_liquidation": null,
+        "pnl_usd": 290.36764520965073
+      },
+      {
+        "pool_id": "solana_xw466QvBptjwLHfEf3ekBUhStoxZQbVZJz3x2QWMRUzy",
+        "entry_ts": 1785029400,
+        "exit_ts": 1785033900,
+        "side": "long",
+        "quantity": 4806.454364793,
+        "entry_price": 0.82164885803,
+        "exit_price": 0.8627294924860179,
+        "notional_usd": 3949.217740005478,
+        "margin_usd": 3949.22,
+        "leverage": 0.366,
+        "margin_mode": "isolated",
+        "maintenance_margin_rate": 0.05,
+        "liquidation_price": null,
+        "funding_accrued_usd": 0.0,
+        "distance_to_liquidation": null,
+        "pnl_usd": 173.12453176519114
+      }
+    ],
+    "funding_accruals": [
+      {
+        "ts": 1784856600,
+        "rate": 0.0003333333333333333,
+        "interval_hours": 8,
+        "payment_usd": 1.332366,
+        "cumulative_usd": 1.332366,
+        "source": "modelled"
+      },
+      {
+        "ts": 1784869200,
+        "rate": 0.0003333333333333333,
+        "interval_hours": 3.5,
+        "payment_usd": 0.58291,
+        "cumulative_usd": 1.915276,
+        "source": "modelled"
+      },
+      {
+        "ts": 1784929500,
+        "rate": 0.0003333333333333333,
+        "interval_hours": 8,
+        "payment_usd": 0.70763,
+        "cumulative_usd": 2.622906,
+        "source": "modelled"
+      },
+      {
+        "ts": 1784943000,
+        "rate": 0.0003333333333333333,
+        "interval_hours": 3.75,
+        "payment_usd": 0.331701,
+        "cumulative_usd": 2.954607,
+        "source": "modelled"
+      },
+      {
+        "ts": 1785003300,
+        "rate": 0.0003333333333333333,
+        "interval_hours": 8,
+        "payment_usd": 1.228708,
+        "cumulative_usd": 4.183315,
+        "source": "modelled"
+      },
+      {
+        "ts": 1785016800,
+        "rate": 0.0003333333333333333,
+        "interval_hours": 3.75,
+        "payment_usd": 0.575957,
+        "cumulative_usd": 4.759272,
+        "source": "modelled"
+      },
+      {
+        "ts": 1785033900,
+        "rate": 0.0003333333333333333,
+        "interval_hours": 1.25,
+        "payment_usd": 0.205688,
+        "cumulative_usd": 4.96496,
+        "source": "modelled"
+      }
+    ],
+    "liquidations": [],
+    "_proposed": "placeholder, not engine output"
+  },
+  "_proposed": "placeholder, not engine output"
+}

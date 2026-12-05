@@ -1,0 +1,42 @@
+{
+  "fixture": "synthetic, generated 2026-12-05 by web/scripts/generate_fixtures.py",
+  "_proposed": "placeholder, not engine output",
+  "session_id": "paper-session-1",
+  "events": [
+    {
+      "ts": 1788543900,
+      "kind": "system",
+      "message": "Session started on closed 15m bars.",
+      "detail": "2 pools, 3x cap, short allowed.",
+      "severity": "info"
+    },
+    {
+      "ts": 1788547500,
+      "kind": "entry",
+      "message": "Short opened on JUP/SOL.",
+      "detail": "Signal crossed below the 20 period average.",
+      "severity": "info"
+    },
+    {
+      "ts": 1788551100,
+      "kind": "funding",
+      "message": "Modelled funding accrued.",
+      "detail": "0.0333% per 8h on 24,000 USD notional.",
+      "severity": "info"
+    },
+    {
+      "ts": 1788554700,
+      "kind": "risk",
+      "message": "Long position is close to liquidation.",
+      "detail": "4.5% of price remains before the maintenance requirement.",
+      "severity": "warning"
+    },
+    {
+      "ts": 1788587100,
+      "kind": "feed",
+      "message": "Feed is fresh.",
+      "detail": "Last closed bar is 4 minutes old.",
+      "severity": "info"
+    }
+  ]
+}

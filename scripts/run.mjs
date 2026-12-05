@@ -26,6 +26,7 @@ function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
     cwd: options.cwd ?? root,
     stdio: "inherit",
+    shell: options.shell ?? false,
     env: { ...process.env, PYTHONPATH: join(root, "backend", "src"), ...options.env },
   });
   if (result.error) fail(result.error.message);
@@ -42,7 +43,7 @@ function runWeb(script) {
     return;
   }
   const pnpm = isWindows ? "pnpm.cmd" : "pnpm";
-  run(pnpm, ["--dir", "web", "run", script]);
+  run(pnpm, ["--dir", "web", "run", script], { shell: isWindows });
 }
 
 const task = process.argv[2];
@@ -91,6 +92,10 @@ switch (task) {
     run(python(), ["-m", "pytest", "backend/tests"]);
     run(python(), [resolve(root, "scripts", "secret_scan.py")]);
     run(python(), [resolve(root, "scripts", "check_boundaries.py")]);
+    runWeb("check");
+    break;
+  case "web":
+    runWeb(args[0] ?? "check");
     break;
   case "api":
     run(python(), ["-m", "uvicorn", "strategy_lab.api.app:app", "--reload", "--port", "8000"]);
@@ -115,6 +120,6 @@ switch (task) {
     break;
   default:
     fail(
-      `Unknown task "${task ?? ""}". Try: setup, check, test, lint, typecheck, api, seed, cli.`,
+      `Unknown task "${task ?? ""}". Try: setup, check, test, lint, typecheck, web, api, seed, cli.`,
     );
 }

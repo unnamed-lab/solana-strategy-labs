@@ -1,0 +1,593 @@
+{
+  "fixture": "synthetic, generated 2026-12-05 by web/scripts/generate_fixtures.py",
+  "indicators": [
+    {
+      "name": "adx",
+      "display_name": "Average directional index with DI pair",
+      "category": "trend",
+      "version": "1.0.0",
+      "inputs": [
+        "high",
+        "low",
+        "close"
+      ],
+      "params": [
+        {
+          "name": "period",
+          "type": "int",
+          "default": null,
+          "minimum": 1.0,
+          "maximum": 1000.0,
+          "step": null,
+          "options": null,
+          "doc": "Lookback in bars."
+        }
+      ],
+      "outputs": [
+        "adx",
+        "plus_di",
+        "minus_di"
+      ],
+      "streaming": "batch_only",
+      "window_bars": null,
+      "origin": "core",
+      "talib_name": null,
+      "audit": {
+        "passed": true,
+        "method": "known-answer tests plus the causality probe"
+      },
+      "component_outputs": [
+        "adx",
+        "plus_di",
+        "minus_di"
+      ]
+    },
+    {
+      "name": "atr",
+      "display_name": "Average true range",
+      "category": "volatility",
+      "version": "1.0.0",
+      "inputs": [
+        "high",
+        "low",
+        "close"
+      ],
+      "params": [
+        {
+          "name": "period",
+          "type": "int",
+          "default": null,
+          "minimum": 1.0,
+          "maximum": 1000.0,
+          "step": null,
+          "options": null,
+          "doc": "Lookback in bars."
+        }
+      ],
+      "outputs": [
+        "value"
+      ],
+      "streaming": "batch_only",
+      "window_bars": null,
+      "origin": "core",
+      "talib_name": null,
+      "audit": {
+        "passed": true,
+        "method": "known-answer tests plus the causality probe"
+      },
+      "component_outputs": []
+    },
+    {
+      "name": "bbands",
+      "display_name": "Bollinger bands",
+      "category": "volatility",
+      "version": "1.0.0",
+      "inputs": [
+        "close"
+      ],
+      "params": [
+        {
+          "name": "period",
+          "type": "int",
+          "default": null,
+          "minimum": 1.0,
+          "maximum": 1000.0,
+          "step": null,
+          "options": null,
+          "doc": "Lookback in bars."
+        },
+        {
+          "name": "deviations",
+          "type": "float",
+          "default": 2.0,
+          "minimum": 0.1,
+          "maximum": 10.0,
+          "step": 0.1,
+          "options": null,
+          "doc": "Band width in standard deviations."
+        }
+      ],
+      "outputs": [
+        "upper",
+        "middle",
+        "lower"
+      ],
+      "streaming": "batch_only",
+      "window_bars": null,
+      "origin": "core",
+      "talib_name": null,
+      "audit": {
+        "passed": true,
+        "method": "known-answer tests plus the causality probe"
+      },
+      "component_outputs": [
+        "upper",
+        "middle",
+        "lower"
+      ]
+    },
+    {
+      "name": "bollinger_pos",
+      "display_name": "Position inside the Bollinger bands",
+      "category": "volatility",
+      "version": "1.0.0",
+      "inputs": [
+        "close"
+      ],
+      "params": [
+        {
+          "name": "period",
+          "type": "int",
+          "default": null,
+          "minimum": 1.0,
+          "maximum": 1000.0,
+          "step": null,
+          "options": null,
+          "doc": "Lookback in bars."
+        },
+        {
+          "name": "deviations",
+          "type": "float",
+          "default": 2.0,
+          "minimum": 0.1,
+          "maximum": 10.0,
+          "step": 0.1,
+          "options": null,
+          "doc": "Band width in standard deviations."
+        }
+      ],
+      "outputs": [
+        "pos"
+      ],
+      "streaming": "batch_only",
+      "window_bars": null,
+      "origin": "core",
+      "talib_name": null,
+      "audit": {
+        "passed": true,
+        "method": "known-answer tests plus the causality probe"
+      },
+      "component_outputs": []
+    },
+    {
+      "name": "donchian",
+      "display_name": "Donchian channel",
+      "category": "trend",
+      "version": "1.0.0",
+      "inputs": [
+        "high",
+        "low"
+      ],
+      "params": [
+        {
+          "name": "period",
+          "type": "int",
+          "default": null,
+          "minimum": 1.0,
+          "maximum": 1000.0,
+          "step": null,
+          "options": null,
+          "doc": "Lookback in bars."
+        }
+      ],
+      "outputs": [
+        "upper",
+        "lower"
+      ],
+      "streaming": "batch_only",
+      "window_bars": null,
+      "origin": "core",
+      "talib_name": null,
+      "audit": {
+        "passed": true,
+        "method": "known-answer tests plus the causality probe"
+      },
+      "component_outputs": [
+        "upper",
+        "lower"
+      ]
+    },
+    {
+      "name": "ema",
+      "display_name": "Exponential moving average",
+      "category": "trend",
+      "version": "1.0.0",
+      "inputs": [
+        "close"
+      ],
+      "params": [
+        {
+          "name": "period",
+          "type": "int",
+          "default": null,
+          "minimum": 1.0,
+          "maximum": 1000.0,
+          "step": null,
+          "options": null,
+          "doc": "Lookback in bars."
+        }
+      ],
+      "outputs": [
+        "value"
+      ],
+      "streaming": "batch_only",
+      "window_bars": null,
+      "origin": "core",
+      "talib_name": null,
+      "audit": {
+        "passed": true,
+        "method": "known-answer tests plus the causality probe"
+      },
+      "component_outputs": []
+    },
+    {
+      "name": "ema_cross",
+      "display_name": "EMA pair state",
+      "category": "trend",
+      "version": "1.0.0",
+      "inputs": [
+        "close"
+      ],
+      "params": [
+        {
+          "name": "fast",
+          "type": "int",
+          "default": null,
+          "minimum": 1.0,
+          "maximum": 1000.0,
+          "step": null,
+          "options": null,
+          "doc": "Fast leg in bars."
+        },
+        {
+          "name": "slow",
+          "type": "int",
+          "default": null,
+          "minimum": 1.0,
+          "maximum": 1000.0,
+          "step": null,
+          "options": null,
+          "doc": "Slow leg in bars."
+        }
+      ],
+      "outputs": [
+        "state"
+      ],
+      "streaming": "batch_only",
+      "window_bars": null,
+      "origin": "core",
+      "talib_name": null,
+      "audit": {
+        "passed": true,
+        "method": "known-answer tests plus the causality probe"
+      },
+      "component_outputs": []
+    },
+    {
+      "name": "ema_slope",
+      "display_name": "EMA slope, percent per bar",
+      "category": "trend",
+      "version": "1.0.0",
+      "inputs": [
+        "close"
+      ],
+      "params": [
+        {
+          "name": "period",
+          "type": "int",
+          "default": null,
+          "minimum": 1.0,
+          "maximum": 1000.0,
+          "step": null,
+          "options": null,
+          "doc": "Lookback in bars."
+        }
+      ],
+      "outputs": [
+        "pct"
+      ],
+      "streaming": "batch_only",
+      "window_bars": null,
+      "origin": "core",
+      "talib_name": null,
+      "audit": {
+        "passed": true,
+        "method": "known-answer tests plus the causality probe"
+      },
+      "component_outputs": []
+    },
+    {
+      "name": "macd",
+      "display_name": "Moving average convergence divergence",
+      "category": "trend",
+      "version": "1.0.0",
+      "inputs": [
+        "close"
+      ],
+      "params": [
+        {
+          "name": "fast",
+          "type": "int",
+          "default": null,
+          "minimum": 1.0,
+          "maximum": 1000.0,
+          "step": null,
+          "options": null,
+          "doc": "Fast leg in bars."
+        },
+        {
+          "name": "slow",
+          "type": "int",
+          "default": null,
+          "minimum": 1.0,
+          "maximum": 1000.0,
+          "step": null,
+          "options": null,
+          "doc": "Slow leg in bars."
+        },
+        {
+          "name": "signal",
+          "type": "int",
+          "default": null,
+          "minimum": 1.0,
+          "maximum": 1000.0,
+          "step": null,
+          "options": null,
+          "doc": "Signal smoothing in bars."
+        }
+      ],
+      "outputs": [
+        "line",
+        "signal",
+        "histogram"
+      ],
+      "streaming": "batch_only",
+      "window_bars": null,
+      "origin": "core",
+      "talib_name": null,
+      "audit": {
+        "passed": true,
+        "method": "known-answer tests plus the causality probe"
+      },
+      "component_outputs": [
+        "line",
+        "signal",
+        "histogram"
+      ]
+    },
+    {
+      "name": "returns",
+      "display_name": "Simple return over n bars",
+      "category": "context",
+      "version": "1.0.0",
+      "inputs": [
+        "close"
+      ],
+      "params": [
+        {
+          "name": "period",
+          "type": "int",
+          "default": null,
+          "minimum": 1.0,
+          "maximum": 1000.0,
+          "step": null,
+          "options": null,
+          "doc": "Lookback in bars."
+        }
+      ],
+      "outputs": [
+        "value"
+      ],
+      "streaming": "batch_only",
+      "window_bars": null,
+      "origin": "core",
+      "talib_name": null,
+      "audit": {
+        "passed": true,
+        "method": "known-answer tests plus the causality probe"
+      },
+      "component_outputs": []
+    },
+    {
+      "name": "rsi",
+      "display_name": "Relative strength index",
+      "category": "oscillator",
+      "version": "1.0.0",
+      "inputs": [
+        "close"
+      ],
+      "params": [
+        {
+          "name": "period",
+          "type": "int",
+          "default": null,
+          "minimum": 1.0,
+          "maximum": 1000.0,
+          "step": null,
+          "options": null,
+          "doc": "Lookback in bars."
+        }
+      ],
+      "outputs": [
+        "value"
+      ],
+      "streaming": "batch_only",
+      "window_bars": null,
+      "origin": "core",
+      "talib_name": null,
+      "audit": {
+        "passed": true,
+        "method": "known-answer tests plus the causality probe"
+      },
+      "component_outputs": []
+    },
+    {
+      "name": "sma",
+      "display_name": "Simple moving average",
+      "category": "trend",
+      "version": "1.0.0",
+      "inputs": [
+        "close"
+      ],
+      "params": [
+        {
+          "name": "period",
+          "type": "int",
+          "default": null,
+          "minimum": 1.0,
+          "maximum": 1000.0,
+          "step": null,
+          "options": null,
+          "doc": "Lookback in bars."
+        }
+      ],
+      "outputs": [
+        "value"
+      ],
+      "streaming": "batch_only",
+      "window_bars": null,
+      "origin": "core",
+      "talib_name": null,
+      "audit": {
+        "passed": true,
+        "method": "known-answer tests plus the causality probe"
+      },
+      "component_outputs": []
+    },
+    {
+      "name": "stoch",
+      "display_name": "Stochastic oscillator",
+      "category": "oscillator",
+      "version": "1.0.0",
+      "inputs": [
+        "high",
+        "low",
+        "close"
+      ],
+      "params": [
+        {
+          "name": "period",
+          "type": "int",
+          "default": null,
+          "minimum": 1.0,
+          "maximum": 1000.0,
+          "step": null,
+          "options": null,
+          "doc": "Lookback in bars."
+        },
+        {
+          "name": "smoothing",
+          "type": "int",
+          "default": 3,
+          "minimum": 1.0,
+          "maximum": 1000.0,
+          "step": null,
+          "options": null,
+          "doc": "Smoothing applied to the raw oscillator."
+        }
+      ],
+      "outputs": [
+        "k",
+        "d"
+      ],
+      "streaming": "batch_only",
+      "window_bars": null,
+      "origin": "core",
+      "talib_name": null,
+      "audit": {
+        "passed": true,
+        "method": "known-answer tests plus the causality probe"
+      },
+      "component_outputs": [
+        "k",
+        "d"
+      ]
+    },
+    {
+      "name": "volSma",
+      "display_name": "Volume simple moving average",
+      "category": "volume",
+      "version": "1.0.0",
+      "inputs": [
+        "volume"
+      ],
+      "params": [
+        {
+          "name": "period",
+          "type": "int",
+          "default": null,
+          "minimum": 1.0,
+          "maximum": 1000.0,
+          "step": null,
+          "options": null,
+          "doc": "Lookback in bars."
+        }
+      ],
+      "outputs": [
+        "value"
+      ],
+      "streaming": "batch_only",
+      "window_bars": null,
+      "origin": "core",
+      "talib_name": null,
+      "audit": {
+        "passed": true,
+        "method": "known-answer tests plus the causality probe"
+      },
+      "component_outputs": []
+    },
+    {
+      "name": "volume_spike",
+      "display_name": "Volume relative to its own average",
+      "category": "volume",
+      "version": "1.0.0",
+      "inputs": [
+        "volume"
+      ],
+      "params": [
+        {
+          "name": "period",
+          "type": "int",
+          "default": null,
+          "minimum": 1.0,
+          "maximum": 1000.0,
+          "step": null,
+          "options": null,
+          "doc": "Lookback in bars."
+        }
+      ],
+      "outputs": [
+        "ratio"
+      ],
+      "streaming": "batch_only",
+      "window_bars": null,
+      "origin": "core",
+      "talib_name": null,
+      "audit": {
+        "passed": true,
+        "method": "known-answer tests plus the causality probe"
+      },
+      "component_outputs": []
+    }
+  ]
+}
