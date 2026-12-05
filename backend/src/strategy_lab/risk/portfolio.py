@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
-from strategy_lab.risk.config import RiskConfig
+from strategy_lab.risk.config import MarketMode, RiskConfig
 
 __all__ = [
     "PORTFOLIO_WIDE",
@@ -144,17 +144,25 @@ def permit_entry(
             "ceiling",
         )
 
-    gross_cap = state.equity_usd * config.max_gross_exposure_pct / 100
+    if config.market_mode is MarketMode.MARGIN:
+        # Leverage replaces the spot exposure cap: gross may reach equity times
+        # the leverage limit, and the cash balance is not a bound at all.
+        gross_cap = state.equity_usd * config.max_leverage
+        cap_label = f"{config.max_leverage:g}x leverage limit"
+    else:
+        gross_cap = state.equity_usd * config.max_gross_exposure_pct / 100
+        cap_label = f"{config.max_gross_exposure_pct:.2f}% ceiling"
     if state.gross_exposure_usd + request.planned_notional_usd > gross_cap:
         return _refused(
             PortfolioConstraint.GROSS_EXPOSURE,
             f"gross exposure is {state.gross_exposure_usd:.2f} USD and the entry adds "
-            f"{request.planned_notional_usd:.2f} USD against a "
-            f"{config.max_gross_exposure_pct:.2f}% ceiling",
+            f"{request.planned_notional_usd:.2f} USD against a {cap_label}",
         )
 
     if config.max_symbol_notional_pct is not None:
-        symbol_cap = state.equity_usd * config.max_symbol_notional_pct / 100
+        # A share of buying power, which is equity in spot (max_leverage is 1)
+        # and equity times the leverage limit in margin, matching the sizing cap.
+        symbol_cap = state.equity_usd * config.max_leverage * config.max_symbol_notional_pct / 100
         held = state.symbol_notional.get(request.symbol, 0.0)
         if held + request.planned_notional_usd > symbol_cap:
             return _refused(
@@ -177,7 +185,7 @@ def permit_entry(
                 f"{config.max_correlated_group_risk_pct:.2f}% ceiling",
             )
 
-    if request.planned_notional_usd > state.cash_usd:
+    if config.market_mode is MarketMode.SPOT and request.planned_notional_usd > state.cash_usd:
         return _refused(
             PortfolioConstraint.CASH,
             f"cash is {state.cash_usd:.2f} USD and the entry needs "

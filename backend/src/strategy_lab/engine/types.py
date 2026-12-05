@@ -18,11 +18,23 @@ class ExitReason(StrEnum):
     MAX_HOLD = "maxHold"
     POOL_ENDED = "poolEnded"
     RISK_HALT = "riskHalt"
+    LIQUIDATION = "liquidation"
 
 
 class Side(StrEnum):
     BUY = "buy"
     SELL = "sell"
+
+
+class PositionSide(StrEnum):
+    """Which way a position is exposed, not which order opened it."""
+
+    LONG = "long"
+    SHORT = "short"
+
+    @property
+    def sign(self) -> int:
+        return 1 if self is PositionSide.LONG else -1
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +62,8 @@ class Trade:
     filled_fraction: float = 1.0
     participation_exceeded_usd: float = 0.0
     gap_loss_usd: float = 0.0
+    side: PositionSide = PositionSide.LONG
+    financing_usd: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,3 +92,8 @@ class Position:
     risk_per_unit: float | None
     planned_risk_usd: float | None = None
     planned_notional_usd: float | None = None
+    side: PositionSide = PositionSide.LONG
+    peak_low: float = 0.0
+    borrowed_usd: float = 0.0
+    borrowed_quantity: float = 0.0
+    financing_usd: float = 0.0

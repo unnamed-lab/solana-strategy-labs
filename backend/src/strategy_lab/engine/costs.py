@@ -130,6 +130,15 @@ class CostModel:
     def sell_price(self, open_price: float, notional_usd: float, bar_volume_usd: float) -> float:
         return open_price * (1 - self.exit_slippage_bps(notional_usd, bar_volume_usd) / 10_000)
 
+    def cover_price(self, open_price: float, notional_usd: float, bar_volume_usd: float) -> float:
+        """The price paid to close a short.
+
+        A cover is a buy, so impact pushes the price up, but it is an exit and is
+        never refused for size. `buy_price` would apply the entry participation
+        ceiling, which is exactly the refusal an exit must not have.
+        """
+        return open_price * (1 + self.exit_slippage_bps(notional_usd, bar_volume_usd) / 10_000)
+
     def fee_usd(self, notional_usd: float) -> float:
         return abs(notional_usd) * self.fee_bps / 10_000 + self.network_fee_usd
 
@@ -139,3 +148,10 @@ class CostModel:
         """A pool that stopped trading exits at its last close, minus a haircut."""
         price = self.sell_price(close_price, notional_usd, bar_volume_usd)
         return price * (1 - self.dead_pool_haircut)
+
+    def forced_cover_price(
+        self, close_price: float, notional_usd: float, bar_volume_usd: float
+    ) -> float:
+        """A short in a pool that stopped trading covers at the last close, plus a haircut."""
+        price = self.cover_price(close_price, notional_usd, bar_volume_usd)
+        return price * (1 + self.dead_pool_haircut)

@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from strategy_lab.config import find_repo_root
 from strategy_lab.engine.costs import CostModel, SlippageModel
-from strategy_lab.risk.config import AmbiguousBarPolicy, DrawdownBand, RiskConfig
+from strategy_lab.risk.config import AmbiguousBarPolicy, DrawdownBand, MarketMode, RiskConfig
 
 
 class ManifestError(RuntimeError):
@@ -117,6 +117,7 @@ def cost_model_from_document(document: dict[str, Any]) -> CostModel:
 def risk_config_document(config: RiskConfig) -> dict[str, Any]:
     document = asdict(config)
     document["ambiguous_bar_policy"] = config.ambiguous_bar_policy.value
+    document["market_mode"] = config.market_mode.value
     document["drawdown_ladder"] = [asdict(band) for band in config.drawdown_ladder]
     return document
 
@@ -125,6 +126,7 @@ def risk_config_from_document(document: dict[str, Any]) -> RiskConfig:
     data = dict(document)
     try:
         data["ambiguous_bar_policy"] = AmbiguousBarPolicy(data["ambiguous_bar_policy"])
+        data["market_mode"] = MarketMode(data.get("market_mode", MarketMode.SPOT.value))
         data["drawdown_ladder"] = tuple(DrawdownBand(**band) for band in data["drawdown_ladder"])
         return RiskConfig(**data)
     except (KeyError, TypeError, ValueError) as exc:

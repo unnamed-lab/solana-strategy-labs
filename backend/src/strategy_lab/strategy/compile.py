@@ -224,6 +224,11 @@ class CompiledStrategy:
     def entry_at(self, index: int) -> bool | None:
         return self.evaluator.evaluate(self.strategy.entry, index)
 
+    def short_entry_at(self, index: int) -> bool | None:
+        if self.strategy.short_entry is None:
+            return None
+        return self.evaluator.evaluate(self.strategy.short_entry, index)
+
     def exit_at(self, index: int) -> bool | None:
         if self.strategy.exit is None:
             return None
@@ -255,6 +260,12 @@ def compile_strategy(strategy: Strategy, candles: Sequence[Candle]) -> CompiledS
     warmup = len(bars)
     for index in range(len(bars)):
         if evaluator.evaluate(strategy.entry, index) is not None:
+            warmup = index
+            break
+        if (
+            strategy.short_entry is not None
+            and evaluator.evaluate(strategy.short_entry, index) is not None
+        ):
             warmup = index
             break
         if strategy.exit is not None and evaluator.evaluate(strategy.exit, index) is not None:

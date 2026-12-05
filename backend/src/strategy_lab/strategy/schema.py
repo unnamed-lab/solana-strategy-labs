@@ -300,6 +300,7 @@ class Strategy(BaseModel):
     version: str = "1.0.0"
     base_timeframe: Timeframe = Field(alias="baseTimeframe")
     entry: Condition
+    short_entry: Condition | None = Field(default=None, alias="shortEntry")
     exit: Condition | None = None
     stops: Stops = Field(default_factory=Stops)
     sizing: Sizing
@@ -321,7 +322,7 @@ class Strategy(BaseModel):
 
         base = self.base_timeframe
         seen: set[str] = set()
-        for condition in (self.entry, self.exit):
+        for condition in (self.entry, self.short_entry, self.exit):
             if condition is None:
                 continue
             for operand in condition.operands():
@@ -353,7 +354,7 @@ class Strategy(BaseModel):
 
     def used_timeframes(self) -> list[Timeframe]:
         frames = {self.base_timeframe}
-        for condition in (self.entry, self.exit):
+        for condition in (self.entry, self.short_entry, self.exit):
             if condition is None:
                 continue
             for operand in condition.operands():

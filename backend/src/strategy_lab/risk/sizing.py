@@ -31,7 +31,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from strategy_lab.engine.costs import CostModel
-from strategy_lab.risk.config import RiskConfig
+from strategy_lab.engine.types import PositionSide
+from strategy_lab.risk.config import MarketMode, RiskConfig
 from strategy_lab.strategy.schema import (
     FixedUsdSizing,
     PercentEquitySizing,
@@ -60,9 +61,11 @@ class SizingRejection(StrEnum):
     ZERO_DISTANCE = "zeroStopDistance"
     ZERO_BUDGET = "zeroRiskBudget"
     NO_CASH = "noCash"
+    BANKRUPT = "bankrupt"
     NO_VOLUME = "noBarVolume"
     BELOW_MIN_NOTIONAL = "belowMinNotional"
     PARTICIPATION = "participationCap"
+    CONFLICTING_SIGNAL = "conflictingSignal"
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +82,7 @@ class SizingDecision:
     passes: int = 0
     symbol_capped: bool = False
     cash_capped: bool = False
+    leverage_capped: bool = False
     reason: SizingRejection | None = None
     detail: str = ""
 
@@ -109,6 +113,10 @@ def affordable_quantity(
     here rather than in the engine. The arithmetic stays in this module because
     `docs/risk-rulebook.md` section 0.3 makes sizing the only place it lives.
     """
+    if config.market_mode is MarketMode.MARGIN:
+        # A margin entry is bounded by leverage and the portfolio gross cap, not
+        # by the cash balance: borrowing quote is the point of the mode.
+        return round_down_to_increment(quantity, config.quantity_increment)
     if quantity <= 0 or cash_usd <= 0 or fill_price <= 0:
         return 0.0
     fee_rate = costs.fee_bps / 10_000
@@ -126,21 +134,35 @@ def _capped_notional(notional_usd: float, volume_usd: float, costs: CostModel) -
     return min(notional_usd, cap)
 
 
+def _stop_price(entry_fill: float, distance: float, side: PositionSide) -> float:
+    """A long stops below the entry, a short above it."""
+    if side is PositionSide.LONG:
+        return entry_fill - distance
+    return entry_fill + distance
+
+
 def _unit_risk(
     entry_fill: float,
     stop_price: float,
     quantity: float,
     volume_usd: float,
     costs: CostModel,
+    side: PositionSide = PositionSide.LONG,
 ) -> float:
     """Stop distance plus the fees paid per token on both legs.
 
-    Slippage is already inside both fill prices, so it is not added again.
+    Slippage is already inside both fill prices, so it is not added again. A long
+    exits with a sale and a short exits with a cover, so the adverse fill differs.
     """
-    stop_fill = costs.sell_price(stop_price, quantity * stop_price, volume_usd)
+    if side is PositionSide.LONG:
+        stop_fill = costs.sell_price(stop_price, quantity * stop_price, volume_usd)
+        distance = entry_fill - stop_fill
+    else:
+        stop_fill = costs.cover_price(stop_price, quantity * stop_price, volume_usd)
+        distance = stop_fill - entry_fill
     entry_fees = costs.fee_usd(quantity * entry_fill) / quantity
     exit_fees = costs.fee_usd(quantity * stop_fill) / quantity
-    return (entry_fill - stop_fill) + entry_fees + exit_fees
+    return distance + entry_fees + exit_fees
 
 
 def size_entry(
@@ -154,12 +176,16 @@ def size_entry(
     costs: CostModel,
     config: RiskConfig,
     drawdown_pct: float = 0.0,
+    side: PositionSide = PositionSide.LONG,
 ) -> SizingDecision:
     """Size a proposed entry, or say why it cannot be sized.
 
     `stop_distance` receives a candidate fill price and returns the price distance
     to the stop, or None when the stop is not defined yet (for example an ATR that
     is still warming up). A percent stop scales with the fill; an ATR stop does not.
+
+    A long buys and a short sells, so the entry fill, the stop side and the unit
+    risk all flip. Spot refuses a short before it reaches here.
     """
     if equity_usd <= 0:
         raise ValueError("equity must be positive to size an entry")
@@ -170,8 +196,14 @@ def size_entry(
             SizingRejection.NO_VOLUME,
             "this bar traded nothing, so an order cannot be sized against it",
         )
-    if cash_usd <= 0:
+    margin = config.market_mode is MarketMode.MARGIN
+    if cash_usd <= 0 and not margin:
         return _rejected(SizingRejection.NO_CASH, "there is no cash left to fund an entry")
+
+    def fill_at(notional_usd: float) -> float:
+        if side is PositionSide.LONG:
+            return costs.buy_price(open_price, notional_usd, bar_volume_usd)
+        return costs.sell_price(open_price, notional_usd, bar_volume_usd)
 
     multiplier = config.multiplier_for(drawdown_pct)
     stop_price: float | None
@@ -199,15 +231,15 @@ def size_entry(
 
         # Pass one: approximate the order, cost it, then re-solve once.
         approx_notional = _capped_notional(budget / distance * open_price, bar_volume_usd, costs)
-        first_fill = costs.buy_price(open_price, approx_notional, bar_volume_usd)
+        first_fill = fill_at(approx_notional)
         first_quantity = approx_notional / first_fill
         first_distance = stop_distance(first_fill)
         if first_distance is None or first_distance <= 0:
             return _rejected(
                 SizingRejection.ZERO_DISTANCE, "the stop sits at or above the entry price"
             )
-        first_stop = first_fill - first_distance
-        first_risk = _unit_risk(first_fill, first_stop, first_quantity, bar_volume_usd, costs)
+        first_stop = _stop_price(first_fill, first_distance, side)
+        first_risk = _unit_risk(first_fill, first_stop, first_quantity, bar_volume_usd, costs, side)
         if first_risk <= 0:
             return _rejected(
                 SizingRejection.ZERO_DISTANCE, "costs and stop distance leave no unit risk"
@@ -216,14 +248,14 @@ def size_entry(
 
         # Pass two: re-cost at the size the first pass implies, then stop.
         second_notional = _capped_notional(quantity * first_fill, bar_volume_usd, costs)
-        entry_fill = costs.buy_price(open_price, second_notional, bar_volume_usd)
+        entry_fill = fill_at(second_notional)
         distance = stop_distance(entry_fill)
         if distance is None or distance <= 0:
             return _rejected(
                 SizingRejection.ZERO_DISTANCE, "the stop sits at or above the entry price"
             )
-        stop_price = entry_fill - distance
-        unit_risk = _unit_risk(entry_fill, stop_price, quantity, bar_volume_usd, costs)
+        stop_price = _stop_price(entry_fill, distance, side)
+        unit_risk = _unit_risk(entry_fill, stop_price, quantity, bar_volume_usd, costs, side)
         if unit_risk <= 0:
             return _rejected(
                 SizingRejection.ZERO_DISTANCE, "costs and stop distance leave no unit risk"
@@ -242,14 +274,16 @@ def size_entry(
                 SizingRejection.ZERO_BUDGET,
                 "the drawdown ladder has cut the entry size to zero",
             )
-        entry_fill = costs.buy_price(
-            open_price, _capped_notional(target, bar_volume_usd, costs), bar_volume_usd
-        )
+        entry_fill = fill_at(_capped_notional(target, bar_volume_usd, costs))
         quantity = target / entry_fill
         distance = stop_distance(entry_fill)
-        stop_price = entry_fill - distance if distance is not None and distance > 0 else None
+        stop_price = (
+            _stop_price(entry_fill, distance, side)
+            if distance is not None and distance > 0
+            else None
+        )
         unit_risk = (
-            _unit_risk(entry_fill, stop_price, quantity, bar_volume_usd, costs)
+            _unit_risk(entry_fill, stop_price, quantity, bar_volume_usd, costs, side)
             if stop_price is not None
             else None
         )
@@ -258,18 +292,29 @@ def size_entry(
 
     # Order of caps is the contract (section 4.3, steps 5 and 6).
     quantity = round_down_to_increment(quantity, config.quantity_increment)
-    cash_capped = symbol_capped = False
+    cash_capped = symbol_capped = leverage_capped = False
     if quantity <= 0:
         return _rejected(SizingRejection.BELOW_MIN_NOTIONAL, "the size rounds down to nothing")
 
-    fee_rate = costs.fee_bps / 10_000
-    max_by_cash = max(0.0, cash_usd - costs.network_fee_usd) / (entry_fill * (1 + fee_rate))
-    if quantity > max_by_cash:
-        quantity = max_by_cash
-        cash_capped = True
+    if margin:
+        # One position may not exceed equity times the leverage limit. The
+        # portfolio gross cap is checked separately, across all positions.
+        max_by_leverage = equity_usd * config.max_leverage / entry_fill
+        if quantity > max_by_leverage:
+            quantity = max_by_leverage
+            leverage_capped = True
+    else:
+        fee_rate = costs.fee_bps / 10_000
+        max_by_cash = max(0.0, cash_usd - costs.network_fee_usd) / (entry_fill * (1 + fee_rate))
+        if quantity > max_by_cash:
+            quantity = max_by_cash
+            cash_capped = True
 
     if config.max_symbol_notional_pct is not None:
-        max_by_symbol = equity_usd * config.max_symbol_notional_pct / 100
+        # The symbol cap is a share of buying power. In spot buying power is
+        # equity, because max_leverage is 1; in margin it is equity times the
+        # leverage limit, so one pool can use its share of the borrowed budget.
+        max_by_symbol = equity_usd * config.max_leverage * config.max_symbol_notional_pct / 100
         if quantity * entry_fill > max_by_symbol:
             quantity = max_by_symbol / entry_fill
             symbol_capped = True
@@ -297,5 +342,6 @@ def size_entry(
         passes=passes,
         symbol_capped=symbol_capped,
         cash_capped=cash_capped,
+        leverage_capped=leverage_capped,
         detail="approved",
     )

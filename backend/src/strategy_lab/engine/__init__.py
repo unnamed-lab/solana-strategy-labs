@@ -45,7 +45,14 @@ from strategy_lab.engine.reproduce import (
 )
 from strategy_lab.engine.runner import RunOutcome, candle_quality, single_pool_run
 from strategy_lab.engine.runstore import RunExists, RunStore, StoredRun
-from strategy_lab.engine.types import EquityPoint, ExitReason, Position, Side, Trade
+from strategy_lab.engine.types import (
+    EquityPoint,
+    ExitReason,
+    Position,
+    PositionSide,
+    Side,
+    Trade,
+)
 from strategy_lab.resample import ResampledSeries, resample
 
 __all__ = [
@@ -74,6 +81,7 @@ __all__ = [
     "OrderRejected",
     "PoolSpec",
     "Position",
+    "PositionSide",
     "ReproduceReport",
     "ResampledSeries",
     "RunExists",

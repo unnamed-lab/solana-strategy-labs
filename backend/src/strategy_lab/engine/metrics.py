@@ -62,6 +62,8 @@ class Metrics:
     longest_losing_streak: int
     ambiguous_bars: int
     forced_exit_count: int
+    financing_usd: float = 0.0
+    liquidation_count: int = 0
 
 
 def max_drawdown(equity: Sequence[EquityPoint]) -> Drawdown:
@@ -136,7 +138,7 @@ def compute_metrics(
 
     stopped = [trade for trade in trades if trade.exit_reason in STOP_REASONS]
     stop_slippage = [
-        (trade.stop_price - trade.exit_price) / trade.stop_price * 10_000
+        (trade.stop_price - trade.exit_price) / trade.stop_price * 10_000 * trade.side.sign
         for trade in stopped
         if trade.stop_price is not None and trade.stop_price > 0
     ]
@@ -221,4 +223,6 @@ def compute_metrics(
         longest_losing_streak=longest_streak,
         ambiguous_bars=ambiguous_bars,
         forced_exit_count=sum(1 for trade in trades if trade.exit_reason is ExitReason.POOL_ENDED),
+        financing_usd=sum(trade.financing_usd for trade in trades),
+        liquidation_count=sum(1 for trade in trades if trade.exit_reason is ExitReason.LIQUIDATION),
     )

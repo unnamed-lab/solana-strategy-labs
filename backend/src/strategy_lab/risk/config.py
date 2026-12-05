@@ -19,9 +19,17 @@ __all__ = [
     "DEFAULT_LADDER",
     "AmbiguousBarPolicy",
     "DrawdownBand",
+    "MarketMode",
     "RiskConfig",
     "RiskState",
 ]
+
+
+class MarketMode(StrEnum):
+    """Spot settles in full; margin may borrow, lever and go short."""
+
+    SPOT = "spot"
+    MARGIN = "margin"
 
 
 class AmbiguousBarPolicy(StrEnum):
@@ -62,6 +70,7 @@ class RiskConfig:
     """The shipped profile. `conservative-v1` is the only one the demo uses."""
 
     profile: str = "conservative-v1"
+    market_mode: MarketMode = MarketMode.SPOT
     risk_per_trade_pct: float = 0.25
     max_open_stop_risk_pct: float = 2.0
     daily_loss_limit_pct: float = 1.5
@@ -71,6 +80,13 @@ class RiskConfig:
     max_symbol_notional_pct: float | None = 20.0
     max_correlated_group_risk_pct: float | None = None
     max_positions: int = 5
+    max_leverage: float = 1.0
+    leverage_ceiling: float = 40.0
+    allow_short: bool = False
+    maintenance_margin_pct: float = 5.0
+    liquidation_fee_bps: float = 50.0
+    borrow_rate_bps_per_day: float = 10.0
+    liquidation_before_stop: bool = True
     min_notional_usd: float = 1.0
     quantity_increment: float = 1e-9
     drawdown_ladder: tuple[DrawdownBand, ...] = DEFAULT_LADDER
@@ -98,8 +114,35 @@ class RiskConfig:
             )
         if not 0 < self.max_gross_exposure_pct <= 100:
             raise ValueError(
-                "max_gross_exposure_pct must be at most 100: there is no leverage path"
+                "max_gross_exposure_pct must be at most 100: there is no leverage path "
+                "through the spot exposure cap, leverage is set by max_leverage"
             )
+        if self.leverage_ceiling < 1:
+            raise ValueError("leverage_ceiling must be at least 1")
+        if not 1 <= self.max_leverage <= self.leverage_ceiling:
+            raise ValueError(
+                f"max_leverage must be between 1 and the {self.leverage_ceiling:g} ceiling, "
+                f"got {self.max_leverage:g}"
+            )
+        if self.market_mode is MarketMode.SPOT:
+            if self.max_leverage != 1:
+                raise ValueError(
+                    "spot mode settles in full, so max_leverage must be 1: "
+                    "set market_mode to margin to borrow"
+                )
+            if self.allow_short:
+                raise ValueError(
+                    "spot mode cannot short: set market_mode to margin to borrow the base"
+                )
+        if not 0 < self.maintenance_margin_pct <= 50:
+            raise ValueError(
+                "maintenance_margin_pct must be between 0 and 50, got "
+                f"{self.maintenance_margin_pct:g}"
+            )
+        if not 0 <= self.liquidation_fee_bps <= 1_000:
+            raise ValueError("liquidation_fee_bps must be between 0 and 1000")
+        if not 0 <= self.borrow_rate_bps_per_day <= 1_000:
+            raise ValueError("borrow_rate_bps_per_day must be between 0 and 1000")
         if self.max_symbol_notional_pct is not None and not (
             0 < self.max_symbol_notional_pct <= 100
         ):
@@ -162,6 +205,7 @@ class RiskConfig:
     def canonical(self) -> str:
         payload = asdict(self)
         payload["ambiguous_bar_policy"] = self.ambiguous_bar_policy.value
+        payload["market_mode"] = self.market_mode.value
         return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
 
     def config_hash(self) -> str:

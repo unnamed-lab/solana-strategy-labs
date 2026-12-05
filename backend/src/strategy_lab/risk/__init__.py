@@ -8,6 +8,7 @@ from strategy_lab.risk.config import (
     DEFAULT_LADDER,
     AmbiguousBarPolicy,
     DrawdownBand,
+    MarketMode,
     RiskConfig,
     RiskState,
 )
@@ -32,6 +33,7 @@ __all__ = [
     "AmbiguousBarPolicy",
     "DrawdownBand",
     "EntryRequest",
+    "MarketMode",
     "Permission",
     "PortfolioConstraint",
     "PortfolioState",
