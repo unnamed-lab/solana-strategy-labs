@@ -8,7 +8,9 @@ Read this whole file at the start of every session. If anything here conflicts w
 
 ## 1. Mission and win conditions
 
-Build a long-only, spot, simulation-only strategy lab for Solana DEX pools. A user defines a setup as rules, backtests it on a universe that includes dead pools, sees train, validation and out-of-sample results side by side with costs and risk visible, runs the same strategy as a 24/7 paper session, and anchors a result hash on Solana.
+Build a simulation-only strategy lab for Solana DEX pools. A user defines a setup as rules, backtests it on a universe that includes dead pools, sees train, validation and out-of-sample results side by side with costs and risk visible, runs the same strategy as a 24/7 paper session, and anchors a result hash on Solana.
+
+Two account models share one engine. Spot is long only, one unit of cash per unit of notional. Margin is a synthetic account marked against the same real pool candles: it can go long or short, borrow quote or base at a modelled daily rate, and is liquidated on maintenance. Neither model is a real venue: there is no funding rate, no order book and no mark price other than the pool's own close.
 
 The track asks two questions: are the numbers right, and is the risk handled. Every decision serves those two.
 
@@ -40,7 +42,7 @@ Tooling map:
 | --- | --- |
 | CoinGecko endpoints, params, limits | CoinGecko Docs MCP and the CoinGecko Agent Skill. These serve documentation, not market data. |
 | Live data sanity check | CoinGecko MCP, rarely. It calls the live API and spends quota. See section 3. |
-| UI design | frontend-design skill, plus a browser or Playwright tool to screenshot and critique every screen. Figma MCP if present. |
+| UI design | The global UI Design Workflow in `%USERPROFILE%\.config\opencode\AGENTS.md` (lead: `frontend-design-guidelines` for the craft floor, `impeccable` for design decisions, `brand-design` once for the palette), plus the Playwright MCP to drive and screenshot every screen. `21st` MCP for real React components. |
 | README, X thread, demo script | bounty-winner skill, then the humanizer skill on every word of public copy. |
 | Analytics project ideation and critique | solana-project-analyst skill |
 | Reviews | Spawn parallel review subagents: code review, security review, test-gap review, accessibility review. Run them at every milestone. |
@@ -206,7 +208,7 @@ All TypeScript, pnpm monorepo, current Node LTS. Next.js App Router, Tailwind, s
 ```
 strategy-lab/
   AGENTS.md  PROGRESS.md  DECISIONS.md  README.md  .env.example
-  docs/                     phase-1-2-groundwork.md, phase-3-plan.md, ui-reference/
+  docs/                     phase-1-2-groundwork.md, phase-3-plan.md, reference-a-green.png, reference-b-purple.png
   packages/
     contracts/              types, zod schemas, API and DB shapes
     core/                   indicators, rules, engine, risk, metrics (pure)
@@ -231,15 +233,17 @@ strategy-lab/
 
 ### 6.4 Engine rules (these decide whether the numbers are right)
 
-- Long-only spot, market orders. A sell signal is an exit.
+- Long-only spot is the default account. Margin is the second: long or short, quote or base borrowed at a modelled daily rate, cross-margin liquidation on maintenance. A sell signal is an exit for a long and a cover for a short; a short has no sell exit.
 - A signal is evaluated at a bar's close and fills at the next bar's open. A coarser-timeframe operand reads the last completed bar of that timeframe at the evaluating bar's close. Reading an in-progress bar is lookahead and is forbidden.
 - A rule is false until every operand has a valid value. Never pad with zeros. Crosses compare current and previous valid values.
 - Fetch one base timeframe per run and resample coarser ones locally on epoch-aligned boundaries.
-- Fills: buy at open times (1 + slippage), sell at open times (1 - slippage), fees on notional both sides. A stop that gaps fills at the open. If one bar touches both stop and target, the stop is assumed first (configurable).
+- Fills: buy at open times (1 + slippage), sell at open times (1 - slippage), fees on notional both sides. A short enters by selling at the sell price and covers at the cover price, which pays impact in the adverse direction and never applies the entry participation ceiling. A stop that gaps fills at the open. If one bar touches both stop and target, the stop is assumed first (configurable).
 - Costs, always shown next to results: fee bps per side (placeholder default 30, set per DEX), flat network fee per transaction (default 0.02 USD), and a slippage model. Default `volumeParticipation`: base bps plus k times order size over bar volume, reject orders above 5% of bar volume. Alternative `cpmmLiquidity`: about 2 times order size over liquidity, valid only with a recent liquidity snapshot. Every run can repeat at 1x and 2x costs.
 - Dead pools: if data ends with a position open, force-close at the last close with slippage and a configurable haircut (default 0, set deliberately), exit reason `poolEnded`, and show the count at the top of every result.
-- Accounting: equity is cash plus open positions marked to market on every timeline step, not just at trade closes. Spot, no leverage, cash never negative.
-- Metrics: total return, max drawdown (peak to trough on marked equity, plus duration), profit factor (null with a note if no losses), expected payoff (winRate times avgWin minus lossRate times avgLoss), win rate, average win and loss, largest win and loss, trade count, holding time, time in market, fees and slippage paid, R multiples, win/loss histogram. Segments with fewer than 30 trades are marked low confidence.
+- Accounting: equity is cash plus open positions marked to market on every timeline step, not just at trade closes. In spot, cash never goes negative. In margin, cash may: a long borrows the quote it cannot cover and a short borrows the base it sold, with equity carrying the short as a liability.
+- Carry: a long pays on the quote it borrowed, fixed at entry, and a short pays on the base it borrowed, marked at each close. The rate is per day, so a bar pays its own fraction. A position closed at a bar's open is not charged for that bar, and the amount is attributed to the trade that incurred it.
+- Liquidation: at each active position's adverse extreme (the low for a long, the high for a short), compare account equity with maintenance as a share of gross. A breach closes every position that has a bar at that timestamp, at the extreme, charging the liquidation fee, before any stop is considered. A pool with no bar at that timestamp is liquidated on its own next bar. The test is cross-margin: one pool's gain offsets another's loss.
+- Metrics: total return, max drawdown (peak to trough on marked equity, plus duration), profit factor (null with a note if no losses), expected payoff (winRate times avgWin minus lossRate times avgLoss), win rate, average win and loss, largest win and loss, trade count, holding time, time in market, fees, slippage and financing paid, liquidation count, R multiples, win/loss histogram. Segments with fewer than 30 trades are marked low confidence.
 - Splits: time-based train 60, validation 20, out-of-sample 20 by default. The manifest counts out-of-sample evaluations and the UI shows the count. Train and out-of-sample are always shown side by side.
 - Reproducibility: a run manifest holds the strategy hash, universe hash, per-pool candle hash, cost model, risk config, split, engine version and API call count. `reproduce <runId>` re-runs from cache and asserts the same result hash. The engine has no randomness.
 
@@ -256,6 +260,9 @@ entry:
   all:
     - { left: { ind: ema, tf: 1h, period: 20 }, op: '>', right: { ind: ema, tf: 1h, period: 50 } }
     - { left: { ind: rsi, tf: 15m, period: 14 }, op: crossesAbove, right: 30 }
+shortEntry:
+  any:
+    - { left: { ind: ema, tf: 1h, period: 20 }, op: '<', right: { ind: ema, tf: 1h, period: 50 } }
 exit:
   any:
     - { left: { ind: rsi, tf: 15m, period: 14 }, op: '>', right: 65 }
@@ -267,6 +274,8 @@ stops:
 sizing: { type: riskPct, pct: 1 }
 ```
 
+`shortEntry` is optional and absent from a spot strategy; both signals true on the same close is a refusal, never a silent preference. Stops invert for a short: the stop sits above the fill and the target below, and a trailing stop only tightens downward.
+
 Indicators for v1: sma, ema, rsi (Wilder), atr (Wilder), macd, bbands, stoch, volSma, donchian, returns(n). Price fields: open, high, low, close, volume. Operators: `>`, `<`, `>=`, `<=`, `crossesAbove`, `crossesBelow`, `between`, with `all`, `any`, `not` and a `lag` option. Compile once into closures over precomputed arrays, deduplicate identical indicator requests, and keep indicator maths out of the event loop.
 
 ### 6.6 Risk engine
@@ -274,6 +283,8 @@ Indicators for v1: sma, ema, rsi (Wilder), atr (Wilder), macd, bbands, stoch, vo
 A pure module with a pre-trade hook (reject or resize) and a post-bar hook (flatten or halt).
 
 - Config: max risk per trade, max concurrent positions, max exposure per pool and total, max participation of bar volume, minimum pool liquidity, daily loss limit (against UTC day-open equity), max drawdown from peak, max simulated loss in USD, manual kill switch.
+- Market model: `SPOT` or `MARGIN`. Spot requires one-times leverage and no shorts. Margin adds max leverage, a hard ceiling of 40, the short switch, maintenance percentage, liquidation fee and a daily borrow rate. The per-token ceiling is a share of buying power, which is equity in spot and equity times leverage in margin. Every field is hashed into the manifest, so a re-run cannot silently change the account model.
+- Portfolio limits refuse, they never resize, because a resized order hides that the limit bound. The walk continues only when the refusal is per candidate; a portfolio-wide refusal ends it.
 - States: `ACTIVE`, `DAY_HALTED` (flatten, resume at next UTC day), `KILLED` (flatten, stop, terminal).
 - Every decision that changes an outcome writes a `RiskEvent` with rule, observed value, limit and action. The UI shows the log and the final state. Risk must be visible, not just correct.
 
@@ -298,15 +309,17 @@ Three touchpoints: Solana pool data from CoinGecko, wallet sign-in, and onchain 
 
 ### 6.9 Web app and UI
 
-Reference images are in `docs/ui-reference/` (`reference-a-green.png`, `reference-b-purple.png`). The brief pins the direction: dark, rounded, calm, one accent, big numbers.
+Reference images are in `docs/reference-a-green.png` and `docs/reference-b-purple.png`. The brief pins the direction: dark, rounded, calm, one accent, big numbers.
 
 Take from reference A: hero number with delta chip over a large area chart with crosshair tooltip and range selector, a position-size calculator card (we ship it as a risk calculator that calls the engine's real sizing function), compact list cards, a session clock (we use it for "next bar closes in 4m 12s"), one lime accent.
 
 Take from reference B: top bar with pill navigation and the wallet address as a pill, timeframe pills, a right-hand ticket panel with preset chips for stop loss and take profit plus a list of execution assumptions, and a row of four small KPI cards with sparklines.
 
-Do not copy: leverage sliders, Buy and Sell tabs, Place Buy, Deposit, promo cards, borrow fees. Primary buttons say "Run backtest" and "Start paper session". A "Simulation" badge stays visible on every screen. Every number on screen comes from a run or a feed.
+Do not copy: Buy and Sell tabs, Place Buy, Deposit, promo cards. Primary buttons say "Run backtest" and "Start paper session". A "Simulation" badge stays visible on every screen. Every number on screen comes from a run or a feed.
 
-Use the frontend-design skill, with these adjustments to its guidance because the references fix the look:
+The ticket carries a market model switch, spot or margin, and a leverage control that appears only in margin, with presets up to the ceiling and a warning above ten times. It must read as an assumption of a simulated account, not as a trading control: no order button, no deposit, no wallet balance to sweep into it. Borrow rate, maintenance and liquidation fee are listed with the other assumptions so the carry and the liquidation rule are visible before a run, not only after one.
+
+Use the global UI Design Workflow (lead `frontend-design-guidelines` for the craft floor, `impeccable` for design decisions, `brand-design` once for the palette and type), with these adjustments to its guidance because the references fix the look:
 
 - Sentence case labels, no tracked all-caps eyebrows, no numbered markers unless the content is a sequence.
 - Radii vary with hierarchy (cards 24px, nested panels 16px, inputs 12px, pills full).

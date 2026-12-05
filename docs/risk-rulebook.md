@@ -230,9 +230,41 @@ values that produced it.
 
 ### 5.2 Leverage and margin (Rule 8)
 
-`out` R9. Cash never goes negative, there is no borrow path, and `max_gross_exposure_pct`
-at 100 is a consequence of that rather than a separately enforced margin rule. The
-boundary check keeps it that way. Test: `test_cash_never_negative_under_adverse_sequence`.
+`core`, two account models, one engine. `market_mode` selects them and is hashed into the
+manifest, so a re-run cannot silently change the account it was measured on.
+
+**Spot** is long only. `max_leverage` must be 1 and `allow_short` must be false, cash never
+goes negative and `max_gross_exposure_pct` at 100 is a consequence of that rather than a
+separately enforced rule. Test: `test_cash_never_negative_under_adverse_sequence`.
+
+**Margin** is a synthetic account marked against the same real pool candles. It is not a
+real venue: there is no funding rate, no order book and no mark price other than the pool's
+own close. A long borrows the quote it cannot cover and a short borrows the base it sold,
+both at `borrow_rate_bps_per_day`, and the account is liquidated when equity at a position's
+adverse extreme falls to `maintenance_margin_pct` of gross. Prices and the fill record are
+still CoinGecko's; only the accounting is ours, and the result screen says so.
+
+Rules, in order of what changes a result:
+
+- `max_leverage` is the run's ceiling and `leverage_ceiling` (40) is the hard cap. A profile
+  above the hard cap is refused at validation, never clamped.
+- `max_by_symbol` is a share of **buying power**: `equity * max_leverage *
+  max_symbol_notional_pct / 100`. Spot is unchanged because its leverage is 1. Without the
+  factor one pool could never use more than its own equity in a leveraged run, which would
+  make the leverage control decorative.
+- Cash may go negative. Equity is `cash + sum(sign * quantity * mark)`, so a short is a
+  liability rather than an asset. A long's borrowing is fixed at entry and only the part
+  the free cash did not cover is attributed to it, so a second entry never borrows the first
+  entry's deficit twice.
+- Carry is charged per bar on the position's own borrowing: quote for a long, base valued at
+  each close for a short. A position closed at a bar's open is not charged for that bar.
+- Liquidation is cross-margin at the account level. One pool's gain offsets another's loss,
+  which is why it cannot be tested per position.
+- `shortEntry` is optional. A sell signal exits a long and covers a short; a short has no
+  sell exit. Both signals true on one close is `CONFLICTING_SIGNAL`, a refusal, never a
+  silent preference.
+- Stops invert for a short: the stop sits above the fill, the target below, and a trailing
+  stop only tightens downward.
 
 ### 5.3 Portfolio heat (Rule 6)
 
@@ -350,12 +382,22 @@ visible. Test: `test_exit_is_not_refused_by_participation_cap`.
 
 `core`. Fixed and documented, because a different order produces different results:
 
-1. Stop check (gap rule first, then intrabar).
-2. Target check, only if no stop filled.
-3. Trailing stop update from the completed bar.
-4. Time exit (`maxHoldBars`).
-5. New entry evaluation.
-6. Mark to market.
+1. Entry fill at the open, for an entry signalled on the previous close.
+2. Liquidation check, before any stop, when `liquidation_before_stop` is true: equity at
+   each active position's adverse extreme against maintenance on gross at that extreme.
+   Liquidation closes every position that has a bar to trade at this timestamp; a pool with
+   no bar here is liquidated on its own next bar.
+3. Stop check (gap rule first, then intrabar).
+4. Target check, only if no stop filled.
+5. Trailing stop update from the completed bar.
+6. Borrow accrual for the bar, on positions still open.
+7. Time exit (`maxHoldBars`).
+8. New entry evaluation.
+9. Mark to market.
+
+Steps 2 to 6 only differ from spot in margin; in spot the liquidation pass does nothing
+because cash cannot be borrowed and no carry exists. The single-pool and portfolio tests pin
+that a margin run at 1x long-only produces byte-identical decisions, fills and equity.
 
 ---
 
@@ -474,6 +516,14 @@ distinguishable when a result moves.
     "max_positions": 5,
     "min_notional_usd": 1.0,
     "quantity_increment": 1e-9,
+    "market_mode": "SPOT",
+    "max_leverage": 1.0,
+    "leverage_ceiling": 40.0,
+    "allow_short": false,
+    "maintenance_margin_pct": 5.0,
+    "liquidation_fee_bps": 50.0,
+    "borrow_rate_bps_per_day": 10.0,
+    "liquidation_before_stop": true,
     "drawdown_ladder": [
       { "min_pct": 0.0, "max_pct": 5.0, "multiplier": 1.0 },
       { "min_pct": 5.0, "max_pct": 8.0, "multiplier": 0.5 },
@@ -520,9 +570,9 @@ structural test. These are invariants, not features of one strategy.
 | R07 | `test_costs_are_applied_exactly_once_per_fill` | |
 | R08 | `test_bar_touching_stop_and_target_resolves_to_stop_and_is_counted` | |
 | R09 | replaced: `test_usd_notional_is_consistent_across_pools` | no FX conversion exists |
-| R10 | replaced: `test_no_short_code_path_exists` | boundary grep |
-| R11 | replaced: `test_no_funding_code_path_exists` | spot only |
-| R12 | adapted: `test_cash_never_negative_under_adverse_sequence` | replaces margin liquidation, which has no code path |
+| R10 | adapted: `test_short_entry_is_refused_in_spot` and `test_a_short_covers_at_the_cover_price` | shorts exist in margin only |
+| R11 | replaced: `test_no_funding_code_path_exists` | a modelled borrow rate, never a funding rate |
+| R12 | adapted: `test_cash_never_negative_under_adverse_sequence` plus `test_maintenance_breach_liquidates_at_the_adverse_extreme` | spot keeps the cash bound; margin liquidates |
 | R13 | adapted: `test_dead_pool_force_exit_is_deterministic` | replaces corporate actions; pool end is our delisting |
 | R14 | `test_stale_or_missing_bar_blocks_entry` | |
 | R15 | `test_identical_inputs_reproduce_identical_events` | |

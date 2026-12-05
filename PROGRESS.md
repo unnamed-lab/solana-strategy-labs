@@ -1,14 +1,16 @@
 # Progress
 
-Updated 4 Dec 2026. A fresh session should be able to resume from this file alone.
+Updated 5 Dec 2026. A fresh session should be able to resume from this file alone.
 
 ## State
 
-`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 426 tests, secret scan, boundary check. Nothing is pushed.
+`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 438 tests, secret scan, boundary check. Nothing is pushed.
 
 The M2 and M3 lanes landed together in one slice: the rule compiler, the risk config and sizing module, the single-pool bar loop with the rulebook's intra-bar order, and their tests. The indicator registry then replaced the hardcoded indicator tables, so the DSL, the compiler and the generated reference all read one source. Universe discovery followed: pools are found by creation time through the megafilter, filtered locally so dead pools survive, frozen with a hash and stored in SQLite. The data layer (M1) is complete against fixtures. Live seeding still waits on a key in `.env`.
 
-The run registry landed next: a self-contained manifest, a store that writes a run, its trades and its equity curve in one transaction, `pnpm cli backtest` and `pnpm cli reproduce`. `reproduce` checks the candle hash before it spends any compute and names the first differing trade or equity point when the engine disagrees. It handles one pool per run. The allocator that orders a multi-pool bar is now called by `engine.loop.run_portfolio`, which folds several pools on one merged timeline over one cash account; the CLI still refuses a portfolio run because the runner, manifest and store are not wired to it yet.
+The run registry landed next: a self-contained manifest, a store that writes a run, its trades and its equity curve in one transaction, `pnpm cli backtest` and `pnpm cli reproduce`. `reproduce` checks the candle hash before it spends any compute and names the first differing trade or equity point when the engine disagrees. The allocator that orders a multi-pool bar is called by `engine.loop.run_portfolio`, which folds several pools on one merged timeline over one cash account and one marked curve; the CLI still refuses a portfolio run because the runner, manifest and store are not wired to it yet.
+
+The second account model landed after that. `MarketMode.MARGIN` is a synthetic margin account marked against the same real pool candles: long or short, quote or base borrowed at a modelled daily rate, cross-margin liquidation on maintenance at each position's adverse extreme, checked before stops. At 1x long-only it reproduces the spot run exactly, and the tests pin that. It is not a real venue and no screen may imply one.
 
 ## Before you touch the engine
 
@@ -54,6 +56,17 @@ The run registry landed next: a self-contained manifest, a store that writes a r
 5. `liquidityFirst` keeps zero-volume bars in the trailing median. Dropping them would rank a pool that is dead half the time as if it were liquid.
 6. The single-pool loop records the policy as inert under `mode: single-pool`. Do not drop the document from the manifest because the policy did not bind: provenance says the policy existed, and the mode says it had nothing to order.
 
+## Before you touch the margin account
+
+1. Spot and margin are one engine with one bar order. Anything that changes a spot result changes a margin result too, and the 1x parity tests will catch it. Never branch the fill logic on the mode when the fill is the same.
+2. Borrow is fixed at entry and attributed only to what that entry needed: `max(0, executed + fee - max(0, cash_before))`. A negative balance is an earlier position's loan, and charging it again doubles the interest.
+3. Liquidation runs before stops and at each active position's adverse extreme, not at the close. Testing it at the close would let a position survive a bar that gapped through maintenance.
+4. A pool with no bar at a liquidation timestamp is liquidated on its own next bar. Inventing a price for it is worse than a late exit, and forward-filling is forbidden everywhere else.
+5. `cover_price` exists because an exit never pays the entry participation ceiling. Do not route a cover through `buy_price`.
+6. `result_hash()` includes `risk_hash`, so margin at 1x and spot never hash equal even when every fill is identical. Compare components when you need to prove parity.
+7. Shorts invert the stop geometry: stop above the fill, target below, trailing tightens downward only. A shared helper that assumes long is a bug.
+8. Margin is synthetic. The borrow rate, maintenance and liquidation fee are assumptions of a simulated account, listed beside the result, never presented as venue data.
+
 ## Done
 
 - Read every doc in `docs/` and reconciled the stack conflict: Python backend plus Next.js, per `docs/solana-strategy-lab-build-doc.md`. Recorded in `DECISIONS.md`.
@@ -72,7 +85,7 @@ The run registry landed next: a self-contained manifest, a store that writes a r
 - `strategy/registry/render.py` and `__main__.py`: `python -m strategy_lab.strategy.registry docs` writes `docs/indicators.md` from the registry. `test_registry_docs.py` fails when the committed copy drifts, so the reference cannot describe an indicator the engine does not have.
 - `strategy/indicators.py`: `adx` (Wilder smoothing for true range, plus and minus DM, DI at `period`, ADX seed at `2 * period - 1`), pinned by hand-computed tests including a DI pair that meets in the middle.
 - `scripts/secret_scan.py` and `scripts/check_boundaries.py` (one door to CoinGecko, no trading SDKs, sizing only in `risk/`), both wired into `pnpm check`.
-- Tests, 415 total: interval maths, validation flags, cache idempotency and coverage, ledger and budget levels, limiter pacing and backoff, client paging, dedupe, retries, budget refusal, offline replay, key never in the URL, settings masking, hand-computed indicators, DSL hashing and errors, timeframe alignment, three-valued logic, the rulebook sizing cases, every cap, the golden 20-bar round trip, lookahead truncation, gap stops, ambiguous bars, forced exit, metrics, registry metadata and parameter resolution, the causality probe for every spec, the generated reference, ADX known answers, megafilter parsing, local selection and its counters, discovery paging stop conditions, the `universe` command dry run, offline freeze and activity split, manifest round trip and hash stability, the manifest ignoring timings but not results or candle bytes, run store ordering and duplicate refusal, exact replay, refusal on changed candles, refusal on an altered stored result, divergence naming, the CLI exit codes for backtest and reproduce, a discovery id finding the candles keyed by its address, the fill ledger's pairing, refusal, unfilled and determinism rules, capacity measured against bar volume and against pool liquidity, a thin bar clamping the fill and recording the fraction, a clamp below the minimum notional rejecting the entry, every portfolio limit refusing at its own threshold, `binds_remaining` set only for the portfolio-wide ones, the allocator's walk unchanged under a seeded shuffle, a binding constraint ending the walk and naming itself, a per-token refusal letting the walk continue, policy ranking and the `pool_id` tiebreak, trailing median volume keeping zero-volume bars and refusing a bad window, and the allocation policy changing the manifest hash.
+- Tests, 438 total: interval maths, validation flags, cache idempotency and coverage, ledger and budget levels, limiter pacing and backoff, client paging, dedupe, retries, budget refusal, offline replay, key never in the URL, settings masking, hand-computed indicators, DSL hashing and errors, timeframe alignment, three-valued logic, the rulebook sizing cases, every cap, the golden 20-bar round trip, lookahead truncation, gap stops, ambiguous bars, forced exit, metrics, registry metadata and parameter resolution, the causality probe for every spec, the generated reference, ADX known answers, megafilter parsing, local selection and its counters, discovery paging stop conditions, the `universe` command dry run, offline freeze and activity split, manifest round trip and hash stability, the manifest ignoring timings but not results or candle bytes, run store ordering and duplicate refusal, exact replay, refusal on changed candles, refusal on an altered stored result, divergence naming, the CLI exit codes for backtest and reproduce, a discovery id finding the candles keyed by its address, the fill ledger's pairing, refusal, unfilled and determinism rules, capacity measured against bar volume and against pool liquidity, a thin bar clamping the fill and recording the fraction, a clamp below the minimum notional rejecting the entry, every portfolio limit refusing at its own threshold, `binds_remaining` set only for the portfolio-wide ones, the allocator's walk unchanged under a seeded shuffle, a binding constraint ending the walk and naming itself, a per-token refusal letting the walk continue, policy ranking and the `pool_id` tiebreak, trailing median volume keeping zero-volume bars and refusing a bad window, the allocation policy changing the manifest hash, the portfolio loop's shared cash and marked curve, its determinism under a reversed pool list, margin at 1x matching spot for one pool and for a portfolio, a leveraged long holding negative cash, a short profiting as price falls, carry charged per bar, a maintenance breach liquidating at the adverse extreme with the fee, a short strategy refused in spot and on a short-disabled profile, the leverage ceiling, a conflicting long and short signal taking no position, and a cover paying impact upward.
 - `docs/strategy-catalogue.md`: the full strategy, pattern and indicator catalogue, annotated with a scope tag and a reason code per entry, plus a priority-ordered indicator backlog and the checklist for adding a strategy.
 - `docs/risk-rulebook.md`: the risk engine implementation contract (sizing order, bar order, ladder, states, metrics, reason codes).
 - `docs/research-framework.md`: the implementation contract for everything around the risk engine (manifest and `reproduce`, fill ledger, allocator, walk-forward, PBO, bootstrap, attribution, replay parity) with a twelve-step build order.
@@ -90,15 +103,19 @@ The run registry landed next: a self-contained manifest, a store that writes a r
 
 - Portfolio allocator (M4 slice 4): `engine/allocate.py` ranks a bar's candidates by `(policy key, pool_id)` and walks them once. `liquidityFirst` uses a trailing median of quote volume with zero-volume bars kept, `equalWeight` the declared order and `riskFirst` the planned loss at the stop. Every limit is answered by `risk/portfolio.py`, which refuses rather than resizes so the row names the constraint that bound, and `binds_remaining` stops the walk only for portfolio-wide limits. The policy is hashed into the manifest beside the risk config; the single-pool loop records it as inert under `mode: single-pool`. `ENGINE_VERSION` is 0.5.0.
 
+- Portfolio loop (M4 slice 5): `run_portfolio` folds several pools on one merged timeline over one cash account and one marked curve, calling `allocate` once per fill open and sharing the per-pool bar functions with `run_compiled`. Pool ids are sorted and every row is ordered by `(ts, pool_id)`, so reversing the caller's list cannot change the hash under `liquidityFirst` while `equalWeight` still reads the declared order. `ENGINE_VERSION` is 0.6.0. Eleven tests pin the invariants, including a duplicate pool, a pool with no bars and a reversal.
+
+- Margin account (M4 slice 6): `MarketMode` adds a second, synthetic account model beside spot. `PositionSide` carries direction without making quantity signed; cash may go negative; carry is charged per bar on the borrowing that entry caused; liquidation is cross-margin at each active position's adverse extreme and runs before stops. `shortEntry` is optional in the DSL, a short covers at `CostModel.cover_price`, and a conflicting pair of signals is refused. The per-token ceiling is now a share of buying power, unchanged in spot. At 1x long-only every fill and equity point matches spot for one pool and for a portfolio. Trades carry `side` and `financing_usd` in the payload, the CSV and the metrics. `ENGINE_VERSION` is 0.7.0.
+
 ## In progress
 
 - Nothing mid-edit. The tree is clean apart from the next task.
 
 ## Next actions
 
-1. M4: the multi-pool loop on a global timeline, calling `allocate` once per bar, with portfolio heat and marked equity across pools. Then 60/20/20 splits with an `oos_evaluations` count, cost sensitivity at 1x and 2x, and JSON and CSV export beside the manifest.
+1. M4 remainder: wire `run_portfolio` into the runner, manifest and store so `pnpm cli backtest` can run a universe slice rather than one pool; add 60/20/20 splits with an `oos_evaluations` count, cost sensitivity at 1x and 2x, and JSON and CSV export beside the manifest; replace the CLI refusals that say the allocator has not landed.
 2. With the key in `.env`: run `pnpm universe --days 90 --yes`, then seed candles for a small slice of it and prove a second run makes zero calls.
-3. M5 web shell and the Lab screen against recorded run data, then M6 paper trading, M7 wallet and anchor, M8 hardening.
+3. M5 web shell and the Lab screen against recorded run data, including the market model switch and the leverage control; then M6 paper trading, M7 wallet and anchor, M8 hardening. The Analytics project is dropped so the margin scope can be paid for.
 
 ## Blocked
 

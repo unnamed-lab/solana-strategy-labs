@@ -17,8 +17,10 @@ Built in public during the Superteam x CoinGecko "Long Tail" hackathon, from
 | Data layer: CoinGecko client, limiter, ledger, budget guard, cache, validation | Built, tested offline |
 | Universe builder, survivorship aware, frozen and hashed | Built, tested offline; live discovery needs an Analyst key |
 | Indicator registry (20 indicators), rule DSL, single-pool engine, risk engine | Built, tested offline |
+| Portfolio engine: several pools on one timeline, shared cash, allocator | Built, tested offline |
+| Account models: spot and a synthetic margin account (long or short, carry, liquidation) | Built, tested offline |
 | Run registry: manifest, stored trades and equity, `reproduce` | Built, tested offline |
-| Portfolio backtest across a universe: allocator, splits, cost sensitivity | Next |
+| Splits, cost sensitivity, portfolio runs through the runner and CLI | Next |
 | Paper trading loop, dashboard, wallet sign-in, onchain anchoring | Not started |
 
 There are no performance numbers in this README yet, and there will be none that
@@ -82,9 +84,9 @@ CoinGecko REST / WebSocket
         |
   ingest/      client, limiter, ledger, budget guard, cache, validation
         |
-  strategy/    indicators, rule DSL schema, compiler            (next)
-  engine/      event loop, fills, costs, metrics                (next)
-  risk/        pre-trade gate, limits, event log                (next)
+  strategy/    indicators, rule DSL schema, compiler
+  engine/      event loop, fills, costs, portfolio, metrics, manifest
+  risk/        sizing, pre-trade gate, portfolio limits
   paper/       24/7 loop over closed bars                       (next)
         |
   api/         FastAPI
@@ -103,6 +105,13 @@ config and call count, so `reproduce` can recompute any published number.
 - A missing bar means no trades. Gaps are flagged and never forward-filled.
 - Costs are explicit: fee basis points per side, a flat network fee, and a
   slippage model that rejects orders above a share of bar volume.
+- Two account models share one engine. Spot is long only and cannot borrow.
+  Margin is a simulated account marked against the same real pool candles: it
+  can go long or short, pays a modelled daily rate on what it borrows, and is
+  liquidated when equity at a position's adverse extreme falls to maintenance.
+  There is no funding rate, no order book and no mark price beyond the pool's own
+  close, and no screen presents it as venue data. At one times leverage, long
+  only, it reproduces the spot result exactly.
 - Splits are time based, and train and out-of-sample results are always shown
   side by side, never blended.
 - Known limits today: single-venue fills, bar granularity, and USD candles that

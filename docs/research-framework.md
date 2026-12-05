@@ -412,9 +412,12 @@ boundary check has a hole.
 
 ### 5.5 Net versus gross
 
-Identical here. Long-only spot with no leverage means gross equals net equals sum of
-position notionals. Stating it costs one line and pre-empts a question about a distinction
-the product cannot make.
+Identical in spot, where long-only and no leverage mean gross equals net equals the sum of
+position notionals. Margin breaks that identity on purpose: gross is the sum of absolute
+notionals and net is the signed sum, so a long and a short of the same size are one position
+of gross and no net. The result screen shows gross because that is what maintenance and the
+leverage cap are measured on, and shows the signed figure beside it so a hedged book cannot
+read as an unhedged one.
 
 ### 5.6 Rebalancing
 
