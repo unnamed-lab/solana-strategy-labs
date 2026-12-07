@@ -56,6 +56,10 @@ class Settings(BaseSettings):
 
     api_port: int = 8000
     web_origin: str = "http://localhost:3000"
+    # Behind a reverse proxy every request arrives from the proxy, so the rate
+    # limit has to key on the forwarded address. Off by default: a header nobody
+    # validates must not be able to forge a client identity.
+    trust_proxy: bool = False
 
     session_secret: SecretStr | None = None
     siws_domain: str = "localhost:3000"

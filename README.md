@@ -31,7 +31,8 @@ a `reproduce` command cannot recompute from a stored run.
 ## Quick start
 
 ```bash
-pnpm setup          # creates .venv and installs the backend with dev tools
+docker compose up --build -d   # API on :8000, worker ticking sessions, one volume
+pnpm setup          # or locally: creates .venv and installs the backend with dev tools
 cp .env.example .env   # add your own CoinGecko key, set COINGECKO_PLAN
 pnpm check          # lint, types, tests, secret scan, boundary check
 pnpm universe -- --days 90   # dry run: prints the discovery plan and stops
@@ -41,7 +42,12 @@ pnpm cli backtest --strategy fixtures/strategies/ema-trend-pullback.json --pool 
 pnpm cli backtest --strategy fixtures/strategies/ema-trend-pullback.json --pool <a> --pool <b> --market-mode margin --max-leverage 3   # one cash account
 pnpm cli reproduce <runId>   # re-runs from cache, asserts the result hash
 pnpm api            # FastAPI on :8000, docs at /docs
+pnpm worker         # ticks paper sessions every ten seconds
 ```
+
+`RUNBOOK.md` has the deploy, the key rotation, the backup and the two ways to
+stop a paper session. `docker-compose.yml` runs the API and the worker over one
+volume; the image is built and probed in CI.
 
 `pnpm universe` and `pnpm seed` print the planned API call count and stop. Add
 `--yes` to spend it. Nothing is fetched without a key; the client can replay

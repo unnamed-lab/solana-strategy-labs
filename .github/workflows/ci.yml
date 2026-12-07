@@ -41,3 +41,25 @@ jobs:
 
       - name: Boundary check
         run: python scripts/check_boundaries.py
+
+  image:
+    name: Container image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: docker build -t solana-strategy-lab:ci .
+
+      # The image is only useful if it starts and answers without a key, so the
+      # job proves that rather than trusting the Dockerfile.
+      - name: Start and probe
+        run: |
+          docker run -d --name lab -e COINGECKO_API_KEY= -p 8000:8000 solana-strategy-lab:ci
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/api/health > /tmp/health.json; then break; fi
+            sleep 1
+          done
+          cat /tmp/health.json
+          grep -q '"status":"ok"' /tmp/health.json
+          docker rm -f lab

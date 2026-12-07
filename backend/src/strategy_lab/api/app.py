@@ -26,6 +26,11 @@ from strategy_lab.api.errors import ApiError, api_error_handler, validation_erro
 from strategy_lab.api.paper import router as paper_router
 from strategy_lab.api.reference import router as reference_router
 from strategy_lab.api.runs import router as runs_router
+from strategy_lab.api.security import (
+    RateLimiter,
+    RateLimitMiddleware,
+    SecurityHeadersMiddleware,
+)
 from strategy_lab.config import get_settings
 
 app = FastAPI(
@@ -48,6 +53,17 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["content-type"],
+)
+
+_limiter = RateLimiter()
+app.add_middleware(
+    SecurityHeadersMiddleware,
+    secure=get_settings().web_origin.startswith("https://"),
+)
+app.add_middleware(
+    RateLimitMiddleware,
+    limiter=_limiter,
+    trust_proxy=get_settings().trust_proxy,
 )
 
 app.add_exception_handler(ApiError, api_error_handler)

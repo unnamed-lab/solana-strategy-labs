@@ -4,7 +4,7 @@ Updated 7 Dec 2026. A fresh session should be able to resume from this file alon
 
 ## State
 
-`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 585 tests, secret scan, boundary check. The `web/` half of the check is red in the other lane's uncommitted work, not in this one. Nothing is pushed.
+`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 599 tests, secret scan, boundary check. The `web/` half of the check is red in the other lane's uncommitted work, not in this one. Nothing is pushed.
 
 The HTTP surface now exists for everything except paper sessions, wallet sign-in and anchoring. `POST /api/runs`, the runs list and detail, trades, equity, intents, risk events, both exports, reproduce, and the reference reads (health, the indicator registry, risk presets, universes, pools, candles) all serve the shapes the web contract validates. A run created over HTTP on the demo's 23 real pools produced the same result hash as the CLI run (`714c03a61abf`), which is the proof that the two entry points cannot drift: both call `engine/runner`. Two contract mismatches remain on the read routes and are written up in `web/BACKEND-REPLIES.md`: the required `fixture` marker on documents about real data, and the portfolio `allocation` document carrying `declaration` and `symbols`. The risk engine now enforces the daily and weekly loss limits, halts at the configured drawdown and logs every decision to `risk_events`, so the risk screen has real rows instead of an empty list.
 
@@ -169,8 +169,8 @@ commit as the code, so this file stays the resume point.
 - [ ] M7b saved strategies per address (cut first if the clock runs out)
 - [x] M7c anchor prepare, confirm and verify
 - [ ] M7d one devnet and one mainnet anchor recorded (needs a wallet; handed to the web lane)
-- [ ] M8a rate limits and security headers
-- [ ] M8b Dockerfile, runbook, deploy
+- [x] M8a rate limits and security headers
+- [ ] M8b Dockerfile, runbook, deploy (image written and built in CI; hosting needs a target)
 - [ ] M8c review passes and fixes
 
 - Kill switch (7 Dec, M6a): `BacktestConfig.kill_at_ts` is the paper session's emergency stop and lives in the engine, not around it. At the first bar at or after the timestamp every open position closes at that bar's open through the normal exit cost, the trade carries `riskHalt`, the monitor records one `killSwitch` event and the state is `KILLED` for the rest of the fold. A pool with no bar at the kill bar leaves on its own next bar, so a kill never invents a price, and an entry staged at the previous close is dropped rather than filled. Default `None` and not part of `result_hash`, so a stored run replayed without it keeps its hash. Seven tests pin the open price, the terminal state, the blocked entries, the portfolio case and the late-kill no-op.
@@ -183,9 +183,11 @@ commit as the code, so this file stays the resume point.
 
 - Anchoring (7 Dec, M7c): `anchor/memo.py` builds `sslab:v1:<run prefix>:<hash prefix>` and parses only memos it would have written; the program id is SPL Memo v2, confirmed against the Solana cookbook on 7 Dec. `ingest/rpc.py` makes one JSON-RPC `getTransaction` call, extracts the memo from a jsonParsed instruction and refuses a failed transaction, a transaction with no memo and a memo from another app. `POST /api/anchor/prepare` returns the memo to a signed-in wallet, `confirm` reads the transaction back from the node and stores the signature only when the memo matches the run, and `GET /api/anchor/verify/{signature}` is public, recomputes the run with `reproduce` and reports match or mismatch with an explorer link. A cluster the deployment is not configured for is refused rather than pointed at a public endpoint. Fourteen tests run the whole flow against a mocked node. This pass also closed a real gap: `reproduce` now compares the whole stored document, not only the hash, because a stored result could be edited in a field the hash does not cover.
 
+- Hardening and shipping (7 Dec, M8a and M8b): `api/security.py` holds the only two middleware. The rate limiter is a per-process sliding window keyed by client address and path, with the expensive routes tightest (six a minute for a run or a paper session, ten for an anchor or a verify) and everything else generous; `TRUST_PROXY` opts into `X-Forwarded-For` and is off by default, because a header nobody validates must not be able to forge an identity. Every response carries CSP `default-src 'none'`, nosniff, frame denial, a referrer policy and `no-store`, plus HSTS only when the site is https. Fourteen tests pin the window arithmetic, the table, the 429 envelope and the absence of paths in an error body. The image is a multi-stage Dockerfile with an unprivileged user, a health check and one uvicorn worker, `docker-compose.yml` runs the API and the worker over one volume, and `RUNBOOK.md` covers deploy, seeding, key rotation, backup and restore, session control, a stale feed, a proxy and the anchor. CI now builds the image and probes it without a key, since this machine has no Docker daemon.
+
 ## In progress
 
-- M8a next: rate limits and security headers, then the deploy and runbook. M7b is cut unless the clock allows it: nothing in the demo depends on saved strategies. The tree is clean apart from the next task.
+- M8c next: the review passes (security, test-gap, accessibility) and their fixes. M7b stays cut. The tree is clean apart from the next task.
 
 ## Next actions
 

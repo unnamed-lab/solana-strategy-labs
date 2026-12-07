@@ -1,0 +1,37 @@
+# Two services, one volume.
+#
+# The API and the paper worker share one SQLite file on a persistent volume. That
+# is one writer and one reader at most, which is why this deployment is a single
+# instance rather than a fleet: a second replica would double every rate limit
+# and fight over the same lock.
+services:
+  api:
+    build: .
+    image: solana-strategy-lab:local
+    env_file: .env
+    environment:
+      DB_PATH: /data/strategy-lab.sqlite
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
+      SIWS_DOMAIN: ${SIWS_DOMAIN:-localhost:3000}
+    ports:
+      - "8000:8000"
+    volumes:
+      - lab-data:/data
+    restart: unless-stopped
+
+  worker:
+    build: .
+    image: solana-strategy-lab:local
+    env_file: .env
+    environment:
+      DB_PATH: /data/strategy-lab.sqlite
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
+    command: ["python", "-m", "strategy_lab.worker"]
+    volumes:
+      - lab-data:/data
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  lab-data:

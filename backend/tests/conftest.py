@@ -123,3 +123,16 @@ def settings_for_rpc(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> Non
     """Point the deployment at a test RPC host, so no test can reach a real node."""
     monkeypatch.setattr(settings, "solana_rpc_url", "https://rpc.example.test")
     monkeypatch.setattr(settings, "solana_network", "devnet")
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rate_limiter() -> Iterator[None]:
+    """Every test starts with empty counters.
+
+    The limiter is process-global on purpose, so without this a test that trips a
+    limit would leave the next one refused for a request it never made.
+    """
+    from strategy_lab.api.app import _limiter
+
+    _limiter.reset()
+    yield
