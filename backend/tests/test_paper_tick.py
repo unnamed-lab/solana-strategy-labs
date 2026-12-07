@@ -282,3 +282,26 @@ def test_a_session_whose_bars_vanished_folds_to_nothing_rather_than_crashing(
     assert first.fold.trades != ()
     assert report.fold.bars == 0
     assert store.read_trades(created.id) == []
+
+
+def test_a_new_bar_invalidates_the_replay_badge(store: PaperStore) -> None:
+    # given
+    created = session(nonce="replay-badge")
+    seeded(store, created)
+    tick_session(store, created, now=START + 19 * STEP)
+    store.save_replay(
+        created.id,
+        verified=True,
+        bars=20,
+        trades=1,
+        first_difference=None,
+        checked_at=START,
+    )
+
+    # when
+    tick_session(store, store.get(created.id) or created, now=START + 19 * STEP, new_bars=1)
+
+    # then
+    replay = store.get_replay(created.id)
+    assert replay is not None
+    assert replay["verified"] is False

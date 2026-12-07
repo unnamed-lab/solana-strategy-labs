@@ -402,6 +402,10 @@ class PaperStore:
             (session_id, int(verified), bars, trades, first_difference, checked_at),
         )
 
+    def invalidate_replay(self, session_id: str) -> None:
+        """A new bar makes an old verification a statement about different data."""
+        self._db.execute("UPDATE paper_replay SET verified = 0 WHERE session_id = ?", (session_id,))
+
     def get_replay(self, session_id: str) -> dict[str, Any] | None:
         row = self._db.execute(
             "SELECT verified, bars, trades, first_difference, checked_at "

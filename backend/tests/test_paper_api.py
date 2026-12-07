@@ -376,6 +376,7 @@ def test_the_replay_hash_covers_trades_equity_and_risk() -> None:
     # then
     assert first != second
 
+
 def test_a_three_pool_session_survives_a_restart(
     api_client: TestClient, settings: Settings
 ) -> None:

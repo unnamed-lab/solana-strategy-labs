@@ -102,6 +102,9 @@ def tick_session(
         )
         store.append_events(session.id, events)
         store.touch(session.id, now=now)
+        if new_bars > 0:
+            # a replay badge must not survive the data it was checked against
+            store.invalidate_replay(session.id)
         if session.status is PaperStatus.STARTING:
             store.set_status(session.id, PaperStatus.RUNNING)
 
