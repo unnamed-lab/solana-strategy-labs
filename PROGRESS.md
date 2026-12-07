@@ -4,7 +4,7 @@ Updated 7 Dec 2026. A fresh session should be able to resume from this file alon
 
 ## State
 
-`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 559 tests, secret scan, boundary check. The `web/` half of the check is red in the other lane's uncommitted work, not in this one. Nothing is pushed.
+`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 572 tests, secret scan, boundary check. The `web/` half of the check is red in the other lane's uncommitted work, not in this one. Nothing is pushed.
 
 The HTTP surface now exists for everything except paper sessions, wallet sign-in and anchoring. `POST /api/runs`, the runs list and detail, trades, equity, intents, risk events, both exports, reproduce, and the reference reads (health, the indicator registry, risk presets, universes, pools, candles) all serve the shapes the web contract validates. A run created over HTTP on the demo's 23 real pools produced the same result hash as the CLI run (`714c03a61abf`), which is the proof that the two entry points cannot drift: both call `engine/runner`. Two contract mismatches remain on the read routes and are written up in `web/BACKEND-REPLIES.md`: the required `fixture` marker on documents about real data, and the portfolio `allocation` document carrying `declaration` and `symbols`. The risk engine now enforces the daily and weekly loss limits, halts at the configured drawdown and logs every decision to `risk_events`, so the risk screen has real rows instead of an empty list.
 
@@ -165,7 +165,7 @@ commit as the code, so this file stays the resume point.
 - [x] M6c bar sync and the fold
 - [x] M6d paper routes and `pnpm worker`
 - [x] M6e restart, duplicate and replay-parity tests
-- [ ] M7a SIWS nonce, verify and session cookie
+- [x] M7a SIWS nonce, verify and session cookie
 - [ ] M7b saved strategies per address
 - [ ] M7c anchor prepare, confirm and verify
 - [ ] M7d one devnet and one mainnet anchor recorded
@@ -179,9 +179,11 @@ commit as the code, so this file stays the resume point.
 
 - Paper trading (7 Dec, M6c to M6e): `paper/sync.py` asks only for the interval a session is missing and filters anything not yet settled, so a session's snapshot cannot contain a forming bar. `paper/service.py` owns create, pause, resume, kill and verify; `api/paper.py` serves the six routes the Paper screen calls; `strategy_lab/worker.py` ticks every session that can move, ten seconds apart, and `pnpm worker` runs it (or `--once`). Creation copies the cached bars and folds once, with no network call, so a public endpoint cannot spend the Analyst key. The three acceptance tests pass: a three-pool session survives a restart with no duplicate bar, a repeated tick changes nothing, and `verify` recomputes the fold and reports the first changed trade. Proven on real data: a session over 3 real pools folded 1,080 bars and 2 trades, reported `STALE_FEED` because the demo cache is two days old, and verified exactly. `pnpm worker --once` then spent 3 calls to add 14 settled bars to that session and kept the replay exact; a new bar clears the verification badge, so it can never describe data it did not see. Total spend is 192 calls.
 
+- Sign In With Solana (7 Dec, M7a): `auth/siws.py` builds the message a wallet displays, decodes base58 addresses and verifies an ed25519 signature over exactly the bytes the server issued. `auth/store.py` keeps single-use nonces and session tokens whose sha256 is stored, and burns the nonce in the same transaction that creates the session. `api/auth.py` serves nonce, verify, session and sign-out, sets an httpOnly SameSite=Lax cookie, and answers `{address: null}` rather than 401 when nobody is signed in. Thirteen tests cover the happy path and the five refusals: a message the server never issued, another domain, an expired nonce, a redeemed one, a tampered signature, and a serialised transaction refused before any signature is checked. `cryptography` joins the dependencies for ed25519; nothing in the package can sign.
+
 ## In progress
 
-- M7a next: SIWS nonce, verification and the session cookie. The tree is clean apart from the next task.
+- M7b next: saved strategies per address, then M7c anchor prepare, confirm and verify. The tree is clean apart from the next task.
 
 ## Next actions
 

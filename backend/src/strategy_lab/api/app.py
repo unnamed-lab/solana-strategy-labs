@@ -20,6 +20,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 from strategy_lab import __version__
+from strategy_lab.api.auth import router as auth_router
 from strategy_lab.api.errors import ApiError, api_error_handler, validation_error_handler
 from strategy_lab.api.paper import router as paper_router
 from strategy_lab.api.reference import router as reference_router
@@ -54,3 +55,4 @@ app.add_exception_handler(RequestValidationError, validation_error_handler)
 app.include_router(reference_router)
 app.include_router(runs_router)
 app.include_router(paper_router)
+app.include_router(auth_router)

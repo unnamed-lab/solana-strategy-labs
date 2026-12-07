@@ -126,3 +126,50 @@ These are the only remaining blockers for live mode, in the order they bite.
 - **Pool ids.** Both `solana_<address>` and the bare address are accepted in
   `pool_ids`; everything returned uses the bare address, which is the canonical
   id in the cache.
+
+## Wiring the backend to the frontend
+
+The order below is the one that finds integration bugs while there is still time
+to fix them. Step 3 is the flip; it should happen as soon as the anchor routes
+exist, not after hardening.
+
+1. **Backend routes complete.** After the anchor work, all 26 paths in
+   `web/lib/api/client.ts` exist: health, runs (8), universes (2), pools (2),
+   indicators, risk presets, paper (5), auth (3), anchor (3). Nothing is stubbed
+   and nothing returns a placeholder fixture.
+2. **Contract widening, on the web side.** Four changes unblock live mode:
+   - `fixture` optional on the reference documents (universe, universes, pools,
+     candles, indicators, risk presets, runs list). Live data cannot honestly
+     carry the synthetic marker.
+   - `AllocationDocumentSchema` allows `declaration` and `symbols`, which the
+     manifest needs for the correlated-group limit.
+   - The paper document carries `financing_accrued_usd` and a position row with
+     `mark_price`, `unrealised_pnl_usd`, `stop_price`, `target_price`,
+     `borrowed_usd`, `financing_usd`. It carries `funding: {model: "none"}`
+     because a pool-margin account has no funding payment.
+   - `_proposed` is dropped from the risk presets, which are real configs.
+3. **Environment and processes.** Backend: `pnpm api` on :8000 with
+   `WEB_ORIGIN=http://localhost:3000`, `SIWS_DOMAIN=localhost:3000`,
+   `SOLANA_RPC_URL`, and `DB_PATH` pointing at the seeded database. Web:
+   `API_BASE_URL=http://localhost:8000` and the live mode switch. CORS already
+   allows the web origin with credentials.
+4. **Cookies through the proxy.** If browser code calls the web app's own
+   `/api/*` routes and those proxy to the backend, the proxy has to forward the
+   incoming `Cookie` header and return `Set-Cookie` unchanged. The session cookie
+   is `sslab_session`, httpOnly, SameSite=Lax, so a proxy that drops headers
+   makes sign-in look like it silently failed.
+5. **One pass on the real stack**, in this order: health, run a backtest from the
+   Lab, open Runs, open Universe, create a paper session, pause and kill it,
+   verify it, sign in with a devnet wallet, anchor a run, open the verify route.
+
+### Auth in one paragraph
+
+`POST /api/auth/nonce {address}` returns a message to sign. The server stores it
+with the nonce and only ever accepts those exact bytes back, so an edited domain
+or address is refused as unknown rather than parsed leniently. `POST
+/api/auth/verify {address, signature, message}` checks an ed25519 signature over
+the message against the address as a public key, burns the nonce, and sets the
+cookie. The signature must be base64. `GET /api/auth/session` answers
+`{address: null, expires_at: null}` when nobody is signed in; it never 401s, so a
+screen can render the signed-out state without an error path. Sessions last seven
+days and only the sha256 of the token is stored.
