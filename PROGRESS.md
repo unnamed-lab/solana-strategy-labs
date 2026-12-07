@@ -161,8 +161,8 @@ The plan is `docs/phase-m6-m8-plan.md`. One line per slice, ticked in the same
 commit as the code, so this file stays the resume point.
 
 - [x] M6a kill switch: `kill_at_ts` flattens at the next open, `KILLED` event, tests
-- [ ] M6b paper tables and session store
-- [ ] M6c bar sync and the fold
+- [x] M6b paper tables and session store
+- [ ] M6c bar sync and the fold (fold and tick done, sync outstanding)
 - [ ] M6d paper routes and `pnpm worker`
 - [ ] M6e restart, duplicate and replay-parity tests
 - [ ] M7a SIWS nonce, verify and session cookie
@@ -175,9 +175,11 @@ commit as the code, so this file stays the resume point.
 
 - Kill switch (7 Dec, M6a): `BacktestConfig.kill_at_ts` is the paper session's emergency stop and lives in the engine, not around it. At the first bar at or after the timestamp every open position closes at that bar's open through the normal exit cost, the trade carries `riskHalt`, the monitor records one `killSwitch` event and the state is `KILLED` for the rest of the fold. A pool with no bar at the kill bar leaves on its own next bar, so a kill never invents a price, and an entry staged at the previous close is dropped rather than filled. Default `None` and not part of `result_hash`, so a stored run replayed without it keeps its hash. Seven tests pin the open price, the terminal state, the blocked entries, the portfolio case and the late-kill no-op.
 
+- Paper store and fold (7 Dec, M6b and half of M6c): `paper/models.py` holds the session's inputs as one document and hashes them, `paper/store.py` owns six tables and the one-transaction tick, `paper/fold.py` is the single place that turns a session's bars into trades, equity and a risk log, and `paper/tick.py` folds, decides whether the feed is stale from the newest stored bar, and writes in one transaction. A session's bars are a snapshot in `paper_bars` keyed by `(session, pool, ts)`, so a duplicate is a no-op and re-seeding the shared cache cannot rewrite history. Twelve store tests and thirteen fold and tick tests pin the round trip, the dedupe, the wholesale rewrite, the rollback, the idempotent second tick, the state transitions and the stale band.
+
 ## In progress
 
-- Nothing mid-edit. The tree is clean apart from the next task.
+- M6c: bar sync (`paper/sync.py`) and the routes plus the worker are next. The tree is clean apart from the next task.
 
 ## Next actions
 

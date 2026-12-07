@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -127,6 +127,77 @@ CREATE TABLE IF NOT EXISTS intents (
 );
 
 CREATE INDEX IF NOT EXISTS intents_by_intent ON intents (run_id, intent_id);
+
+CREATE TABLE IF NOT EXISTS paper_sessions (
+  id               TEXT PRIMARY KEY,
+  status           TEXT NOT NULL,
+  config_json      TEXT NOT NULL,
+  strategy_name    TEXT NOT NULL,
+  strategy_version TEXT NOT NULL,
+  created_at       INTEGER NOT NULL,
+  started_at       INTEGER NOT NULL,
+  last_tick_at     INTEGER,
+  paused_at        INTEGER,
+  killed_at        INTEGER,
+  kill_at_ts       INTEGER,
+  error            TEXT
+);
+
+CREATE TABLE IF NOT EXISTS paper_bars (
+  session_id TEXT    NOT NULL,
+  pool_id    TEXT    NOT NULL,
+  ts         INTEGER NOT NULL,
+  o          REAL    NOT NULL,
+  h          REAL    NOT NULL,
+  l          REAL    NOT NULL,
+  c          REAL    NOT NULL,
+  v          REAL    NOT NULL,
+  flags      INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (session_id, pool_id, ts)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS paper_trades (
+  session_id   TEXT    NOT NULL,
+  seq          INTEGER NOT NULL,
+  payload_json TEXT    NOT NULL,
+  PRIMARY KEY (session_id, seq)
+);
+
+CREATE TABLE IF NOT EXISTS paper_equity (
+  session_id TEXT    NOT NULL,
+  ts         INTEGER NOT NULL,
+  cash_usd   REAL    NOT NULL,
+  position_usd REAL  NOT NULL,
+  equity_usd REAL    NOT NULL,
+  PRIMARY KEY (session_id, ts)
+);
+
+CREATE TABLE IF NOT EXISTS paper_risk_events (
+  session_id   TEXT    NOT NULL,
+  seq          INTEGER NOT NULL,
+  payload_json TEXT    NOT NULL,
+  PRIMARY KEY (session_id, seq)
+);
+
+CREATE TABLE IF NOT EXISTS paper_events (
+  session_id TEXT    NOT NULL,
+  seq        INTEGER NOT NULL,
+  ts         INTEGER NOT NULL,
+  kind       TEXT    NOT NULL,
+  message    TEXT    NOT NULL,
+  detail     TEXT,
+  severity   TEXT    NOT NULL,
+  PRIMARY KEY (session_id, seq)
+);
+
+CREATE TABLE IF NOT EXISTS paper_replay (
+  session_id       TEXT PRIMARY KEY,
+  verified         INTEGER NOT NULL,
+  bars             INTEGER NOT NULL,
+  trades           INTEGER NOT NULL,
+  first_difference TEXT,
+  checked_at       INTEGER NOT NULL
+);
 """
 
 
