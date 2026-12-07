@@ -52,7 +52,8 @@ from strategy_lab.engine.decisions import (
 from strategy_lab.engine.metrics import Metrics, compute_metrics
 from strategy_lab.engine.types import EquityPoint, ExitReason, Position, PositionSide, Trade
 from strategy_lab.ingest.models import Candle
-from strategy_lab.risk.config import AmbiguousBarPolicy, MarketMode, RiskConfig
+from strategy_lab.risk.config import AmbiguousBarPolicy, MarketMode, RiskConfig, RiskState
+from strategy_lab.risk.events import RiskEvent, RiskMonitor
 from strategy_lab.risk.portfolio import PortfolioState
 from strategy_lab.risk.sizing import (
     SizingDecision,
@@ -81,7 +82,7 @@ __all__ = [
     "run_portfolio",
 ]
 
-ENGINE_VERSION = "0.7.0"
+ENGINE_VERSION = "0.8.0"
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,6 +149,8 @@ class BacktestResult:
     end_ts: int | None
     pool_ids: tuple[str, ...] = ()
     allocation: tuple[AllocationRow, ...] = ()
+    risk_events: tuple[RiskEvent, ...] = ()
+    risk_state: RiskState = RiskState.ACTIVE
 
     def result_hash(self) -> str:
         payload: dict[str, Any] = {
@@ -283,6 +286,18 @@ def _effective_stop(state: _State) -> float | None:
         return None
     side = state.position.side if state.position is not None else PositionSide.LONG
     return max(levels) if side is PositionSide.LONG else min(levels)
+
+
+def _risk_equity(cash_usd: float, runtime: _PoolRuntime, bar: Candle) -> float:
+    """Equity at this bar's close, before the close phase decides anything.
+
+    The risk controls read the number this bar produced, not the previous close,
+    so a breach is caught on the bar that caused it. The pool-ended forced close
+    runs after this, which is why the final marked point can differ from the value
+    the last risk check saw.
+    """
+    position = runtime.state.position
+    return cash_usd + (_position_value(position, bar.c) if position is not None else 0.0)
 
 
 def _position_value(position: Position, mark: float) -> float:
@@ -867,8 +882,16 @@ def _close_phase(
     is_last: bool,
     trades: list[Trade],
     decisions: list[EntryDecision],
+    halted: bool = False,
+    risk_state: RiskState = RiskState.ACTIVE,
 ) -> float:
-    """Evaluate exits and entries at the close, and end a pool that ran out of bars."""
+    """Evaluate exits and entries at the close, and end a pool that ran out of bars.
+
+    `halted` blocks new entries and nothing else: a stop armed inside the bar has
+    already been checked, and a position is never force-closed by a halt. A signal
+    that fires while halted is recorded as `skippedHalted`, so the log shows the
+    entry the account refused instead of pretending the strategy never asked.
+    """
     state = runtime.state
     compiled = runtime.compiled
     stops = compiled.strategy.stops
@@ -898,7 +921,22 @@ def _close_phase(
     elif state.position is None:
         long_signal = compiled.entry_at(index) is True
         short_signal = compiled.short_entry_at(index) is True
-        if long_signal and short_signal:
+        if halted and (long_signal or short_signal):
+            for kind, fired in (("long", long_signal), ("short", short_signal)):
+                if not fired:
+                    continue
+                intent_id = runtime.ledger.propose(
+                    kind=IntentKind.ENTRY,
+                    ts=bar.ts,
+                    index=index,
+                    detail=f"{kind} entry signalled while the account was {risk_state.value}",
+                )
+                runtime.ledger.decide(
+                    intent_id,
+                    reason=TerminalReason.SKIPPED_HALTED,
+                    detail=f"the account is {risk_state.value}, so no entry was taken",
+                )
+        elif long_signal and short_signal:
             # Two opposite signals on one close is not a preference to guess at.
             # No position is taken, and the refusal is recorded like any other.
             decisions.append(
@@ -1042,6 +1080,7 @@ def _liquidation_check(
     account: _Account,
     settings: BacktestConfig,
     trades: list[Trade],
+    monitor: RiskMonitor | None = None,
 ) -> float:
     """Cross-margin maintenance check at this bar's adverse extreme.
 
@@ -1128,6 +1167,14 @@ def _liquidation_check(
         _clear(runtime.state)
         runtime.state.pending_exit = None
         released += cash_delta
+        if monitor is not None:
+            monitor.liquidation(
+                ts=bar.ts,
+                pool_id=runtime.pool_id,
+                equity_usd=equity_at_extreme,
+                maintenance_usd=maintenance,
+                gross_usd=gross_at_extreme,
+            )
     return released
 
 
@@ -1148,6 +1195,7 @@ def run_compiled(
     equity: list[EquityPoint] = []
     decisions: list[EntryDecision] = []
     high_water = settings.initial_equity_usd
+    monitor = RiskMonitor(settings.risk, initial_equity_usd=settings.initial_equity_usd)
 
     for index, bar in enumerate(bars):
         held_at_open = runtime.state.position is not None
@@ -1182,7 +1230,12 @@ def run_compiled(
         active = {pool_id: (bar, index)}
         if settings.risk.liquidation_before_stop:
             account.cash += _liquidation_check(
-                [runtime], active=active, account=account, settings=settings, trades=trades
+                [runtime],
+                active=active,
+                account=account,
+                settings=settings,
+                trades=trades,
+                monitor=monitor,
             )
             account.cash += _check_stops(
                 runtime, bar=bar, index=index, settings=settings, trades=trades
@@ -1192,10 +1245,21 @@ def run_compiled(
                 runtime, bar=bar, index=index, settings=settings, trades=trades
             )
             account.cash += _liquidation_check(
-                [runtime], active=active, account=account, settings=settings, trades=trades
+                [runtime],
+                active=active,
+                account=account,
+                settings=settings,
+                trades=trades,
+                monitor=monitor,
             )
         _update_trailing(runtime, bar=bar, index=index)
         account.cash += _accrue_financing(runtime, bar=bar, settings=settings)
+        risk_equity = _risk_equity(account.cash, runtime, bar)
+        monitor.observe(
+            ts=bar.ts,
+            equity_usd=risk_equity,
+            high_water_usd=max(high_water, risk_equity),
+        )
         account.cash += _close_phase(
             runtime,
             bar=bar,
@@ -1204,6 +1268,8 @@ def run_compiled(
             is_last=(index == len(bars) - 1),
             trades=trades,
             decisions=decisions,
+            halted=not monitor.can_enter(),
+            risk_state=monitor.state,
         )
 
         position_value = (
@@ -1255,6 +1321,8 @@ def run_compiled(
         end_ts=bars[-1].ts if bars else None,
         pool_ids=(pool_id,),
         allocation=(),
+        risk_events=monitor.events,
+        risk_state=monitor.state,
     )
 
 
@@ -1318,6 +1386,7 @@ def run_portfolio(
     allocation_rows: list[AllocationRow] = []
     high_water = settings.initial_equity_usd
     bars_in_market = 0
+    monitor = RiskMonitor(settings.risk, initial_equity_usd=settings.initial_equity_usd)
 
     for ts, active in timeline:
         in_market_at_open = any(runtime.state.position is not None for runtime in runtimes)
@@ -1389,6 +1458,7 @@ def run_portfolio(
                 account=account,
                 settings=settings,
                 trades=trades,
+                monitor=monitor,
             )
             for runtime, bar, index in active:
                 account.cash += _check_stops(
@@ -1405,11 +1475,22 @@ def run_portfolio(
                 account=account,
                 settings=settings,
                 trades=trades,
+                monitor=monitor,
             )
         for runtime, bar, index in active:
             _update_trailing(runtime, bar=bar, index=index)
         for runtime, bar, _index in active:
             account.cash += _accrue_financing(runtime, bar=bar, settings=settings)
+        # Mark each active pool at the close this bar produced, so the risk
+        # controls read this bar and not the one before it.
+        for runtime, bar, _index in active:
+            runtime.last_close = bar.c
+        risk_equity = account.cash + _marked_positions(runtimes)
+        monitor.observe(
+            ts=ts,
+            equity_usd=risk_equity,
+            high_water_usd=max(high_water, risk_equity),
+        )
         for runtime, bar, index in active:
             account.cash += _close_phase(
                 runtime,
@@ -1419,10 +1500,10 @@ def run_portfolio(
                 is_last=(index == len(runtime.bars) - 1),
                 trades=trades,
                 decisions=decisions,
+                halted=not monitor.can_enter(),
+                risk_state=monitor.state,
             )
 
-        for runtime, bar, _index in active:
-            runtime.last_close = bar.c
         position_value = _marked_positions(runtimes)
         marked = account.cash + position_value
         high_water = max(high_water, marked)
@@ -1470,6 +1551,8 @@ def run_portfolio(
         end_ts=timeline[-1][0] if timeline else None,
         pool_ids=tuple(sorted(runtime.pool_id for runtime in runtimes)),
         allocation=tuple(allocation_rows),
+        risk_events=monitor.events,
+        risk_state=monitor.state,
     )
 
 

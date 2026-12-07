@@ -96,12 +96,14 @@ def risk_presets() -> dict[str, Any]:
         "provenance": "risk/config.py, validated by RiskConfig",
         "presets": [
             {
-                "name": spot.profile,
+                "id": spot.profile,
+                "name": "Conservative",
                 "description": "Long only, one times, the shipped default.",
                 "config": risk_config_document(spot),
             },
             {
-                "name": "margin-three-times",
+                "id": "margin-three-times",
+                "name": "Margin, three times",
                 "description": "Cross margin up to three times, long and short.",
                 "config": risk_config_document(
                     RiskConfig(
@@ -113,7 +115,8 @@ def risk_presets() -> dict[str, Any]:
                 ),
             },
             {
-                "name": "halted-at-five-percent",
+                "id": "halted-at-five-percent",
+                "name": "Drawdown halt",
                 "description": "Spot with a five percent drawdown halt, for a stressed run.",
                 "config": risk_config_document(
                     RiskConfig(profile="halted-at-five-percent", max_drawdown_pct=5.0)

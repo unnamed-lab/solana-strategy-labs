@@ -258,14 +258,34 @@ def get_intents(run_id: str, store: StoreDep) -> dict[str, Any]:
 
 @router.get("/{run_id}/risk-events")
 def get_risk_events(run_id: str, store: StoreDep) -> dict[str, Any]:
-    """Empty until the engine writes risk events.
+    """The halt log, and the state the run ended in.
 
-    The column and the contract exist; the engine has no halt, kill or refusal
-    event to report yet, so the honest answer is an empty list and a null state
-    rather than a green ACTIVE badge nobody computed.
+    A run stored before the halt engine landed never evaluated a state, so its
+    state is null rather than `ACTIVE`: claiming a run was active would credit it
+    with a check it never made.
     """
     stored = _require(store, run_id)
-    return {"run_id": stored.run_id, "state": None, "events": []}
+    events = list(stored.risk_events)
+    state: str | None
+    if events:
+        state = events[-1].get("state_after")
+    elif _supports_halts(stored.manifest.engine_version):
+        state = "ACTIVE"
+    else:
+        state = None
+    return {"run_id": stored.run_id, "state": state, "events": events}
+
+
+def _supports_halts(engine_version: str) -> bool:
+    """Versions before 0.8.0 never evaluated the halt state machine."""
+
+    def parts(text: str) -> tuple[int, ...]:
+        try:
+            return tuple(int(part) for part in text.split("."))
+        except ValueError:
+            return (0,)
+
+    return parts(engine_version) >= (0, 8, 0)
 
 
 @router.post("/{run_id}/reproduce")

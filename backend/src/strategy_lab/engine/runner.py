@@ -43,6 +43,7 @@ from strategy_lab.engine.splits import SplitConfig, split_report
 from strategy_lab.ingest.client import candle_checksum
 from strategy_lab.ingest.models import Candle, Timeframe
 from strategy_lab.risk.config import RiskConfig
+from strategy_lab.risk.events import RiskEvent
 from strategy_lab.strategy.schema import Strategy
 
 __all__ = ["RunOutcome", "candle_quality", "portfolio_run", "single_pool_run"]
@@ -56,6 +57,7 @@ class RunOutcome:
     payload: dict[str, Any]
     quality: dict[str, dict[str, object]]
     sensitivity: tuple[CostSensitivityRow, ...] = ()
+    risk_events: tuple[RiskEvent, ...] = ()
 
 
 def candle_quality(candles: Sequence[Candle], timeframe: Timeframe) -> dict[str, object]:
@@ -283,7 +285,14 @@ def _record(
     payload = result_payload(result)
     payload["splits"] = segments
     payload["cost_sensitivity"] = sensitivity_document(rows)
-    store.save(run_id, manifest, payload, owner=owner)
+    events = result.risk_events
+    store.save(
+        run_id,
+        manifest,
+        payload,
+        owner=owner,
+        risk_events=[event.document(run_id=run_id) for event in events],
+    )
     return RunOutcome(
         run_id=run_id,
         manifest=manifest,
@@ -291,6 +300,7 @@ def _record(
         payload=payload,
         quality=quality,
         sensitivity=rows,
+        risk_events=events,
     )
 
 

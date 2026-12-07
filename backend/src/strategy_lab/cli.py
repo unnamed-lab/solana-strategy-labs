@@ -465,6 +465,12 @@ def _backtest(args: argparse.Namespace) -> int:
     print(f"  {summary_line(payload)}")
     if result.ambiguous_bars:
         print(f"  {result.ambiguous_bars} bar(s) touched both stop and target, stop assumed first")
+    if result.risk_events:
+        print(f"  risk: {result.risk_state.value}, {len(result.risk_events)} event(s)")
+        for event in result.risk_events:
+            print(f"    {event.ts}  {event.rule}  {event.action}  {event.detail}")
+    else:
+        print(f"  risk: {result.risk_state.value}, no halt fired")
     _print_segments(payload)
     if outcome.sensitivity:
         print("  cost sensitivity, same run replayed:")

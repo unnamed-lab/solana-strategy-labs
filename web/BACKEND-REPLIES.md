@@ -20,12 +20,12 @@ registry, so a screen can render with no network and no CoinGecko call.
 | `GET /api/runs/{id}/trades?limit=&offset=` | `{run_id, total, truncated, trades}`. |
 | `GET /api/runs/{id}/equity?max_points=` | `{run_id, downsampled, points}`. Every kept point is a real bar and the last point is always the real last bar. |
 | `GET /api/runs/{id}/intents` | `{run_id, intents}`. |
-| `GET /api/runs/{id}/risk-events` | `{run_id, state: null, events: []}`. See below. |
+| `GET /api/runs/{id}/risk-events` | `{run_id, state, events}`. Real halt rows; see below. |
 | `POST` and `GET /api/runs/{id}/reproduce` | `{run_id, match, stored_hash, replayed_hash, first_difference, message}`. Both verbs, so the client can keep calling it as a POST. |
 | `GET /api/runs/{id}/export?format=csv\|json` | `{run_id, format, filename, content_type, body}`. The CSV is the trade table, built from the stored payload. |
 | `GET /api/runs/{id}/export/equity` | The same envelope for the marked curve. |
 | `GET /api/indicators` | `{provenance, indicators}` from the engine's registry, `component_outputs` included. |
-| `GET /api/risk-presets` | `{provenance, presets}` where every `config` is a validated `RiskConfig`. |
+| `GET /api/risk-presets` | `{provenance, presets}` with `id`, `name`, `description` and a validated `RiskConfig` per preset. |
 | `GET /api/universes?limit=` | `{provenance, universes}` with `alive` and `dead` per universe. |
 | `GET /api/universe?universe_id=` | The frozen universe and its pools, each with `last_bar_ts`, `status` and `died_at`. The latest universe when no id is given. |
 | `GET /api/pools?timeframe=` | `{provenance, pools}` with `last_bar_ts`, `status` and `died_at`. |
@@ -40,11 +40,13 @@ so `strategy.entry` arrives as `strategy.entry`.
 ## Proof it is the same engine
 
 A run created over HTTP on the demo's 23 real pools, with the committed
-`ema-crossover` fixture at 3x, produced manifest hash and result hash
-`ba783f72286c...` exactly: the same hashes the CLI produced on 7 Dec
-(`run_b9d6b54a70674c76`), and `POST /api/runs/{id}/reproduce` then answered
-`match: true`. The two entry points cannot drift, because both call
-`engine/runner`.
+`ema-crossover` fixture at 3x, produced result hash `714c03a61abf` exactly: the
+same hash the CLI produced on 7 Dec (`run_6b3af3662526a887` for the CLI,
+`run_b3c25abe06342d5a` for the API), and `POST /api/runs/{id}/reproduce` then
+answered `match: true`. The two entry points cannot drift, because both call
+`engine/runner`. The engine is 0.8.0, which added the halt state machine, so the
+hash differs from the 0.7.0 run of the same data: the numbers did not move, the
+engine version is part of the hash.
 
 ## Where the contract still disagrees with the engine
 
@@ -98,9 +100,16 @@ These are the only remaining blockers for live mode, in the order they bite.
   run is linked to a universe only when exactly one frozen universe has the same
   pool set; otherwise it is `null`, because naming one of two identical universes
   would be a guess.
-- **`risk-events` is empty and `state` is `null`** until the engine writes risk
-  events. The engine has no halt, kill or refusal event to report yet. An
-  `ACTIVE` badge would be a claim nobody computed.
+- **`risk-events` now carries real rows.** The engine enforces the daily loss
+  limit, the weekly loss limit and the drawdown halt, and logs every decision with
+  `rule`, `observed`, `limit`, `action` and `state_after`. `state` is the state the
+  run ended in, read from the last event; a run that never halted returns `ACTIVE`
+  with an empty list. Two states are deliberately absent from backtests:
+  `STALE_FEED` and `KILLED` belong to the paper loop, so a backtest never reports
+  them. A run stored before engine 0.8.0 returns `state: null`, because its engine
+  never evaluated a halt and claiming `ACTIVE` would credit it with a check it
+  never made. A refused entry appears twice on purpose: once as a `skippedHalted`
+  intent in `/intents`, and once in the run's `risk_events`.
 - **`anchored` is false and `anchor_signature` is null** on every summary: no
   transaction has been anchored yet. M7 replaces this with a lookup.
 - **Three requests are refused** rather than silently changed: `direction:

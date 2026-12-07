@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -27,6 +28,7 @@ class StoredRun:
     manifest: Manifest
     result: dict[str, Any]
     status: str
+    risk_events: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,8 +63,16 @@ class RunStore:
         result: dict[str, Any],
         *,
         owner: str | None = None,
+        risk_events: Sequence[Mapping[str, Any]] = (),
     ) -> None:
-        """Write a finished run, its trades and its equity in one transaction."""
+        """Write a finished run, its trades, its equity and its risk log at once.
+
+        The risk log is stored beside the run rather than inside `result_json`
+        because the result document is a fixed contract with the dashboard, and a
+        halt that suppressed an entry is provenance the screen reads from its own
+        route. It is written in the same transaction: a run whose halts were lost
+        would replay as a different run.
+        """
         try:
             self._db.execute("BEGIN")
             self._db.execute(
@@ -99,6 +109,15 @@ class RunStore:
                 self._db.execute(
                     "INSERT INTO equity_points (run_id, ts, equity) VALUES (?, ?, ?)",
                     (run_id, int(point["ts"]), float(point["equity_usd"])),
+                )
+            for seq, event in enumerate(risk_events):
+                self._db.execute(
+                    "INSERT INTO risk_events (run_id, seq, payload_json) VALUES (?, ?, ?)",
+                    (
+                        run_id,
+                        seq,
+                        json.dumps(dict(event), sort_keys=True, ensure_ascii=True),
+                    ),
                 )
             for seq, intent in enumerate(result.get("intents", [])):
                 self._db.execute(
@@ -140,11 +159,19 @@ class RunStore:
         result = json.loads(str(raw_result))
         if not isinstance(result, dict):
             raise ValueError(f"run {run_id} has a malformed result")
+        events = tuple(
+            json.loads(str(event_row["payload_json"]))
+            for event_row in self._db.execute(
+                "SELECT payload_json FROM risk_events WHERE run_id = ? ORDER BY seq",
+                (run_id,),
+            ).fetchall()
+        )
         return StoredRun(
             run_id=str(row["id"]),
             manifest=manifest,
             result=result,
             status=str(row["status"]),
+            risk_events=events,
         )
 
     def recent(self, *, limit: int = 20) -> list[tuple[str, int, str, str | None]]:

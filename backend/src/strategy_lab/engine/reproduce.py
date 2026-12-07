@@ -13,7 +13,7 @@ replay that reproduces the hash but not the table has still drifted.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -200,6 +200,17 @@ def reproduce_run(
             message="The result is identical but its derived tables are not",
             first_divergence=extras_divergence,
         )
+
+    events_divergence = _event_divergence(stored.risk_events, fresh, run_id=run_id)
+    if events_divergence is not None:
+        return ReproduceReport(
+            ok=False,
+            run_id=run_id,
+            stored_hash=stored_hash,
+            recomputed_hash=recomputed,
+            message="The result is identical but its risk event log is not",
+            first_divergence=events_divergence,
+        )
     return ReproduceReport(
         ok=True,
         run_id=run_id,
@@ -207,6 +218,29 @@ def reproduce_run(
         recomputed_hash=recomputed,
         message=f"Reproduced exactly from cache, hash {stored_hash[:12]}",
     )
+
+
+def _event_divergence(
+    stored: Sequence[Mapping[str, Any]],
+    fresh: BacktestResult,
+    *,
+    run_id: str,
+) -> str | None:
+    """The log is a function of the bars and the config, both already hashed.
+
+    It is not part of `result_hash`, so a replay that agrees on every trade and
+    still writes a different halt would otherwise pass. Checking it here keeps the
+    claim that a stored run is the run that happened.
+    """
+    expected = [event.document(run_id=run_id) for event in fresh.risk_events]
+    if len(stored) != len(expected):
+        return f"risk events stored {len(stored)} -> replayed {len(expected)}"
+    for index, (was, now) in enumerate(zip(stored, expected, strict=True)):
+        if dict(was) != now:
+            differing = sorted(key for key in now if was.get(key) != now[key])
+            listed = ", ".join(differing) if differing else "fields the store does not carry"
+            return f"risk event {index} differs on {listed}"
+    return None
 
 
 def _split_config(validation: dict[str, Any]) -> SplitConfig | None:

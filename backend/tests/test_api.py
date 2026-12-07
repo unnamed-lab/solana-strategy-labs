@@ -386,7 +386,7 @@ def test_equity_downsampling_keeps_the_last_bar(client: TestClient) -> None:
     assert small["points"][-1] == full[-1]
 
 
-def test_risk_events_are_empty_until_the_engine_writes_them(client: TestClient) -> None:
+def test_risk_events_report_the_state_the_engine_ended_in(client: TestClient) -> None:
     # given
     run_id = _create(client)
 
@@ -394,7 +394,27 @@ def test_risk_events_are_empty_until_the_engine_writes_them(client: TestClient) 
     body = client.get(f"/api/runs/{run_id}/risk-events").json()
 
     # then
-    assert body == {"run_id": run_id, "state": None, "events": []}
+    assert body == {"run_id": run_id, "state": "ACTIVE", "events": []}
+
+
+def test_a_halting_run_serves_its_risk_log(client: TestClient) -> None:
+    # given
+    body = _body(
+        risk={
+            "daily_loss_limit_pct": 50.0,
+            "weekly_loss_limit_pct": 50.0,
+            "max_drawdown_pct": 0.01,
+        }
+    )
+
+    # when
+    run_id = client.post("/api/runs", json=body).json()["run_id"]
+    log = client.get(f"/api/runs/{run_id}/risk-events").json()
+
+    # then
+    assert log["state"] == "DRAWDOWN_HALTED"
+    assert [event["rule"] for event in log["events"]][-1] == "drawdownHalt"
+    assert all(event["run_id"] == run_id for event in log["events"])
 
 
 def test_csv_export_carries_the_trade_columns(client: TestClient) -> None:
@@ -524,4 +544,4 @@ def test_risk_presets_are_configs_the_engine_accepts() -> None:
     # then
     assert len(presets) >= 2
     for preset in presets:
-        assert risk_config_from_document(preset["config"]).profile == preset["name"]
+        assert risk_config_from_document(preset["config"]).profile == preset["id"]
