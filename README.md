@@ -21,6 +21,7 @@ Built in public during the Superteam x CoinGecko "Long Tail" hackathon, from
 | Account models: spot and a synthetic margin account (long or short, carry, liquidation) | Built, tested offline; a margin portfolio run replays exactly |
 | Run registry: manifest, stored trades and equity, `reproduce` | Built; a real-data run reproduced from cache |
 | Splits, cost sensitivity, portfolio runs through the runner and CLI | Built, tested offline |
+| HTTP API: runs, exports, reproduce, indicators, universes, pools | Built and tested; a run created over HTTP produced the same hashes as the CLI |
 | Paper trading loop, dashboard, wallet sign-in, onchain anchoring | Not started |
 
 There are no performance numbers in this README yet, and there will be none that
@@ -38,11 +39,20 @@ pnpm budget         # what the ledger says you have spent
 pnpm cli backtest --strategy fixtures/strategies/ema-trend-pullback.json --pool <address>
 pnpm cli backtest --strategy fixtures/strategies/ema-trend-pullback.json --pool <a> --pool <b> --market-mode margin --max-leverage 3   # one cash account
 pnpm cli reproduce <runId>   # re-runs from cache, asserts the result hash
+pnpm api            # FastAPI on :8000, docs at /docs
 ```
 
 `pnpm universe` and `pnpm seed` print the planned API call count and stop. Add
 `--yes` to spend it. Nothing is fetched without a key; the client can replay
 recorded responses with `--offline`.
+
+The API serves the same runs the CLI writes: `POST /api/runs` takes a strategy
+document with a universe or an explicit pool list, and an `id` from the response
+opens every read route, from trades and the marked equity curve to the JSON and
+CSV exports and `POST /api/runs/{id}/reproduce`. It is read-mostly: nothing
+places an order and there is no venue credential anywhere in the service. A run
+needs bars in the local cache, so `GET /api/pools?timeframe=15m` is the honest
+way to ask which pools are ready.
 
 ## How the CoinGecko API is used
 

@@ -1,0 +1,333 @@
+"""The run surface: create a backtest, read it back, replay it, export it.
+
+Creation always goes through `engine/runner`, so the API cannot produce a run the
+CLI could not produce. Everything a route returns is the stored document, not a
+re-computed summary, because a screen that shows a different number from the
+manifest is worse than a screen that shows nothing.
+
+A run is synchronous. A single-pool run over a few thousand bars takes well under
+a second and a portfolio run a few seconds, `POST /api/runs` holds the request
+until the store commits, and `GET /api/runs/{id}/status` exists for a client that
+prefers to poll. There is no job queue to restart, lose or half-fill.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Query
+
+from strategy_lab.api.build import (
+    allocation_for,
+    costs_for,
+    resolve_pools,
+    risk_config_for,
+    split_for,
+)
+from strategy_lab.api.deps import CacheDep, StoreDep
+from strategy_lab.api.errors import ApiError
+from strategy_lab.api.schemas import CreateRunRequest
+from strategy_lab.engine.manifest import Manifest, risk_config_from_document
+from strategy_lab.engine.report import equity_csv_from_payload, trades_csv_from_payload
+from strategy_lab.engine.reproduce import reproduce_run
+from strategy_lab.engine.runner import portfolio_run, single_pool_run
+from strategy_lab.engine.runstore import RunRow, StoredRun
+from strategy_lab.ingest.cache import CandleCache
+from strategy_lab.strategy.schema import Strategy
+
+__all__ = ["router"]
+
+router = APIRouter(prefix="/api/runs", tags=["runs"])
+
+_STORED_TO_WIRE_STATUS = {
+    "complete": "succeeded",
+    "failed": "failed",
+}
+
+
+def _wire_status(stored: str) -> str:
+    return _STORED_TO_WIRE_STATUS.get(stored, "failed")
+
+
+def _require(store: StoreDep, run_id: str) -> StoredRun:
+    stored = store.get(run_id)
+    if stored is None:
+        raise ApiError(404, "not_found", f"No run with id {run_id}.")
+    return stored
+
+
+def _load_manifest(raw: str) -> Manifest:
+    try:
+        return Manifest.from_json(raw)
+    except Exception as exc:
+        raise ApiError(
+            500,
+            "corrupt_run",
+            "A stored run has an unreadable manifest, so its summary cannot be trusted.",
+        ) from exc
+
+
+def _summary(row: RunRow, manifest: Manifest, universe_id: str | None) -> dict[str, Any]:
+    """One history row, read from the manifest the run actually used."""
+    strategy = Strategy.model_validate_json(manifest.strategy)
+    risk = risk_config_from_document(manifest.risk_config)
+    direction = "long" if strategy.short_entry is None or not risk.allow_short else "both"
+
+    out_of_sample: float | None = None
+    if row.splits_json is not None:
+        splits = json.loads(row.splits_json)
+        for segment in splits.get("segments", []):
+            if segment.get("name") == "outOfSample":
+                out_of_sample = float(segment["total_return"])
+                break
+
+    return {
+        "id": row.run_id,
+        "created_at": row.started_at,
+        "strategy_name": strategy.name,
+        "strategy_version": strategy.version,
+        # The configured maximum, not a realised average: a leverage of 3 that
+        # never borrowed reports 3 here and the trades show what was borrowed.
+        "leverage": risk.max_leverage,
+        "direction": direction,
+        "universe_id": universe_id,
+        "universe_hash": row.universe_hash,
+        "result_hash": row.result_hash if row.result_hash is not None else manifest.result_hash,
+        "total_return": 0.0 if row.total_return is None else row.total_return,
+        "max_drawdown_fraction": (
+            0.0 if row.max_drawdown_fraction is None else row.max_drawdown_fraction
+        ),
+        "out_of_sample_return": out_of_sample,
+        "liquidation_count": row.liquidation_count,
+        # Nothing has been anchored yet: the memo transaction lands in M7, and
+        # until the signature is in the store this stays false rather than
+        # optimistic.
+        "anchored": False,
+        "anchor_signature": None,
+        "status": _wire_status(row.status),
+    }
+
+
+@router.post("")
+def create_run(request: CreateRunRequest, cache: CacheDep, store: StoreDep) -> dict[str, Any]:
+    """Run a strategy over cached bars and record it.
+
+    `label` is refused while nothing stores it. A label that is accepted and then
+    dropped is a field the user typed into a void, which is worse than a 422 that
+    says so.
+    """
+    if request.label is not None:
+        raise ApiError(
+            422,
+            "not_implemented",
+            (
+                "Run labels are not stored yet, so a label would be silently lost. "
+                "Leave it out until the runs table carries it."
+            ),
+            [{"path": "label", "message": "not implemented"}],
+        )
+
+    risk = risk_config_for(request)
+    costs = costs_for(request)
+    split = split_for(request)
+    specs = resolve_pools(request, cache)
+
+    try:
+        if len(specs) == 1:
+            only = specs[0]
+            outcome = single_pool_run(
+                strategy=request.strategy,
+                pool_id=only.pool_id,
+                candles=only.candles,
+                store=store,
+                initial_equity_usd=request.initial_equity_usd,
+                costs=costs,
+                risk=risk,
+                allocation=allocation_for(),
+                split=split,
+            )
+        else:
+            outcome = portfolio_run(
+                strategy=request.strategy,
+                pools=specs,
+                store=store,
+                initial_equity_usd=request.initial_equity_usd,
+                costs=costs,
+                risk=risk,
+                allocation=allocation_for(),
+                split=split,
+            )
+    except ValueError as exc:
+        raise ApiError(422, "run_refused", f"The engine refused this run: {exc}") from exc
+
+    return {"run_id": outcome.run_id, "status": "succeeded"}
+
+
+@router.get("")
+def list_runs(
+    store: StoreDep,
+    cache: CacheDep,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> dict[str, Any]:
+    rows = store.list_rows(limit=limit, offset=offset)
+    by_pools = cache.universe_id_by_pool_set()
+    summaries = []
+    for row in rows:
+        manifest = _load_manifest(row.manifest_json)
+        pools = frozenset(str(pool_id) for pool_id in manifest.allocation.get("pool_ids", []))
+        summaries.append(_summary(row, manifest, by_pools.get(pools)))
+    return {"runs": summaries}
+
+
+@router.get("/{run_id}")
+def get_run(run_id: str, store: StoreDep) -> dict[str, Any]:
+    stored = _require(store, run_id)
+    return {
+        "run_id": stored.run_id,
+        "manifest": stored.manifest.model_dump(mode="json"),
+        "result": stored.result,
+    }
+
+
+@router.get("/{run_id}/status")
+def get_run_status(run_id: str, store: StoreDep) -> dict[str, Any]:
+    stored = _require(store, run_id)
+    status = _wire_status(stored.status)
+    return {
+        "run_id": stored.run_id,
+        "status": status,
+        "progress": 1.0 if status == "succeeded" else 0.0,
+        "message": None if status == "succeeded" else "The run did not finish.",
+        "result_hash": None if status == "failed" else stored.manifest.result_hash,
+        "error": None if status == "succeeded" else "The run did not finish.",
+    }
+
+
+@router.get("/{run_id}/trades")
+def get_trades(
+    run_id: str,
+    store: StoreDep,
+    limit: Annotated[int, Query(ge=1, le=5000)] = 500,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> dict[str, Any]:
+    stored = _require(store, run_id)
+    trades = stored.result.get("trades", [])
+    page = trades[offset : offset + limit]
+    return {
+        "run_id": stored.run_id,
+        "total": len(trades),
+        "truncated": offset > 0 or offset + len(page) < len(trades),
+        "trades": page,
+    }
+
+
+def _downsample(points: list[dict[str, Any]], max_points: int) -> tuple[list[dict[str, Any]], bool]:
+    """Keep the shape of the curve, and keep the last point exactly.
+
+    Every kept point is a real bar. The alternative, averaging buckets, would
+    draw a peak the account never had.
+    """
+    if len(points) <= max_points:
+        return points, False
+    step = math.ceil(len(points) / max_points)
+    kept = points[::step]
+    if kept[-1] is not points[-1]:
+        kept.append(points[-1])
+    return kept, True
+
+
+@router.get("/{run_id}/equity")
+def get_equity(
+    run_id: str,
+    store: StoreDep,
+    max_points: Annotated[int, Query(ge=10, le=20_000)] = 2_000,
+) -> dict[str, Any]:
+    stored = _require(store, run_id)
+    points, downsampled = _downsample(list(stored.result.get("equity", [])), max_points)
+    return {"run_id": stored.run_id, "downsampled": downsampled, "points": points}
+
+
+@router.get("/{run_id}/intents")
+def get_intents(run_id: str, store: StoreDep) -> dict[str, Any]:
+    stored = _require(store, run_id)
+    return {"run_id": stored.run_id, "intents": stored.result.get("intents", [])}
+
+
+@router.get("/{run_id}/risk-events")
+def get_risk_events(run_id: str, store: StoreDep) -> dict[str, Any]:
+    """Empty until the engine writes risk events.
+
+    The column and the contract exist; the engine has no halt, kill or refusal
+    event to report yet, so the honest answer is an empty list and a null state
+    rather than a green ACTIVE badge nobody computed.
+    """
+    stored = _require(store, run_id)
+    return {"run_id": stored.run_id, "state": None, "events": []}
+
+
+@router.post("/{run_id}/reproduce")
+def post_reproduce(run_id: str, store: StoreDep, cache: CacheDep) -> dict[str, Any]:
+    return _reproduce(run_id, store, cache)
+
+
+@router.get("/{run_id}/reproduce")
+def get_reproduce(run_id: str, store: StoreDep, cache: CacheDep) -> dict[str, Any]:
+    """The web client calls reproduce as a POST; the CLI reads it as a GET."""
+    return _reproduce(run_id, store, cache)
+
+
+def _reproduce(run_id: str, store: StoreDep, cache: CandleCache) -> dict[str, Any]:
+    _require(store, run_id)
+    report = reproduce_run(run_id, store=store, cache=cache)
+    return {
+        "run_id": report.run_id,
+        "match": report.ok,
+        "stored_hash": report.stored_hash,
+        "replayed_hash": report.recomputed_hash,
+        "first_difference": report.first_divergence,
+        "message": report.message,
+    }
+
+
+@router.get("/{run_id}/export")
+def get_export(
+    run_id: str,
+    store: StoreDep,
+    format: Annotated[str, Query(pattern="^(csv|json)$")] = "csv",
+) -> dict[str, Any]:
+    stored = _require(store, run_id)
+    if format == "csv":
+        return {
+            "run_id": stored.run_id,
+            "format": "csv",
+            "filename": f"{stored.run_id}-trades.csv",
+            "content_type": "text/csv",
+            "body": trades_csv_from_payload(stored.result),
+        }
+    envelope = {
+        "run_id": stored.run_id,
+        "manifest": stored.manifest.model_dump(mode="json"),
+        "result": stored.result,
+    }
+    return {
+        "run_id": stored.run_id,
+        "format": "json",
+        "filename": f"{stored.run_id}.json",
+        "content_type": "application/json",
+        "body": json.dumps(envelope, indent=2, ensure_ascii=True),
+    }
+
+
+@router.get("/{run_id}/export/equity")
+def get_equity_export(run_id: str, store: StoreDep) -> dict[str, Any]:
+    stored = _require(store, run_id)
+    return {
+        "run_id": stored.run_id,
+        "format": "csv",
+        "filename": f"{stored.run_id}-equity.csv",
+        "content_type": "text/csv",
+        "body": equity_csv_from_payload(stored.result),
+    }

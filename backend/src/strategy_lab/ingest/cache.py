@@ -263,6 +263,38 @@ class CandleCache:
             created_at=int(row["created_at"]),
         )
 
+    def list_universes(self, *, limit: int = 50) -> list[Universe]:
+        """Newest first, for the universe picker."""
+        rows = self._db.execute(
+            "SELECT id FROM universes ORDER BY created_at DESC, id LIMIT ?",
+            (limit,),
+        ).fetchall()
+        universes = []
+        for row in rows:
+            universe = self.get_universe(str(row["id"]))
+            if universe is not None:
+                universes.append(universe)
+        return universes
+
+    def latest_universe(self) -> Universe | None:
+        rows = self.list_universes(limit=1)
+        return rows[0] if rows else None
+
+    def universe_id_by_pool_set(self) -> dict[frozenset[str], str]:
+        """The universe whose pool set a run covered, where that set is unique.
+
+        A run hashes its pools its own way, so its `universe_hash` is not the
+        frozen universe's hash. The pool set is the honest link: it is unique
+        here or the run is not linked at all, because naming one of two identical
+        universes would be a guess.
+        """
+        rows = self._db.execute("SELECT id, pool_ids_json FROM universes").fetchall()
+        seen: dict[frozenset[str], str | None] = {}
+        for row in rows:
+            pools = frozenset(str(pool_id) for pool_id in json.loads(str(row["pool_ids_json"])))
+            seen[pools] = None if pools in seen else str(row["id"])
+        return {pools: universe_id for pools, universe_id in seen.items() if universe_id}
+
     # Coverage --------------------------------------------------------------
 
     def record_fetch(

@@ -9,12 +9,22 @@ from __future__ import annotations
 
 import csv
 import io
+from collections.abc import Mapping
 from dataclasses import asdict
 from typing import Any
 
 from strategy_lab.engine.loop import BacktestResult
 
-__all__ = ["equity_csv", "result_payload", "summary_line", "trades_csv"]
+__all__ = [
+    "EQUITY_COLUMNS",
+    "TRADE_COLUMNS",
+    "equity_csv",
+    "equity_csv_from_payload",
+    "result_payload",
+    "summary_line",
+    "trades_csv",
+    "trades_csv_from_payload",
+]
 
 TRADE_COLUMNS = (
     "pool_id",
@@ -59,6 +69,25 @@ def result_payload(result: BacktestResult) -> dict[str, Any]:
         "decisions": [asdict(decision) for decision in result.decisions],
         "intents": [asdict(intent) for intent in result.intents],
     }
+
+
+def trades_csv_from_payload(payload: Mapping[str, Any]) -> str:
+    """The stored payload, so an export cannot disagree with the run it exports."""
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=list(TRADE_COLUMNS), lineterminator="\n")
+    writer.writeheader()
+    for trade in payload.get("trades", []):
+        writer.writerow({column: trade.get(column, "") for column in TRADE_COLUMNS})
+    return buffer.getvalue()
+
+
+def equity_csv_from_payload(payload: Mapping[str, Any]) -> str:
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=list(EQUITY_COLUMNS), lineterminator="\n")
+    writer.writeheader()
+    for point in payload.get("equity", []):
+        writer.writerow({column: point.get(column, "") for column in EQUITY_COLUMNS})
+    return buffer.getvalue()
 
 
 def trades_csv(result: BacktestResult) -> str:

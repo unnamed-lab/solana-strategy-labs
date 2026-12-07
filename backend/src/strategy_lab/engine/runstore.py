@@ -14,7 +14,7 @@ from typing import Any
 
 from strategy_lab.engine.manifest import Manifest
 
-__all__ = ["RunExists", "RunStore", "StoredRun"]
+__all__ = ["RunExists", "RunRow", "RunStore", "StoredRun"]
 
 
 class RunExists(RuntimeError):
@@ -27,6 +27,27 @@ class StoredRun:
     manifest: Manifest
     result: dict[str, Any]
     status: str
+
+
+@dataclass(frozen=True, slots=True)
+class RunRow:
+    """One row of the runs list, without deserialising the whole result.
+
+    The list needs a handful of numbers out of a result that carries thousands of
+    equity points, so they are pulled out in SQL and the split table is parsed on
+    its own. Everything else stays in `result_json` for the detail route.
+    """
+
+    run_id: str
+    started_at: int
+    status: str
+    result_hash: str | None
+    universe_hash: str
+    manifest_json: str
+    total_return: float | None
+    max_drawdown_fraction: float | None
+    liquidation_count: int | None
+    splits_json: str | None
 
 
 class RunStore:
@@ -146,3 +167,47 @@ class RunStore:
             )
             for row in rows
         ]
+
+    def list_rows(self, *, limit: int = 50, offset: int = 0) -> list[RunRow]:
+        """Newest first, with just the numbers a run summary shows."""
+        rows = self._db.execute(
+            """
+            SELECT
+                id,
+                started_at,
+                status,
+                result_hash,
+                universe_hash,
+                manifest_json,
+                json_extract(result_json, '$.metrics.total_return') AS total_return,
+                json_extract(result_json, '$.metrics.max_drawdown_fraction')
+                    AS max_drawdown_fraction,
+                json_extract(result_json, '$.metrics.liquidation_count') AS liquidation_count,
+                json_extract(result_json, '$.splits') AS splits_json
+            FROM runs
+            ORDER BY started_at DESC, id
+            LIMIT ? OFFSET ?
+            """,
+            (limit, offset),
+        ).fetchall()
+        return [
+            RunRow(
+                run_id=str(row["id"]),
+                started_at=int(row["started_at"]),
+                status=str(row["status"]),
+                result_hash=None if row["result_hash"] is None else str(row["result_hash"]),
+                universe_hash=str(row["universe_hash"]),
+                manifest_json=str(row["manifest_json"]),
+                total_return=_optional_float(row["total_return"]),
+                max_drawdown_fraction=_optional_float(row["max_drawdown_fraction"]),
+                liquidation_count=(
+                    None if row["liquidation_count"] is None else int(row["liquidation_count"])
+                ),
+                splits_json=None if row["splits_json"] is None else str(row["splits_json"]),
+            )
+            for row in rows
+        ]
+
+
+def _optional_float(value: object) -> float | None:
+    return None if value is None else float(str(value))

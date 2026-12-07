@@ -1,10 +1,12 @@
 # Progress
 
-Updated 5 Dec 2026. A fresh session should be able to resume from this file alone.
+Updated 7 Dec 2026. A fresh session should be able to resume from this file alone.
 
 ## State
 
-`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 462 tests, secret scan, boundary check. Nothing is pushed.
+`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 495 tests, secret scan, boundary check. Nothing is pushed.
+
+The HTTP surface now exists for everything except paper sessions, wallet sign-in and anchoring. `POST /api/runs`, the runs list and detail, trades, equity, intents, risk events, both exports, reproduce, and the reference reads (health, the indicator registry, risk presets, universes, pools, candles) all serve the shapes the web contract validates. A run created over HTTP on the demo's 23 real pools reproduced the CLI run's manifest and result hash exactly (`ba783f72286c`), which is the proof that the two entry points cannot drift: both call `engine/runner`. Two contract mismatches remain on the read routes and are written up in `web/BACKEND-REPLIES.md`: the required `fixture` marker on documents about real data, and the portfolio `allocation` document carrying `declaration` and `symbols`.
 
 The M2 and M3 lanes landed together in one slice: the rule compiler, the risk config and sizing module, the single-pool bar loop with the rulebook's intra-bar order, and their tests. The indicator registry then replaced the hardcoded indicator tables, so the DSL, the compiler and the generated reference all read one source. Universe discovery followed: pools are found by creation time through the megafilter, filtered locally so dead pools survive, frozen with a hash and stored in SQLite. The data layer (M1) is complete against fixtures, and it is now proven against the live API. The Analyst key works: discovery froze a 59-pool September universe in 3 calls, seeding put 5,950 real 15m bars across four long-tail pools into the cache (two of them nearly dead, one with 9 bars in total), a margin portfolio backtest ran on those bars with its splits and 1x/2x cost table, and `reproduce` matched its hash exactly from cache. The second seed spent 0 calls and wrote 0 rows. Total spend so far is 54 calls of 500,000.
 
@@ -85,6 +87,15 @@ The second account model landed after that. `MarketMode.MARGIN` is a synthetic m
 7. Shorts invert the stop geometry: stop above the fill, target below, trailing tightens downward only. A shared helper that assumes long is a bug.
 8. Margin is synthetic. The borrow rate, maintenance and liquidation fee are assumptions of a simulated account, listed beside the result, never presented as venue data.
 
+## Before you touch the API
+
+1. Every run goes through `engine/runner`. The API chooses pools, merges the risk and cost documents and then calls `single_pool_run` or `portfolio_run`. Do not build a manifest in a route: two entry points with two provenance formats is exactly what decision 47 forbids.
+2. The request's `leverage` and `direction` win over the same fields in a supplied `risk` document. One number, one source, and the manifest records the effective account. Do not "respect" a document's `max_leverage` when the request asked for a different one; refuse instead if the two cannot be combined.
+3. Portfolio limits refuse; the API must not pre-filter a pool out of a universe to make a run fit. A route that quietly dropped the sixth pool would hide which limit bound.
+4. A document that describes real candles must not carry the synthetic `fixture` marker. Send `provenance` and let the web schema widen; a fabricated marker on a financial screen is worse than a rejected response.
+5. Nothing is anchored until M7. `anchored: false` and `anchor_signature: null` are the honest answers, and `risk-events` is empty because the engine writes no events yet.
+6. The connection is one per request with `check_same_thread=False`, because FastAPI resolves dependencies and endpoints on different worker threads. Do not replace it with a module-level connection: the calls would then overlap, which is the one case SQLite does not allow.
+
 ## Done
 
 - Read every doc in `docs/` and reconciled the stack conflict: Python backend plus Next.js, per `docs/solana-strategy-lab-build-doc.md`. Recorded in `DECISIONS.md`.
@@ -131,14 +142,19 @@ The second account model landed after that. `MarketMode.MARGIN` is a synthetic m
 
 - Demo dataset and a second strategy (7 Dec): a 23-pool portfolio now sits in the cache, 19 pools from the September cohort plus 4 from the newest-pool cohort, 12,008 bars in all, several of them dead within a day of launch. A closed creation window is now reachable at all: the age band is rounded inward (decision 144), after a live 10 to 20 day window returned zero pools for 3 calls because every fetched pool sat in the partial hour beyond the newest edge. A second fixture, `fixtures/strategies/ema-crossover.json`, trades 54 times on that cache where the RSI-pullback fixture traded 3, with fees 18.75 USD, slippage 8.01 USD, drawdown 2.18% and 47 / 5 / 2 trades across train, validation and out of sample. It replays exactly: `run_b9d6b54a70674c76`, hash `ba783f72286c`. The finding worth keeping: on these pools the 5% participation cap binds at a few dollars of notional, so the account never borrows and leverage cannot be exercised on real launch-cohort data. Capacity is the constraint, and the Lab shows it rather than hiding it. Total spend is 189 calls, 122 on 5 Dec and 67 on 7 Dec.
 
+- HTTP API (7 Dec): `api/` is now more than health. `deps.py` opens one connection per request with `check_same_thread=False` (decision 157) and hands out the cache and the run store; `errors.py` answers every failure in the contract's envelope, including a rewritten `RequestValidationError`; `schemas.py` mirrors `CreateRunRequest` field for field with `risk` and `costs` as mappings so the dataclasses stay the only validators; `build.py` merges those documents over the shipped defaults, derives the market model from `leverage` and `direction` and refuses short-only, isolated margin and a label (decisions 146 to 148); `runs.py` creates through `engine/runner`, lists runs through a `json_extract` read model, and serves detail, status, trades, equity, intents, risk events, both exports and reproduce over POST and GET; `reference.py` serves health, the indicator registry, three validated risk presets, universes with real alive and dead counts, pools and candles. `store.connect` gained `check_same_thread`, `RunStore` gained `RunRow` and `list_rows`, `CandleCache` gained `list_universes`, `latest_universe` and `universe_id_by_pool_set`, and `report` gained payload-based CSV builders so an export cannot disagree with its run. 32 new tests drive the routes over a temporary database with synthetic bars. Proven against real data: a run over HTTP on the demo's 23 pools at 3x produced manifest and result hash `ba783f72286c`, the same hashes the CLI produced, and replayed exactly.
+
 ## In progress
 
 - Nothing mid-edit. The tree is clean apart from the next task.
 
 ## Next actions
 
-1. Seed a wider slice of the September universe, about 20 pools at 15m, so the demo portfolio has several pools that die mid-run. Freeze that list as the demo universe and record its hash.
-2. M5 web shell and the Lab screen against recorded run data, including the market model switch and the leverage control; then M6 paper trading, M7 wallet and anchor, M8 hardening. The Analytics project is dropped so the margin scope can be paid for.
+1. M6 paper trading: the same engine as a fold over live closed bars, state persisted per tick, restart catch-up with no duplicate bars, the kill switch, and `POST /api/paper/sessions/{id}/verify` returning an exact replay match.
+2. M7 wallet: SIWS sign-in with a single-use nonce, saved strategies, the devnet anchor, `/verify/{signature}`, then one real mainnet anchor for the demo. M7 is also where `anchored` and `anchor_signature` stop being hard-coded nulls.
+3. M8 hardening: parallel security, code, test-gap and accessibility reviews, then deploy with the runbook.
+4. Optional demo strengthening: a labelled synthetic high-capacity scenario that exercises borrowing and liquidation, since real launch-cohort pools cannot absorb enough notional to borrow. It must be labelled synthetic wherever it appears.
+5. The web lane needs two schema changes to unblock live mode: `fixture` optional on the reference documents, and `declaration`/`symbols` allowed in the allocation document. Both are written up in `web/BACKEND-REPLIES.md`.
 
 ## Blocked
 
@@ -174,4 +190,16 @@ The second account model landed after that. `MarketMode.MARGIN` is a synthetic m
 - Next: Phase 1, the shell and design system (Instrument Sans, the Phase-3
   palette, the SIMULATION badge), then the Lab ticket and results, then Runs,
   Universe, Paper and Wallet.
+- 7 Dec: all six screens are built against the supplied references and read
+  real fixture data: `lab`, `runs`, `strategies`, `universe`, `reports` and
+  `settings`, plus the shared shell, a typed view layer (`web/lib/view/`) and a
+  browser preference store (`web/lib/prefs.ts`). The design system, measured
+  geometry and the honesty rules are written up in `docs/ui-design/`:
+  `REFERENCE_MANIFEST.md`, `DESIGN_SPEC.md`, `VISUAL_QA.md` and
+  `IMPLEMENTATION.md`. `web/scripts/qa-pages.mjs` captures every route at
+  1672x941, 1440, 1024 and 390 and fails on a console error, a failed request,
+  overflow or a missing simulation badge; the latest run is clean on all six.
+  Two layout bugs it caught are fixed: arbitrary `min-[1440px]:` variants lose
+  to named `sm:` breakpoints (the project now uses `2xl` at 90rem), and the
+  Universe rail chart no longer overflows its panel.
 

@@ -1,15 +1,28 @@
 """FastAPI surface.
 
-Only health and read-only diagnostics exist so far. Runs, paper sessions and
-anchoring arrive with the engine, and each one is scoped to a wallet.
+One app, three route modules: the reference reads (health, the indicator
+registry, universes and pools), the run registry and, later, paper sessions and
+anchoring.
+
+Every route answers in the shape the web contract validates, and every failure
+answers in the contract's error envelope rather than FastAPI's default
+`{"detail": ...}`, because a screen that cannot show why a request failed is a
+screen that blames the user.
+
+Simulation only: no route places an order, holds a venue key or signs anything
+the user did not build in their own wallet.
 """
 
 from __future__ import annotations
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 from strategy_lab import __version__
+from strategy_lab.api.errors import ApiError, api_error_handler, validation_error_handler
+from strategy_lab.api.reference import router as reference_router
+from strategy_lab.api.runs import router as runs_router
 from strategy_lab.config import get_settings
 
 app = FastAPI(
@@ -34,14 +47,8 @@ app.add_middleware(
     allow_headers=["content-type"],
 )
 
+app.add_exception_handler(ApiError, api_error_handler)
+app.add_exception_handler(RequestValidationError, validation_error_handler)
 
-@app.get("/api/health")
-def health() -> dict[str, object]:
-    settings = get_settings()
-    return {
-        "status": "ok",
-        "version": __version__,
-        "simulationOnly": True,
-        "dataKeyConfigured": settings.has_api_key,
-        "network": settings.solana_network,
-    }
+app.include_router(reference_router)
+app.include_router(runs_router)

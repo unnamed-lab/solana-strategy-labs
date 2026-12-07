@@ -1,0 +1,119 @@
+# Backend replies to `BACKEND-REQUESTS.md`
+
+Written 7 Dec 2026 by the backend lane. Use this with the request list: every
+route in it now exists on the Python service, and this file says what each one
+returns, what it refuses, and where the web contract still disagrees with the
+engine. Nothing here changes a `.ts` file; the schema changes are yours to make.
+
+## What is live now
+
+`pnpm api` serves all of these. Everything reads the local cache or the run
+registry, so a screen can render with no network and no CoinGecko call.
+
+| Route | Notes |
+| --- | --- |
+| `GET /api/health` | `{status, mode, engine_version, time}`. `mode` is always `live` and `status` is `degraded` only when the database probe fails. |
+| `POST /api/runs` | Synchronous. Returns `{run_id, status: "succeeded"}` when the run is stored. |
+| `GET /api/runs?limit=&offset=` | `{runs: [...]}` in the summary shape below. |
+| `GET /api/runs/{id}` | `{run_id, manifest, result}`, both verbatim from the store. |
+| `GET /api/runs/{id}/status` | Always `succeeded` for a stored run. It exists for a polling client, not because anything is queued. |
+| `GET /api/runs/{id}/trades?limit=&offset=` | `{run_id, total, truncated, trades}`. |
+| `GET /api/runs/{id}/equity?max_points=` | `{run_id, downsampled, points}`. Every kept point is a real bar and the last point is always the real last bar. |
+| `GET /api/runs/{id}/intents` | `{run_id, intents}`. |
+| `GET /api/runs/{id}/risk-events` | `{run_id, state: null, events: []}`. See below. |
+| `POST` and `GET /api/runs/{id}/reproduce` | `{run_id, match, stored_hash, replayed_hash, first_difference, message}`. Both verbs, so the client can keep calling it as a POST. |
+| `GET /api/runs/{id}/export?format=csv\|json` | `{run_id, format, filename, content_type, body}`. The CSV is the trade table, built from the stored payload. |
+| `GET /api/runs/{id}/export/equity` | The same envelope for the marked curve. |
+| `GET /api/indicators` | `{provenance, indicators}` from the engine's registry, `component_outputs` included. |
+| `GET /api/risk-presets` | `{provenance, presets}` where every `config` is a validated `RiskConfig`. |
+| `GET /api/universes?limit=` | `{provenance, universes}` with `alive` and `dead` per universe. |
+| `GET /api/universe?universe_id=` | The frozen universe and its pools, each with `last_bar_ts`, `status` and `died_at`. The latest universe when no id is given. |
+| `GET /api/pools?timeframe=` | `{provenance, pools}` with `last_bar_ts`, `status` and `died_at`. |
+| `GET /api/pools/{id}/candles?timeframe=&start=&end=&limit=` | `{provenance, pool_id, timeframe, candles}`. Closed bars only, oldest first, gaps kept as gaps. |
+
+Errors use the contract envelope: `{"error": {code, message, field_errors:
+[{path, message}]}}`. Codes in use are `validation_error`, `not_implemented`,
+`not_found`, `no_data`, `run_refused`, `incomplete_universe` and `corrupt_run`.
+A validation failure from FastAPI keeps the field path without the `body` prefix,
+so `strategy.entry` arrives as `strategy.entry`.
+
+## Proof it is the same engine
+
+A run created over HTTP on the demo's 23 real pools, with the committed
+`ema-crossover` fixture at 3x, produced manifest hash and result hash
+`ba783f72286c...` exactly: the same hashes the CLI produced on 7 Dec
+(`run_b9d6b54a70674c76`), and `POST /api/runs/{id}/reproduce` then answered
+`match: true`. The two entry points cannot drift, because both call
+`engine/runner`.
+
+## Where the contract still disagrees with the engine
+
+These are the only remaining blockers for live mode, in the order they bite.
+
+1. **`fixture` is required on documents that describe real data.**
+   `UniverseDocumentSchema`, `UniversesListSchema`, `PoolsDocumentSchema`,
+   `CandleSeriesSchema`, `RiskPresetsDocumentSchema` and `RunsListSchema` all
+   require `FixtureProvenanceSchema`, whose only accepted value is
+   `synthetic, generated YYYY-MM-DD by <script>`. Live candles are real CoinGecko
+   bars and cannot honestly carry that string, so the backend sends a
+   `provenance` string instead and no `fixture` field. `RunsListResponseSchema`
+   in `api.ts` already has the right shape and is presumably the intended target.
+   Suggested fix: make `fixture` optional on all of them, or accept a union of
+   the synthetic marker and a live provenance string.
+
+2. **`AllocationDocumentSchema` is stricter than the manifest.**
+   A portfolio run's `allocation` carries `declaration` (the order the caller
+   declared) and `symbols` (the base token per pool, which the correlated-group
+   limit needs). Both are in the stored manifest and must stay there: they are
+   part of the risk config's inputs. The schema forbids them, so every portfolio
+   run fails `RunManifestSchema`. Suggested fix: add
+   `declaration: z.array(z.string()).optional()` and
+   `symbols: z.record(z.string(), z.string().nullable()).optional()`.
+
+3. **`_proposed` on risk presets.**
+   `RiskPresetsDocumentSchema` requires `_proposed: "placeholder, not engine
+   output"`. Each preset is a real `RiskConfig` the engine accepts as written, so
+   the marker would be false. It is sent without it.
+
+4. **`margin_mode` defaults to `isolated`, which is always refused.**
+   Only cross-margin is modelled, so a margin request (`leverage > 1` or
+   `direction: both`) with `margin_mode: "isolated"` gets a 422 that names the
+   field. Either default the ticket to `cross`, or ask the user, but a silent
+   fallback would report a different account from the one requested.
+
+## Behaviour you can rely on
+
+- **Market model.** `leverage == 1` and `direction == "long"` is a spot account.
+  Anything else is a cross-margin account with `max_leverage = leverage` and
+  `allow_short = (direction == "both")`. The request's `leverage` and
+  `direction` overwrite the same fields in a supplied `risk` document, so there
+  is one number and one place it comes from. The manifest shows the effective
+  values, and `RunSummary.direction` and `leverage` are read back from it.
+- **`RunSummary.leverage` is the configured maximum**, not a realised average. A
+  3x run that never borrowed still reports 3. The realised borrowing is in the
+  trades and in `financing_usd`. If the Lab needs the effective number per trade,
+  say so and it becomes a per-run metric.
+- **`universe_id` is matched by pool set, not by hash.** A run hashes its pools
+  its own way, so its `universe_hash` is never the frozen universe's hash. The
+  run is linked to a universe only when exactly one frozen universe has the same
+  pool set; otherwise it is `null`, because naming one of two identical universes
+  would be a guess.
+- **`risk-events` is empty and `state` is `null`** until the engine writes risk
+  events. The engine has no halt, kill or refusal event to report yet. An
+  `ACTIVE` badge would be a claim nobody computed.
+- **`anchored` is false and `anchor_signature` is null** on every summary: no
+  transaction has been anchored yet. M7 replaces this with a lookup.
+- **Three requests are refused** rather than silently changed: `direction:
+  "short"` (the DSL always evaluates the long entry group, so a short-only
+  account needs a different DSL), `margin_mode: "isolated"` (only cross-margin is
+  modelled), and `label` (no column stores it, so accepting it would drop what
+  the user typed).
+- **A run needs cached bars.** Every requested pool must have bars at the
+  strategy's base timeframe, or the request fails with `no_data` naming the
+  pools. Use `GET /api/pools?timeframe=15m` to show which pools are ready.
+- **`POST /api/runs` is synchronous** and takes a second or two for one pool and
+  a few seconds for a 23-pool portfolio. There is no queue and no job id to poll
+  before `succeeded`.
+- **Pool ids.** Both `solana_<address>` and the bare address are accepted in
+  `pool_ids`; everything returned uses the bare address, which is the canonical
+  id in the cache.

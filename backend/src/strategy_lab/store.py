@@ -130,14 +130,25 @@ CREATE INDEX IF NOT EXISTS intents_by_intent ON intents (run_id, intent_id);
 """
 
 
-def connect(path: Path | str, *, read_only: bool = False) -> sqlite3.Connection:
-    """Open the database, creating parent directories and applying the schema."""
+def connect(
+    path: Path | str,
+    *,
+    read_only: bool = False,
+    check_same_thread: bool = True,
+) -> sqlite3.Connection:
+    """Open the database, creating parent directories and applying the schema.
+
+    `check_same_thread=False` is for the API, where one request may touch its
+    connection from the dependency runner and then from the endpoint worker. The
+    two calls never overlap, so nothing is shared concurrently; one connection per
+    request is what keeps that true.
+    """
     if isinstance(path, Path) and str(path) != ":memory:":
         path.parent.mkdir(parents=True, exist_ok=True)
     if read_only and isinstance(path, Path) and not path.exists():
         raise FileNotFoundError(f"No database at {path}")
 
-    connection = sqlite3.connect(path, isolation_level=None)
+    connection = sqlite3.connect(path, isolation_level=None, check_same_thread=check_same_thread)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA journal_mode = WAL")
     connection.execute("PRAGMA foreign_keys = ON")
