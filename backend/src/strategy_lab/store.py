@@ -128,6 +128,17 @@ CREATE TABLE IF NOT EXISTS intents (
 
 CREATE INDEX IF NOT EXISTS intents_by_intent ON intents (run_id, intent_id);
 
+CREATE TABLE IF NOT EXISTS anchors (
+  run_id      TEXT NOT NULL,
+  cluster     TEXT NOT NULL,
+  signature   TEXT NOT NULL,
+  memo        TEXT NOT NULL,
+  address     TEXT,
+  anchored_at INTEGER NOT NULL,
+  PRIMARY KEY (run_id, cluster),
+  UNIQUE (signature, cluster)
+);
+
 CREATE TABLE IF NOT EXISTS auth_nonces (
   nonce      TEXT PRIMARY KEY,
   address    TEXT NOT NULL,

@@ -173,3 +173,43 @@ cookie. The signature must be base64. `GET /api/auth/session` answers
 `{address: null, expires_at: null}` when nobody is signed in; it never 401s, so a
 screen can render the signed-out state without an error path. Sessions last seven
 days and only the sha256 of the token is stored.
+
+## The anchor UI, which is yours
+
+The three routes are live and tested against a mocked node. What remains is a
+button in the browser, and it is small: one memo instruction, no amount, no
+token, no program of ours.
+
+```ts
+// 1. prepare, with the session cookie
+const prepared = await post("/api/anchor/prepare", { run_id, cluster: "devnet" });
+// { memo, memo_program_id, cluster, result_hash }
+
+// 2. one instruction, signed by the wallet
+const connection = new Connection(rpcUrl, "confirmed");
+const { blockhash } = await connection.getLatestBlockhash();
+const memo = new Transaction().add(
+  new TransactionInstruction({
+    keys: [{ pubkey: wallet.publicKey, isSigner: true, isWritable: false }],
+    programId: new PublicKey(prepared.memo_program_id),
+    data: Buffer.from(prepared.memo, "utf-8"),
+  }),
+);
+memo.recentBlockhash = blockhash;
+memo.feePayer = wallet.publicKey;
+const signature = await wallet.signAndSendTransaction(memo);
+
+// 3. confirm, so the server reads it back from the chain before believing it
+await post("/api/anchor/confirm", { run_id, signature, cluster: "devnet" });
+```
+
+`confirm` fetches the transaction from the node and refuses unless the memo is
+exactly the run's expected memo, so the server never trusts the client's word.
+`GET /api/anchor/verify/{signature}?cluster=` is public and renders the proof:
+the memo, the stored hash, the recomputed hash and an explorer link.
+
+Two things to know. The memo is short on purpose (`sslab:v1:<run>:<hash32>`), so
+the transaction is one signature and a few lamports. And the deployment is
+pinned to one cluster: a `mainnet-beta` request against a devnet-configured
+server answers 409 rather than reaching a node nobody allowlisted. For the demo
+we flip `SOLANA_NETWORK` and `SOLANA_RPC_URL` for the mainnet anchor, then back.

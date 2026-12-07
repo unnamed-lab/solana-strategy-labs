@@ -4,7 +4,7 @@ Updated 7 Dec 2026. A fresh session should be able to resume from this file alon
 
 ## State
 
-`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 572 tests, secret scan, boundary check. The `web/` half of the check is red in the other lane's uncommitted work, not in this one. Nothing is pushed.
+`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 585 tests, secret scan, boundary check. The `web/` half of the check is red in the other lane's uncommitted work, not in this one. Nothing is pushed.
 
 The HTTP surface now exists for everything except paper sessions, wallet sign-in and anchoring. `POST /api/runs`, the runs list and detail, trades, equity, intents, risk events, both exports, reproduce, and the reference reads (health, the indicator registry, risk presets, universes, pools, candles) all serve the shapes the web contract validates. A run created over HTTP on the demo's 23 real pools produced the same result hash as the CLI run (`714c03a61abf`), which is the proof that the two entry points cannot drift: both call `engine/runner`. Two contract mismatches remain on the read routes and are written up in `web/BACKEND-REPLIES.md`: the required `fixture` marker on documents about real data, and the portfolio `allocation` document carrying `declaration` and `symbols`. The risk engine now enforces the daily and weekly loss limits, halts at the configured drawdown and logs every decision to `risk_events`, so the risk screen has real rows instead of an empty list.
 
@@ -166,9 +166,9 @@ commit as the code, so this file stays the resume point.
 - [x] M6d paper routes and `pnpm worker`
 - [x] M6e restart, duplicate and replay-parity tests
 - [x] M7a SIWS nonce, verify and session cookie
-- [ ] M7b saved strategies per address
-- [ ] M7c anchor prepare, confirm and verify
-- [ ] M7d one devnet and one mainnet anchor recorded
+- [ ] M7b saved strategies per address (cut first if the clock runs out)
+- [x] M7c anchor prepare, confirm and verify
+- [ ] M7d one devnet and one mainnet anchor recorded (needs a wallet; handed to the web lane)
 - [ ] M8a rate limits and security headers
 - [ ] M8b Dockerfile, runbook, deploy
 - [ ] M8c review passes and fixes
@@ -181,9 +181,11 @@ commit as the code, so this file stays the resume point.
 
 - Sign In With Solana (7 Dec, M7a): `auth/siws.py` builds the message a wallet displays, decodes base58 addresses and verifies an ed25519 signature over exactly the bytes the server issued. `auth/store.py` keeps single-use nonces and session tokens whose sha256 is stored, and burns the nonce in the same transaction that creates the session. `api/auth.py` serves nonce, verify, session and sign-out, sets an httpOnly SameSite=Lax cookie, and answers `{address: null}` rather than 401 when nobody is signed in. Thirteen tests cover the happy path and the five refusals: a message the server never issued, another domain, an expired nonce, a redeemed one, a tampered signature, and a serialised transaction refused before any signature is checked. `cryptography` joins the dependencies for ed25519; nothing in the package can sign.
 
+- Anchoring (7 Dec, M7c): `anchor/memo.py` builds `sslab:v1:<run prefix>:<hash prefix>` and parses only memos it would have written; the program id is SPL Memo v2, confirmed against the Solana cookbook on 7 Dec. `ingest/rpc.py` makes one JSON-RPC `getTransaction` call, extracts the memo from a jsonParsed instruction and refuses a failed transaction, a transaction with no memo and a memo from another app. `POST /api/anchor/prepare` returns the memo to a signed-in wallet, `confirm` reads the transaction back from the node and stores the signature only when the memo matches the run, and `GET /api/anchor/verify/{signature}` is public, recomputes the run with `reproduce` and reports match or mismatch with an explorer link. A cluster the deployment is not configured for is refused rather than pointed at a public endpoint. Fourteen tests run the whole flow against a mocked node. This pass also closed a real gap: `reproduce` now compares the whole stored document, not only the hash, because a stored result could be edited in a field the hash does not cover.
+
 ## In progress
 
-- M7b next: saved strategies per address, then M7c anchor prepare, confirm and verify. The tree is clean apart from the next task.
+- M8a next: rate limits and security headers, then the deploy and runbook. M7b is cut unless the clock allows it: nothing in the demo depends on saved strategies. The tree is clean apart from the next task.
 
 ## Next actions
 

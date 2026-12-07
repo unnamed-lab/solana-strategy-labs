@@ -201,6 +201,20 @@ def reproduce_run(
             first_divergence=extras_divergence,
         )
 
+    payload_divergence = _payload_divergence(stored.result, fresh)
+    if payload_divergence is not None:
+        return ReproduceReport(
+            ok=False,
+            run_id=run_id,
+            stored_hash=stored_hash,
+            recomputed_hash=recomputed,
+            message=(
+                "The engine still produces this hash, but the stored result document no "
+                "longer matches what it produces, so it was edited after the run"
+            ),
+            first_divergence=payload_divergence,
+        )
+
     events_divergence = _event_divergence(stored.risk_events, fresh, run_id=run_id)
     if events_divergence is not None:
         return ReproduceReport(
@@ -218,6 +232,24 @@ def reproduce_run(
         recomputed_hash=recomputed,
         message=f"Reproduced exactly from cache, hash {stored_hash[:12]}",
     )
+
+
+def _payload_divergence(stored: dict[str, Any], fresh: BacktestResult) -> str | None:
+    """Compare the stored document with the fresh one, key by key.
+
+    The hash covers the trades, the curve and the ledgers, but a stored document
+    could still be edited in a field the hash does not cover: a metric, a
+    timestamp, a quality note. Reproducing the numbers while the document says
+    something else is not a reproduced run, so the document is compared too.
+
+    The two derived tables are left out here because they are compared on their
+    own, and a run written before they existed must still replay.
+    """
+    expected = result_payload(fresh)
+    actual = {
+        key: value for key, value in stored.items() if key not in {"splits", "cost_sensitivity"}
+    }
+    return first_divergence(actual, expected)
 
 
 def _event_divergence(
@@ -295,8 +327,13 @@ def _document_divergence(label: str, expected: Any, actual: Any) -> str:
     return f"{label}: {expected!r} -> {actual!r}"
 
 
-def first_divergence(stored: dict[str, Any], fresh: dict[str, Any]) -> str:
-    """Name the first trade or equity point that differs, with its bar."""
+def first_divergence(stored: dict[str, Any], fresh: dict[str, Any]) -> str | None:
+    """Name the first trade or equity point that differs, with its bar.
+
+    None means the two documents agree, which the caller must be able to tell
+    from a difference it could not name: a hash covers fields the payload does
+    not carry, so "no named divergence" is a real answer.
+    """
     for field in ("trades", "equity"):
         old_rows = stored.get(field) or []
         new_rows = fresh.get(field) or []
@@ -315,4 +352,4 @@ def first_divergence(stored: dict[str, Any], fresh: dict[str, Any]) -> str:
     for key in sorted(set(stored) | set(fresh)):
         if stored.get(key) != fresh.get(key):
             return f"{key} differs"
-    return "the results differ in a field this report does not compare"
+    return None

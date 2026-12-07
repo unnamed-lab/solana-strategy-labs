@@ -81,3 +81,45 @@ def api_client(settings: Settings) -> Iterator[TestClient]:
             yield client
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def seeded_run(settings: Settings) -> str:
+    """One stored run over synthetic bars, for the routes that read a run."""
+    from helpers import simple_strategy, trending_bars
+    from strategy_lab.engine.runner import single_pool_run
+    from strategy_lab.engine.runstore import RunStore
+    from strategy_lab.ingest.cache import CandleCache
+    from strategy_lab.ingest.models import PoolMeta, Timeframe
+
+    bars = trending_bars()
+    connection = connect(settings.db_file, check_same_thread=False)
+    try:
+        cache = CandleCache(connection)
+        cache.upsert_pool(
+            PoolMeta(
+                pool_id="anchor-pool",
+                network="solana",
+                address="anchor-pool",
+                name="Anchor / USD",
+                base_symbol="ANC",
+                quote_symbol="USD",
+            )
+        )
+        cache.upsert_candles("anchor-pool", Timeframe.M15, bars)
+        outcome = single_pool_run(
+            strategy=simple_strategy(),
+            pool_id="anchor-pool",
+            candles=bars,
+            store=RunStore(connection),
+        )
+    finally:
+        connection.close()
+    return outcome.run_id
+
+
+@pytest.fixture
+def settings_for_rpc(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Point the deployment at a test RPC host, so no test can reach a real node."""
+    monkeypatch.setattr(settings, "solana_rpc_url", "https://rpc.example.test")
+    monkeypatch.setattr(settings, "solana_network", "devnet")

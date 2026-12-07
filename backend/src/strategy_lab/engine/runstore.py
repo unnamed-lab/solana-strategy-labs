@@ -195,6 +195,20 @@ class RunStore:
             for row in rows
         ]
 
+    def find_by_result_hash_prefix(self, prefix: str) -> list[tuple[str, str, int]]:
+        """Runs whose result hash starts with a memo's prefix. (id, hash, started_at)."""
+        if len(prefix) < 8:
+            raise ValueError("a hash prefix shorter than 8 characters is not a lookup")
+        rows = self._db.execute(
+            """
+            SELECT id, result_hash, started_at FROM runs
+            WHERE result_hash LIKE ? || '%'
+            ORDER BY started_at DESC, id
+            """,
+            (prefix,),
+        ).fetchall()
+        return [(str(row["id"]), str(row["result_hash"]), int(row["started_at"])) for row in rows]
+
     def list_rows(self, *, limit: int = 50, offset: int = 0) -> list[RunRow]:
         """Newest first, with just the numbers a run summary shows."""
         rows = self._db.execute(
