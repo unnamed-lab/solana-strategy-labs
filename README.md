@@ -19,6 +19,7 @@ Built in public during the Superteam x CoinGecko "Long Tail" hackathon, from
 | Indicator registry (20 indicators), rule DSL, single-pool engine, risk engine | Built, tested offline |
 | Portfolio engine: several pools on one timeline, shared cash, allocator | Built and run on 12,008 real 15m bars, 54 trades, exact replay |
 | Account models: spot and a synthetic margin account (long or short, carry, liquidation) | Built, tested offline; a margin portfolio run replays exactly |
+| Risk control: sizing, portfolio limits, stops, daily and weekly loss halts, drawdown halt, liquidation, event log | Built and tested; 511 tests, every threshold pinned |
 | Run registry: manifest, stored trades and equity, `reproduce` | Built; a real-data run reproduced from cache |
 | Splits, cost sensitivity, portfolio runs through the runner and CLI | Built, tested offline |
 | HTTP API: runs, exports, reproduce, indicators, universes, pools | Built and tested; a run created over HTTP produced the same hashes as the CLI |
