@@ -260,6 +260,14 @@ export function PriceChart({
 
     chart.timeScale().fitContent();
 
+    // fitContent puts the first bar on the left edge, where the time axis
+    // clips its label in half. Set the range explicitly with about 30px of
+    // empty space at each end; reading the fitted range is unreliable at
+    // creation time, because the pane has not finished laying out.
+    const bars = Math.max(1, ohlc.length);
+    const pad = Math.max(0.5, (30 * bars) / Math.max(1, element.clientWidth));
+    chart.timeScale().setVisibleLogicalRange({ from: -pad, to: bars - 1 + pad });
+
     return () => {
       chart.remove();
     };
