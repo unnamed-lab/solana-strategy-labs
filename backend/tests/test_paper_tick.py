@@ -206,7 +206,7 @@ def test_a_stale_feed_is_reported_and_shown_as_stale_feed(store: PaperStore) -> 
 
     # then
     assert report.stale is True
-    assert state_for_report(fold=report.fold, stale=report.stale) is RiskState.STALE_FEED
+    assert state_for_report(state=report.fold.state, stale=report.stale) is RiskState.STALE_FEED
     assert any(event["kind"] == "feed" for event in report.events)
 
 
@@ -221,7 +221,7 @@ def test_a_fresh_feed_is_not_called_stale(store: PaperStore) -> None:
 
     # then
     assert report.stale is False
-    assert state_for_report(fold=report.fold, stale=report.stale) is report.fold.state
+    assert state_for_report(state=report.fold.state, stale=report.stale) is report.fold.state
     assert report.events == ()
 
 

@@ -50,7 +50,14 @@ from strategy_lab.engine.decisions import (
     TerminalReason,
 )
 from strategy_lab.engine.metrics import Metrics, compute_metrics
-from strategy_lab.engine.types import EquityPoint, ExitReason, Position, PositionSide, Trade
+from strategy_lab.engine.types import (
+    EquityPoint,
+    ExitReason,
+    OpenPosition,
+    Position,
+    PositionSide,
+    Trade,
+)
 from strategy_lab.ingest.models import Candle
 from strategy_lab.risk.config import AmbiguousBarPolicy, MarketMode, RiskConfig, RiskState
 from strategy_lab.risk.events import RiskEvent, RiskMonitor
@@ -159,6 +166,7 @@ class BacktestResult:
     allocation: tuple[AllocationRow, ...] = ()
     risk_events: tuple[RiskEvent, ...] = ()
     risk_state: RiskState = RiskState.ACTIVE
+    open_positions: tuple[OpenPosition, ...] = ()
 
     def result_hash(self) -> str:
         payload: dict[str, Any] = {
@@ -306,6 +314,38 @@ def _risk_equity(cash_usd: float, runtime: _PoolRuntime, bar: Candle) -> float:
     """
     position = runtime.state.position
     return cash_usd + (_position_value(position, bar.c) if position is not None else 0.0)
+
+
+def _open_position(runtime: _PoolRuntime) -> OpenPosition | None:
+    """A position still open at the end, marked at the last close it saw."""
+    position = runtime.state.position
+    if position is None:
+        return None
+    mark = runtime.last_close if runtime.last_close is not None else position.entry_price
+    return OpenPosition(
+        pool_id=runtime.pool_id,
+        entry_ts=position.entry_ts,
+        entry_price=position.entry_price,
+        quantity=position.quantity,
+        side=position.side,
+        notional_usd=position.quantity * mark,
+        mark_price=mark,
+        unrealised_pnl_usd=(mark - position.entry_price) * position.quantity * position.side.sign,
+        stop_price=_effective_stop(runtime.state),
+        target_price=runtime.state.target_price,
+        borrowed_usd=position.borrowed_usd,
+        financing_usd=position.financing_usd,
+    )
+
+
+def _single_open_position(runtime: _PoolRuntime) -> tuple[OpenPosition, ...]:
+    position = _open_position(runtime)
+    return () if position is None else (position,)
+
+
+def _all_open_positions(runtimes: Sequence[_PoolRuntime]) -> tuple[OpenPosition, ...]:
+    found = [_open_position(runtime) for runtime in sorted(runtimes, key=lambda item: item.pool_id)]
+    return tuple(position for position in found if position is not None)
 
 
 def _position_value(position: Position, mark: float) -> float:
@@ -1405,6 +1445,7 @@ def run_compiled(
         allocation=(),
         risk_events=monitor.events,
         risk_state=monitor.state,
+        open_positions=_single_open_position(runtime),
     )
 
 
@@ -1650,6 +1691,7 @@ def run_portfolio(
         allocation=tuple(allocation_rows),
         risk_events=monitor.events,
         risk_state=monitor.state,
+        open_positions=_all_open_positions(runtimes),
     )
 
 

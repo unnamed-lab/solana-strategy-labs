@@ -98,6 +98,7 @@ def tick_session(
             trades=fold.trades,
             equity=fold.equity,
             risk_events=fold.risk_events,
+            positions=fold.positions,
         )
         store.append_events(session.id, events)
         store.touch(session.id, now=now)
@@ -125,12 +126,12 @@ def _event(ts: int, kind: str, message: str, detail: str | None) -> dict[str, An
     }
 
 
-def state_for_report(*, fold: PaperFold, stale: bool) -> RiskState:
+def state_for_report(*, state: RiskState, stale: bool) -> RiskState:
     """The state a screen shows: a stale feed outranks an active account.
 
     The fold has no idea whether the network is up, so a dead feed is reported
     here rather than invented inside the engine.
     """
-    if stale and fold.state is RiskState.ACTIVE:
+    if stale and state is RiskState.ACTIVE:
         return RiskState.STALE_FEED
-    return fold.state
+    return state

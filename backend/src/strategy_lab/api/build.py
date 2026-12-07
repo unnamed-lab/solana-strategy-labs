@@ -18,7 +18,7 @@ from dataclasses import replace
 from typing import Any
 
 from strategy_lab.api.errors import ApiError
-from strategy_lab.api.schemas import CreateRunRequest, Direction, MarginMode
+from strategy_lab.api.schemas import AccountRequest, CreateRunRequest, Direction, MarginMode
 from strategy_lab.engine.allocate import AllocationConfig
 from strategy_lab.engine.costs import CostModel
 from strategy_lab.engine.loop import PoolSpec
@@ -32,6 +32,7 @@ from strategy_lab.engine.manifest import (
 from strategy_lab.engine.splits import SplitConfig
 from strategy_lab.ingest.cache import CandleCache
 from strategy_lab.risk.config import MarketMode, RiskConfig
+from strategy_lab.timeframes import Timeframe
 
 __all__ = [
     "LEVERAGE_CEILING",
@@ -72,7 +73,7 @@ def _overlay(
     return {**defaults, **supplied}
 
 
-def risk_config_for(request: CreateRunRequest) -> RiskConfig:
+def risk_config_for(request: AccountRequest) -> RiskConfig:
     """The effective risk config, after the request's account settings."""
     document = _overlay(risk_config_document(RiskConfig()), request.risk, "risk")
     try:
@@ -102,7 +103,7 @@ def risk_config_for(request: CreateRunRequest) -> RiskConfig:
         ) from exc
 
 
-def _market_model(request: CreateRunRequest) -> tuple[MarketMode, bool, float]:
+def _market_model(request: AccountRequest) -> tuple[MarketMode, bool, float]:
     """Spot is one-times and long only; everything else is cross-margin."""
     if request.direction is Direction.SHORT:
         raise ApiError(
@@ -152,7 +153,7 @@ def _market_model(request: CreateRunRequest) -> tuple[MarketMode, bool, float]:
     return MarketMode.MARGIN, wants_short, request.leverage
 
 
-def costs_for(request: CreateRunRequest) -> CostModel:
+def costs_for(request: AccountRequest) -> CostModel:
     document = _overlay(cost_model_document(CostModel()), request.costs, "costs")
     try:
         return cost_model_from_document(document)
@@ -206,9 +207,15 @@ def _pool_id(raw: str) -> str:
     return text
 
 
-def resolve_pools(request: CreateRunRequest, cache: CandleCache) -> list[PoolSpec]:
-    """The pools this run may use, in the order the caller declared them."""
-    if (request.universe_id is None) == (request.pool_ids is None):
+def resolve_pools(
+    *,
+    universe_id: str | None,
+    pool_ids: list[str] | None,
+    timeframe: Timeframe,
+    cache: CandleCache,
+) -> list[PoolSpec]:
+    """The pools a run or a session may use, in the order the caller declared them."""
+    if (universe_id is None) == (pool_ids is None):
         raise ApiError(
             422,
             "validation_error",
@@ -216,23 +223,21 @@ def resolve_pools(request: CreateRunRequest, cache: CandleCache) -> list[PoolSpe
             [{"path": "universe_id", "message": "set exactly one of universe_id or pool_ids"}],
         )
 
-    if request.universe_id is not None:
-        universe = cache.get_universe(request.universe_id)
+    if universe_id is not None:
+        universe = cache.get_universe(universe_id)
         if universe is None:
             raise ApiError(
                 404,
                 "not_found",
-                f"No universe with id {request.universe_id}.",
+                f"No universe with id {universe_id}.",
                 [{"path": "universe_id", "message": "unknown universe"}],
             )
-        pool_ids = list(universe.pool_ids)
+        ids = list(universe.pool_ids)
     else:
-        pool_ids = list(dict.fromkeys(_pool_id(raw) for raw in request.pool_ids or []))
-
-    timeframe = request.strategy.base_timeframe
+        ids = list(dict.fromkeys(_pool_id(raw) for raw in pool_ids or []))
     specs: list[PoolSpec] = []
     missing: list[str] = []
-    for pool_id in pool_ids:
+    for pool_id in ids:
         candles = cache.read_candles(pool_id, timeframe)
         if not candles:
             missing.append(pool_id)

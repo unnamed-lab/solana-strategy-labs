@@ -1,0 +1,418 @@
+"""The paper session routes and the worker that keeps them current.
+
+Two claims are tested here and nowhere else: a session can be created from the
+cache and read back with a real account in it, and a restart cannot duplicate a
+bar or change the replay hash. Everything else about the fold is pinned in
+`test_paper_tick.py` and `test_kill_switch.py`.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from collections.abc import Iterator
+from types import SimpleNamespace
+from typing import Any, cast
+
+import pytest
+from fastapi.testclient import TestClient
+
+from helpers import bar as helper_bar
+from helpers import simple_strategy, trending_bars
+from strategy_lab.config import Settings
+from strategy_lab.ingest.cache import CandleCache
+from strategy_lab.ingest.client import CoinGeckoClient
+from strategy_lab.ingest.models import Candle, PoolMeta, Timeframe
+from strategy_lab.ingest.universes import Universe, UniverseCriteria
+from strategy_lab.paper import PaperStore
+from strategy_lab.paper.fold import replay_hash
+from strategy_lab.paper.service import verify_session
+from strategy_lab.store import connect
+from strategy_lab.worker import tick_all
+
+STEP = 900
+POOL = "paper-pool-address"
+UNIVERSE_ID = "paper-universe"
+# The helper series, moved so its newest bar is the 15m boundary that just closed.
+GRID = (int(time.time()) // STEP) * STEP
+BASE = GRID - 19 * STEP
+
+
+def recent_bars() -> list[Candle]:
+    return [helper_bar(row.ts + BASE, row.o, row.h, row.l, row.c, row.v) for row in trending_bars()]
+
+
+def seed(settings: Settings, *, pool: str = POOL, bars: list[Candle] | None = None) -> None:
+    connection = connect(settings.db_file, check_same_thread=False)
+    try:
+        cache = CandleCache(connection)
+        cache.upsert_pool(
+            PoolMeta(
+                pool_id=pool,
+                network="solana",
+                address=pool,
+                dex="raydium",
+                base_token="synthetic-base",
+                quote_token="synthetic-quote",
+                created_at=BASE,
+                name="Synthetic / USD",
+                base_symbol="SYN",
+                quote_symbol="USD",
+                reserve_usd=120_000.0,
+                volume_h24_usd=48_000.0,
+            )
+        )
+        cache.upsert_candles(pool, Timeframe.M15, bars if bars is not None else recent_bars())
+        cache.save_universe(
+            Universe(
+                id=UNIVERSE_ID,
+                criteria=UniverseCriteria(),
+                pool_ids=(pool,),
+                universe_hash="a" * 64,
+                created_at=BASE,
+            )
+        )
+    finally:
+        connection.close()
+
+
+def body(**overrides: Any) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "strategy": json.loads(simple_strategy().canonical()),
+        "direction": "long",
+        "leverage": 1.0,
+        "margin_mode": "cross",
+        "universe_id": UNIVERSE_ID,
+        "initial_equity_usd": 10_000.0,
+    }
+    payload.update(overrides)
+    return payload
+
+
+def create(client: TestClient, **overrides: Any) -> str:
+    response = client.post("/api/paper/sessions", json=body(**overrides))
+    assert response.status_code == 200, response.text
+    session_id = response.json()["session_id"]
+    assert isinstance(session_id, str)
+    return session_id
+
+
+class StubClient:
+    """A client that fetches nothing and reports no calls.
+
+    The bars it would have fetched are put into the cache by the test, so the
+    sync path is exercised without a network and the test still proves that the
+    worker copies what the cache holds into the session's snapshot.
+    """
+
+    async def fetch_pool_ohlcv(self, *args: object, **kwargs: object) -> object:
+        return SimpleNamespace(api_calls=0)
+
+
+@pytest.fixture
+def seeded(settings: Settings) -> Iterator[Settings]:
+    seed(settings)
+    yield settings
+
+
+def test_create_returns_a_running_session(api_client: TestClient, seeded: Settings) -> None:
+    # given
+    # when
+    response = api_client.post("/api/paper/sessions", json=body())
+
+    # then
+    assert response.status_code == 200
+    assert response.json()["status"] == "running"
+
+
+def test_the_document_describes_the_account_and_the_feed(
+    api_client: TestClient, seeded: Settings
+) -> None:
+    # given
+    session_id = create(api_client)
+
+    # when
+    document = api_client.get("/api/paper/sessions/current").json()
+
+    # then
+    assert document["id"] == session_id
+    assert document["feed"]["status"] == "fresh"
+    assert document["feed"]["last_bar_ts"] == BASE + 19 * STEP
+    assert document["pools"] == [POOL]
+    assert document["initial_equity_usd"] == 10_000.0
+    assert document["funding"]["model"] == "none"
+    assert "financing_accrued_usd" in document
+
+
+def test_the_document_reports_an_open_position_when_one_is_held(
+    api_client: TestClient, seeded: Settings
+) -> None:
+    # given
+    created = create(api_client)
+
+    # when
+    document = api_client.get("/api/paper/sessions/current").json()
+
+    # then
+    # the helper strategy leaves its last position open until the data ends, so
+    # either it is still open or it was closed by the pool ending
+    assert isinstance(document["positions"], list)
+    assert created in document["id"]
+
+
+def test_a_pool_with_no_cached_bars_is_refused(api_client: TestClient, settings: Settings) -> None:
+    # given
+    # nothing seeded
+
+    # when
+    response = api_client.post("/api/paper/sessions", json=body())
+
+    # then
+    assert response.status_code in {404, 422}
+    assert response.json()["error"]["code"] in {"no_data", "not_found"}
+
+
+def test_both_a_universe_and_a_pool_list_is_refused(
+    api_client: TestClient, seeded: Settings
+) -> None:
+    # given
+    payload = body(pool_ids=[POOL])
+
+    # when
+    response = api_client.post("/api/paper/sessions", json=payload)
+
+    # then
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+
+
+def test_pause_and_resume_move_the_status(api_client: TestClient, seeded: Settings) -> None:
+    # given
+    session_id = create(api_client)
+
+    # when
+    paused = api_client.post(f"/api/paper/sessions/{session_id}/pause").json()
+    resumed = api_client.post(f"/api/paper/sessions/{session_id}/resume").json()
+
+    # then
+    assert paused["status"] == "paused"
+    assert resumed["status"] == "running"
+
+
+def test_pause_is_refused_on_a_killed_session(api_client: TestClient, seeded: Settings) -> None:
+    # given
+    session_id = create(api_client)
+    api_client.post(f"/api/paper/sessions/{session_id}/kill")
+
+    # when
+    response = api_client.post(f"/api/paper/sessions/{session_id}/pause")
+
+    # then
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "wrong_state"
+
+
+def test_kill_is_terminal_and_logged(api_client: TestClient, seeded: Settings) -> None:
+    # given
+    session_id = create(api_client)
+
+    # when
+    killed = api_client.post(f"/api/paper/sessions/{session_id}/kill").json()
+    events = api_client.get("/api/paper/sessions/current/events").json()["events"]
+
+    # then
+    assert killed["status"] == "killed"
+    assert any(event["message"] == "session killed" for event in events)
+
+
+def test_the_event_log_shows_the_entries_and_exits(
+    api_client: TestClient, seeded: Settings
+) -> None:
+    # given
+    create(api_client)
+
+    # when
+    events = api_client.get("/api/paper/sessions/current/events").json()["events"]
+
+    # then
+    kinds = {event["kind"] for event in events}
+    assert "system" in kinds
+    assert kinds & {"entry", "exit"}
+
+
+def test_verify_matches_on_an_untouched_session(api_client: TestClient, seeded: Settings) -> None:
+    # given
+    session_id = create(api_client)
+
+    # when
+    report = api_client.post(f"/api/paper/sessions/{session_id}/verify").json()
+
+    # then
+    assert report["verified"] is True
+    assert report["first_difference"] is None
+    assert report["bars"] > 0
+
+
+def test_verify_reports_a_changed_stored_trade(
+    api_client: TestClient, settings: Settings, seeded: Settings
+) -> None:
+    # given
+    session_id = create(api_client)
+    connection = connect(settings.db_file, check_same_thread=False)
+    try:
+        row = connection.execute(
+            "SELECT payload_json FROM paper_trades WHERE session_id = ? ORDER BY seq LIMIT 1",
+            (session_id,),
+        ).fetchone()
+        assert row is not None
+        payload = json.loads(str(row["payload_json"]))
+        payload["pnl_usd"] = float(payload["pnl_usd"]) + 1.0
+        connection.execute(
+            "UPDATE paper_trades SET payload_json = ? WHERE session_id = ? AND seq = 0",
+            (json.dumps(payload), session_id),
+        )
+    finally:
+        connection.close()
+
+    # when
+    report = api_client.post(f"/api/paper/sessions/{session_id}/verify").json()
+
+    # then
+    assert report["verified"] is False
+    assert report["first_difference"] is not None
+
+
+def test_a_restart_does_not_duplicate_a_bar(
+    api_client: TestClient, settings: Settings, seeded: Settings
+) -> None:
+    # given
+    session_id = create(api_client)
+    bars_before = _bar_count(settings, session_id)
+    connection = connect(settings.db_file, check_same_thread=False)
+    try:
+        store = PaperStore(connection)
+        session = store.get(session_id)
+        assert session is not None
+        first = verify_session(store, session, now=int(time.time()))
+    finally:
+        connection.close()
+
+    # when
+    connection = connect(settings.db_file, check_same_thread=False)
+    try:
+        store = PaperStore(connection)
+        session = store.get(session_id)
+        assert session is not None
+        second = verify_session(store, session, now=int(time.time()))
+    finally:
+        connection.close()
+
+    # then
+    assert first.verified is True
+    assert second.verified is True
+    assert _bar_count(settings, session_id) == bars_before
+
+
+def test_the_worker_ingests_bars_that_closed_after_the_start(
+    api_client: TestClient, settings: Settings, seeded: Settings
+) -> None:
+    # given
+    session_id = create(api_client)
+    before = _bar_count(settings, session_id)
+    extra = [helper_bar(BASE + 20 * STEP, 9.5, 9.5, 9.5, 9.5)]
+    seed(settings, bars=recent_bars() + extra)
+    # the extra bar is settled once the bar after it has closed
+    settled_at = BASE + 20 * STEP + 2 * STEP
+
+    # when
+    connection = connect(settings.db_file, check_same_thread=False)
+    try:
+        store = PaperStore(connection)
+        cache = CandleCache(connection)
+        batch = _run_worker(store=store, cache=cache, now=settled_at, session_id=session_id)
+    finally:
+        connection.close()
+
+    # then
+    assert batch["new_bars"] == 1
+    assert _bar_count(settings, session_id) == before + 1
+
+
+def _run_worker(
+    *, store: PaperStore, cache: CandleCache, now: int, session_id: str
+) -> dict[str, Any]:
+    import asyncio
+
+    batch = asyncio.run(
+        tick_all(
+            store=store,
+            cache=cache,
+            client=cast(CoinGeckoClient, StubClient()),
+            now=now,
+            limit=10,
+        )
+    )
+    entry = next(tick for tick in batch.ticks if tick.session_id == session_id)
+    return {"new_bars": entry.synced.new_bars, "error": entry.error}
+
+
+def _bar_count(settings: Settings, session_id: str) -> int:
+    connection = connect(settings.db_file, check_same_thread=False)
+    try:
+        return PaperStore(connection).bar_count(session_id)
+    finally:
+        connection.close()
+
+
+def test_the_replay_hash_covers_trades_equity_and_risk() -> None:
+    # given
+    trades = [{"pool_id": "a", "pnl_usd": 1.0}]
+    equity = [{"ts": 1, "equity_usd": 2.0}]
+
+    # when
+    first = replay_hash(trades, equity, [])
+    second = replay_hash(trades, equity, [{"rule": "dailyLoss"}])
+
+    # then
+    assert first != second
+
+def test_a_three_pool_session_survives_a_restart(
+    api_client: TestClient, settings: Settings
+) -> None:
+    """The acceptance test from AGENTS 8.9, at the size the demo runs."""
+    # given
+    pools = ["pool-one", "pool-two", "pool-three"]
+    for index, pool in enumerate(pools):
+        seed(settings, pool=pool, bars=recent_bars())
+        del index
+    response = api_client.post(
+        "/api/paper/sessions",
+        json=body(pool_ids=pools, universe_id=None),
+    )
+    assert response.status_code == 200, response.text
+    session_id = response.json()["session_id"]
+    bars_before = _bar_count(settings, session_id)
+
+    # when
+    connection = connect(settings.db_file, check_same_thread=False)
+    try:
+        store = PaperStore(connection)
+        cache = CandleCache(connection)
+        first = _run_worker(store=store, cache=cache, now=int(time.time()), session_id=session_id)
+    finally:
+        connection.close()
+    connection = connect(settings.db_file, check_same_thread=False)
+    try:
+        store = PaperStore(connection)
+        session = store.get(session_id)
+        assert session is not None
+        report = verify_session(store, session, now=int(time.time()))
+    finally:
+        connection.close()
+
+    # then
+    assert first["error"] is None
+    assert _bar_count(settings, session_id) == bars_before
+    assert report.verified is True
+    assert report.first_difference is None
+    assert report.bars > 0

@@ -10,6 +10,7 @@
     "typecheck": "node scripts/run.mjs typecheck",
     "dev": "node scripts/run.mjs dev",
     "api": "node scripts/run.mjs api",
+    "worker": "node scripts/run.mjs worker",
     "seed": "node scripts/run.mjs seed",
     "universe": "node scripts/run.mjs universe",
     "cli": "node scripts/run.mjs cli",

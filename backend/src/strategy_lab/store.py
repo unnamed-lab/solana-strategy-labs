@@ -156,6 +156,13 @@ CREATE TABLE IF NOT EXISTS paper_bars (
   PRIMARY KEY (session_id, pool_id, ts)
 ) WITHOUT ROWID;
 
+CREATE TABLE IF NOT EXISTS paper_positions (
+  session_id   TEXT    NOT NULL,
+  seq          INTEGER NOT NULL,
+  payload_json TEXT    NOT NULL,
+  PRIMARY KEY (session_id, seq)
+);
+
 CREATE TABLE IF NOT EXISTS paper_trades (
   session_id   TEXT    NOT NULL,
   seq          INTEGER NOT NULL,

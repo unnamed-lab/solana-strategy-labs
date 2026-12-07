@@ -132,7 +132,12 @@ def create_run(request: CreateRunRequest, cache: CacheDep, store: StoreDep) -> d
     risk = risk_config_for(request)
     costs = costs_for(request)
     split = split_for(request)
-    specs = resolve_pools(request, cache)
+    specs = resolve_pools(
+        universe_id=request.universe_id,
+        pool_ids=request.pool_ids,
+        timeframe=request.strategy.base_timeframe,
+        cache=cache,
+    )
 
     try:
         if len(specs) == 1:

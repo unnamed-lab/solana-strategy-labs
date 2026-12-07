@@ -100,6 +100,9 @@ switch (task) {
   case "api":
     run(python(), ["-m", "uvicorn", "strategy_lab.api.app:app", "--reload", "--port", "8000"]);
     break;
+  case "worker":
+    run(python(), ["-m", "strategy_lab.worker", ...args]);
+    break;
   case "seed":
     run(python(), ["-m", "strategy_lab.cli", "seed", ...args]);
     break;
@@ -120,6 +123,6 @@ switch (task) {
     break;
   default:
     fail(
-      `Unknown task "${task ?? ""}". Try: setup, check, test, lint, typecheck, web, api, seed, cli.`,
+      `Unknown task "${task ?? ""}". Try: setup, check, test, lint, typecheck, web, api, worker, seed, cli.`,
     );
 }

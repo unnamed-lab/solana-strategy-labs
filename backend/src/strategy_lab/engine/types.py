@@ -75,6 +75,33 @@ class EquityPoint:
 
 
 @dataclass(frozen=True, slots=True)
+class OpenPosition:
+    """A position still open when the fold ended, marked at the last close.
+
+    This is the view the Paper screen needs and the one a stored run deliberately
+    does not carry: `result_payload` is a fixed contract with the dashboard, and
+    an open position is fully described by the trades plus the final mark, so
+    adding it to the payload would break a strict schema to restate a number.
+
+    `unrealised_pnl_usd` is the mark against the entry, before the exit's fee and
+    slippage, so it is not what the position would realise.
+    """
+
+    pool_id: str
+    entry_ts: int
+    entry_price: float
+    quantity: float
+    side: PositionSide
+    notional_usd: float
+    mark_price: float
+    unrealised_pnl_usd: float
+    stop_price: float | None = None
+    target_price: float | None = None
+    borrowed_usd: float = 0.0
+    financing_usd: float = 0.0
+
+
+@dataclass(frozen=True, slots=True)
 class Position:
     """An open position, marked to market on every bar."""
 

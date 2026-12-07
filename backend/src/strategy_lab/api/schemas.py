@@ -12,13 +12,20 @@ twenty thresholds in pydantic would drift from them.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any
+from typing import Any, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from strategy_lab.strategy.schema import Strategy
 
-__all__ = ["CreateRunRequest", "Direction", "MarginMode", "SplitRequest"]
+__all__ = [
+    "AccountRequest",
+    "CreateRunRequest",
+    "Direction",
+    "MarginMode",
+    "PaperCreateRequest",
+    "SplitRequest",
+]
 
 
 class Direction(StrEnum):
@@ -34,6 +41,21 @@ class MarginMode(StrEnum):
 
     ISOLATED = "isolated"
     CROSS = "cross"
+
+
+class AccountRequest(Protocol):
+    """The fields that decide the account model and the cost model.
+
+    A run and a paper session ask the same questions about the account, so they
+    share the code that answers them instead of growing two copies that drift.
+    """
+
+    strategy: Strategy
+    direction: Direction
+    leverage: float
+    margin_mode: MarginMode
+    risk: dict[str, Any] | None
+    costs: dict[str, Any] | None
 
 
 class SplitRequest(BaseModel):
@@ -62,3 +84,19 @@ class CreateRunRequest(BaseModel):
     costs: dict[str, Any] | None = None
     split: SplitRequest | None = None
     label: str | None = Field(default=None, max_length=120)
+
+
+class PaperCreateRequest(BaseModel):
+    """A session follows a declared pool list, never an ad hoc query."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    strategy: Strategy
+    direction: Direction = Direction.LONG
+    leverage: float = Field(default=1.0, ge=1.0, le=40.0)
+    margin_mode: MarginMode = MarginMode.ISOLATED
+    universe_id: str | None = Field(default=None, min_length=1)
+    pool_ids: list[str] | None = Field(default=None, min_length=1, max_length=10)
+    initial_equity_usd: float = Field(default=10_000.0, gt=0)
+    risk: dict[str, Any] | None = None
+    costs: dict[str, Any] | None = None

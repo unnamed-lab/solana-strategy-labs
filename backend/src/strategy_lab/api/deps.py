@@ -21,9 +21,21 @@ from fastapi import Depends
 from strategy_lab.config import Settings, get_settings
 from strategy_lab.engine.runstore import RunStore
 from strategy_lab.ingest.cache import CandleCache
+from strategy_lab.paper.store import PaperStore
 from strategy_lab.store import connect
 
-__all__ = ["SettingsDep", "cache_dep", "connection_dep", "settings_dep", "store_dep"]
+__all__ = [
+    "CacheDep",
+    "ConnectionDep",
+    "PaperStoreDep",
+    "SettingsDep",
+    "StoreDep",
+    "cache_dep",
+    "connection_dep",
+    "paper_store_dep",
+    "settings_dep",
+    "store_dep",
+]
 
 
 def settings_dep() -> Settings:
@@ -56,7 +68,14 @@ def store_dep(
     return RunStore(connection)
 
 
+def paper_store_dep(
+    connection: Annotated[sqlite3.Connection, Depends(connection_dep)],
+) -> PaperStore:
+    return PaperStore(connection)
+
+
 SettingsDep = Annotated[Settings, Depends(settings_dep)]
 ConnectionDep = Annotated[sqlite3.Connection, Depends(connection_dep)]
 CacheDep = Annotated[CandleCache, Depends(cache_dep)]
 StoreDep = Annotated[RunStore, Depends(store_dep)]
+PaperStoreDep = Annotated[PaperStore, Depends(paper_store_dep)]

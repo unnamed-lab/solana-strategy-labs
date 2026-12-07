@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -24,11 +25,12 @@ from strategy_lab.engine.loop import (
     run_backtest,
     run_portfolio,
 )
+from strategy_lab.engine.types import OpenPosition
 from strategy_lab.ingest.models import Candle
 from strategy_lab.paper.models import PaperSession
 from strategy_lab.risk.config import RiskState
 
-__all__ = ["PaperFold", "fold_session"]
+__all__ = ["PaperFold", "fold_session", "replay_hash"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +40,7 @@ class PaperFold:
     trades: tuple[dict[str, Any], ...] = ()
     equity: tuple[dict[str, Any], ...] = ()
     risk_events: tuple[dict[str, Any], ...] = ()
+    positions: tuple[dict[str, Any], ...] = ()
     state: RiskState = RiskState.ACTIVE
     bars: int = 0
     last_bar_ts: int | None = None
@@ -51,14 +54,7 @@ class PaperFold:
         return sum(float(trade.get("financing_usd") or 0.0) for trade in self.trades)
 
     def replay_hash(self) -> str:
-        """What a replay must reproduce: every trade, every bar and every halt."""
-        payload = {
-            "trades": list(self.trades),
-            "equity": list(self.equity),
-            "risk_events": list(self.risk_events),
-        }
-        text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
-        return hashlib.sha256(text.encode("utf-8")).hexdigest()
+        return replay_hash(self.trades, self.equity, self.risk_events)
 
 
 def fold_session(session: PaperSession, bars: dict[str, list[Candle]]) -> PaperFold:
@@ -94,10 +90,49 @@ def fold_session(session: PaperSession, bars: dict[str, list[Candle]]) -> PaperF
             {**event.document(run_id=None), "session_id": session.id}
             for event in result.risk_events
         ),
+        positions=tuple(_position_document(position) for position in result.open_positions),
         state=result.risk_state,
         bars=result.bars,
         last_bar_ts=result.end_ts,
     )
+
+
+def _position_document(position: OpenPosition) -> dict[str, Any]:
+    """The honest columns of an open position, without the perp fields we do not model."""
+    return {
+        "pool_id": position.pool_id,
+        "entry_ts": position.entry_ts,
+        "side": position.side.value,
+        "quantity": position.quantity,
+        "entry_price": position.entry_price,
+        "notional_usd": position.notional_usd,
+        "mark_price": position.mark_price,
+        "unrealised_pnl_usd": position.unrealised_pnl_usd,
+        "stop_price": position.stop_price,
+        "target_price": position.target_price,
+        "borrowed_usd": position.borrowed_usd,
+        "financing_usd": position.financing_usd,
+    }
+
+
+def replay_hash(
+    trades: Sequence[Mapping[str, Any]],
+    equity: Sequence[Mapping[str, Any]],
+    risk_events: Sequence[Mapping[str, Any]],
+) -> str:
+    """The hash a replay must reproduce: every trade, every bar and every halt.
+
+    Positions are left out on purpose. They are a view of the last mark, which the
+    equity curve already carries, so including them would let a display change
+    invalidate a replay.
+    """
+    payload = {
+        "trades": [dict(trade) for trade in trades],
+        "equity": [dict(point) for point in equity],
+        "risk_events": [dict(event) for event in risk_events],
+    }
+    text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _run(

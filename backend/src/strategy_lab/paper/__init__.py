@@ -12,13 +12,31 @@ caller did not supply.
 """
 
 from strategy_lab.paper.models import PaperConfig, PaperSession, PaperStatus, session_id
+from strategy_lab.paper.service import (
+    PaperError,
+    SessionStart,
+    VerifyReport,
+    create_session,
+    kill_session,
+    pause_session,
+    resume_session,
+    verify_session,
+)
 from strategy_lab.paper.store import PaperExists, PaperStore
 
 __all__ = [
     "PaperConfig",
+    "PaperError",
     "PaperExists",
     "PaperSession",
     "PaperStatus",
     "PaperStore",
+    "SessionStart",
+    "VerifyReport",
+    "create_session",
+    "kill_session",
+    "pause_session",
+    "resume_session",
     "session_id",
+    "verify_session",
 ]

@@ -86,11 +86,17 @@ class PaperStore:
         return None if row is None else self._session(row)
 
     def current(self) -> PaperSession | None:
-        """The session a screen should show: the newest one that can still move."""
+        """The session a screen should show.
+
+        A killed session stays current, because the screen that was watching it
+        must show the flatten and the replay badge rather than flip to an empty
+        state the moment the operator presses stop. A later session supersedes it
+        by `started_at`.
+        """
         row = self._db.execute(
             """
             SELECT * FROM paper_sessions
-            WHERE status IN ('starting', 'running', 'paused')
+            WHERE status IN ('starting', 'running', 'paused', 'killed')
             ORDER BY started_at DESC, id
             LIMIT 1
             """
@@ -145,6 +151,10 @@ class PaperStore:
                 session_id,
             ),
         )
+
+    def clear_pause(self, session_id: str) -> None:
+        """A resume is the one transition that has to write a NULL."""
+        self._db.execute("UPDATE paper_sessions SET paused_at = NULL WHERE id = ?", (session_id,))
 
     def touch(self, session_id: str, *, now: int) -> None:
         self._db.execute(
@@ -228,6 +238,7 @@ class PaperStore:
         trades: Sequence[Mapping[str, Any]],
         equity: Sequence[Mapping[str, Any]],
         risk_events: Sequence[Mapping[str, Any]],
+        positions: Sequence[Mapping[str, Any]] = (),
     ) -> None:
         """Rewrite what the fold produced, as one unit.
 
@@ -239,6 +250,7 @@ class PaperStore:
             self._db.execute("DELETE FROM paper_trades WHERE session_id = ?", (session_id,))
             self._db.execute("DELETE FROM paper_equity WHERE session_id = ?", (session_id,))
             self._db.execute("DELETE FROM paper_risk_events WHERE session_id = ?", (session_id,))
+            self._db.execute("DELETE FROM paper_positions WHERE session_id = ?", (session_id,))
             self._db.executemany(
                 "INSERT INTO paper_trades (session_id, seq, payload_json) VALUES (?, ?, ?)",
                 [
@@ -265,6 +277,13 @@ class PaperStore:
                 [
                     (session_id, seq, json.dumps(dict(event), sort_keys=True))
                     for seq, event in enumerate(risk_events)
+                ],
+            )
+            self._db.executemany(
+                "INSERT INTO paper_positions (session_id, seq, payload_json) VALUES (?, ?, ?)",
+                [
+                    (session_id, seq, json.dumps(dict(position), sort_keys=True))
+                    for seq, position in enumerate(positions)
                 ],
             )
         except Exception:
@@ -295,6 +314,13 @@ class PaperStore:
             }
             for row in rows
         ]
+
+    def read_positions(self, session_id: str) -> list[dict[str, Any]]:
+        rows = self._db.execute(
+            "SELECT payload_json FROM paper_positions WHERE session_id = ? ORDER BY seq",
+            (session_id,),
+        ).fetchall()
+        return [json.loads(str(row["payload_json"])) for row in rows]
 
     def read_risk_events(self, session_id: str) -> list[dict[str, Any]]:
         rows = self._db.execute(

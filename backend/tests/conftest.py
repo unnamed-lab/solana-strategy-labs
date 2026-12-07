@@ -11,6 +11,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from strategy_lab.config import Settings, get_settings
@@ -54,3 +55,29 @@ def settings(tmp_path: Path) -> Settings:
         coingecko_budget_hard=20,
         coingecko_max_rpm=6_000,
     )
+
+
+@pytest.fixture
+def api_client(settings: Settings) -> Iterator[TestClient]:
+    """A FastAPI client over the temporary database, with no seeding.
+
+    Each test seeds the pools and bars it needs, so a fixture that silently
+    provided data could make a test pass without the data it claims to exercise.
+    """
+    from strategy_lab.api.app import app
+    from strategy_lab.api.deps import connection_dep, settings_dep
+
+    def temp_connection() -> Iterator[sqlite3.Connection]:
+        connection = connect(settings.db_file, check_same_thread=False)
+        try:
+            yield connection
+        finally:
+            connection.close()
+
+    app.dependency_overrides[connection_dep] = temp_connection
+    app.dependency_overrides[settings_dep] = lambda: settings
+    try:
+        with TestClient(app) as client:
+            yield client
+    finally:
+        app.dependency_overrides.clear()
