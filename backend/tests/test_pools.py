@@ -184,8 +184,8 @@ def test_discovery_never_asks_the_api_to_filter_on_liquidity_or_volume() -> None
     assert "pool_created_hour_max" not in params
 
 
-def test_a_creation_window_is_sent_as_an_age_band() -> None:
-    # given: 90 to 60 days before now, with half-hour offsets that must not shrink the band
+def test_a_creation_window_is_sent_as_an_age_band_rounded_inward() -> None:
+    # given: 90 to 60 days before now, with half-hour offsets that cannot be sent
     now = 1_800_000_000
     criteria = UniverseCriteria(
         created_after=now - 90 * 86_400 + 1_800,
@@ -195,9 +195,43 @@ def test_a_creation_window_is_sent_as_an_age_band() -> None:
     # when
     params = discovery_params(criteria, 1, now=now)
 
-    # then
-    assert params["pool_created_hour_min"] == 60 * 24
-    assert params["pool_created_hour_max"] == 90 * 24
+    # then: each edge loses at most the partial hour, never gains one
+    assert params["pool_created_hour_min"] == 60 * 24 + 1
+    assert params["pool_created_hour_max"] == 90 * 24 - 1
+
+
+def test_the_age_band_never_reaches_outside_the_window() -> None:
+    # given: a window whose edges sit mid-hour, which is what a live run looks like
+    now = 1_800_000_123
+    criteria = UniverseCriteria(
+        created_after=now - 20 * 86_400 - 2_000,
+        created_before=now - 10 * 86_400 + 3_000,
+    )
+
+    # when
+    params = discovery_params(criteria, 1, now=now)
+
+    # then: the newest and oldest pool the API may return are both inside the window.
+    # Rounding outward here is what let a live capped run spend its whole page budget
+    # on the partial hour beyond the newest edge and select nothing.
+    newest = now - int(params["pool_created_hour_min"]) * 3_600
+    oldest = now - int(params["pool_created_hour_max"]) * 3_600
+    assert criteria.created_before is not None
+    assert criteria.created_after is not None
+    assert newest <= criteria.created_before
+    assert oldest >= criteria.created_after
+
+
+def test_a_window_narrower_than_an_hour_is_refused_before_a_call() -> None:
+    # given: fifteen minutes of creation time, which no whole-hour band can express
+    now = 1_800_000_123
+    criteria = UniverseCriteria(created_after=now - 900, created_before=now - 300)
+
+    # when / then
+    with pytest.raises(DiscoveryError, match="one-hour resolution"):
+        discovery_params(criteria, 1, now=now)
+    with pytest.raises(DiscoveryError, match="one-hour resolution"):
+        discovery_plan(criteria, now=now)
 
 
 def test_an_open_ended_window_sends_only_the_bound_it_has() -> None:
@@ -229,7 +263,7 @@ def test_the_plan_counts_pages_before_spending_anything() -> None:
     criteria = UniverseCriteria(max_pools=200)
 
     # when
-    plan = discovery_plan(criteria)
+    plan = discovery_plan(criteria, now=1_800_000_000)
 
     # then
     assert plan.pages == 10 and plan.calls == 10
@@ -238,9 +272,10 @@ def test_the_plan_counts_pages_before_spending_anything() -> None:
 
 
 def test_the_plan_respects_a_smaller_cap_and_the_page_ceiling() -> None:
-    assert discovery_plan(UniverseCriteria(max_pools=20)).calls == 1
-    assert discovery_plan(UniverseCriteria(max_pools=25)).calls == 2
-    assert discovery_plan(UniverseCriteria(max_pools=1_000)).pages == MAX_PAGES
+    now = 1_800_000_000
+    assert discovery_plan(UniverseCriteria(max_pools=20), now=now).calls == 1
+    assert discovery_plan(UniverseCriteria(max_pools=25), now=now).calls == 2
+    assert discovery_plan(UniverseCriteria(max_pools=1_000), now=now).pages == MAX_PAGES
 
 
 def test_the_window_is_half_open_and_unknown_dates_are_excluded() -> None:

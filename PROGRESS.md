@@ -33,7 +33,7 @@ The second account model landed after that. `MarketMode.MARGIN` is a synthetic m
 
 ## Before you touch the data client
 
-1. A closed creation window goes to the API as an age band, never as a deep page walk. Solana creates about 43,000 pools a day, so paging from the newest pool back to September is roughly 195,000 calls. Decision 140.
+1. A closed creation window goes to the API as an age band, never as a deep page walk. Solana creates about 43,000 pools a day, so paging from the newest pool back to September is roughly 195,000 calls. Round the band inward to whole hours: an outward-rounded band hands back the partial hour beyond the window's newest edge, about 1,800 pools, and a capped universe then spends its page budget there and selects nothing. Decisions 140 and 144.
 2. Only settled bars are requested and stored: a bar is closed once `ts + timeframe + 15s <= now`. A forming bar cached once stays forever under `ON CONFLICT DO NOTHING`, so never remove the clamp to "get the newest bar". Decision 141.
 3. Coverage ends at the last settled bar, not at wall-clock now. Ending it at now is what let a dropped partial bar become both cached and unfetchable. Decision 142.
 4. A range is capped at six months and refused before a call is spent. `_fetch_interval` pages inside the gap, so a backfill never needs a manual split.

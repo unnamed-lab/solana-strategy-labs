@@ -17,8 +17,17 @@ requests and cannot be part of any honest budget. The megafilter therefore takes
 the window server-side as an age band (`pool_created_hour_min` and
 `pool_created_hour_max`), and that filter is safe for the survivorship claim
 because age is a fact about the past: every pool created in the window is
-eligible whether it trades today or not. The exact epoch bounds are still
-applied locally, because the API rounds to whole hours.
+eligible whether it trades today or not.
+
+The band is rounded inward, to whole hours the window actually contains. Rounding
+outward looks harmless and is not: the API answers in whole hours, so a band
+whose newest edge sits mid-hour returns every pool from that partial hour, about
+1,800 of them, and a capped universe spends its whole page budget there and
+returns nothing. Rounding inward costs at most one hour at each edge, and those
+pools are still inside the window for any later pass that widens it. A window
+narrower than an hour has no representable band and is refused rather than
+quietly answered with a neighbouring hour. The exact epoch bounds are still
+applied locally, because the API's clock is not ours.
 
 A pool's identity is its onchain address. The API's `solana_<address>` id is
 kept as `api_pool_id` metadata, so a discovery row, a seed command and a run all
@@ -180,8 +189,18 @@ class Selection:
         )
 
 
-def discovery_plan(criteria: UniverseCriteria, *, limit: int | None = None) -> DiscoveryPlan:
-    """Estimate the pages a discovery pass needs, before spending anything."""
+def discovery_plan(
+    criteria: UniverseCriteria,
+    *,
+    now: int,
+    limit: int | None = None,
+) -> DiscoveryPlan:
+    """Estimate the pages a discovery pass needs, before spending anything.
+
+    Raises before a call is spent when the window cannot be expressed as an age
+    band, so a dry run refuses for the same reason the live pass would.
+    """
+    discovery_params(criteria, 1, now=now)
     wanted = criteria.max_pools if limit is None else min(limit, criteria.max_pools)
     pages = min(MAX_PAGES, max(1, math.ceil(wanted / PAGE_SIZE)))
     return DiscoveryPlan(
@@ -190,8 +209,9 @@ def discovery_plan(criteria: UniverseCriteria, *, limit: int | None = None) -> D
         required_plan=REQUIRED_PLAN,
         note=(
             "Discovery asks only for pools created inside the window, newest first, "
-            "with the window sent to the API as a pool-age band. No reserve or volume "
-            "filter is sent, because either would drop the pools that died."
+            "with the window sent to the API as a pool-age band rounded inward to "
+            "whole hours. No reserve or volume filter is sent, because either would "
+            "drop the pools that died."
         ),
     )
 
@@ -205,9 +225,11 @@ def discovery_params(
     """The exact query for one megafilter page.
 
     `now` is passed in rather than read here so the query for a given window and
-    moment is reproducible in a test. A set bound becomes an age in whole hours:
-    the floor for the newest allowed pool, the ceiling for the oldest, so the
-    band is never narrower than the epoch window it came from.
+    moment is reproducible in a test. A set bound becomes an age in whole hours,
+    rounded inward: the ceiling for the newest allowed pool and the floor for the
+    oldest, so the band never reaches outside the epoch window. Rounding outward
+    instead would hand back the partial hour beyond the newest edge, which is
+    where every pool in a capped universe would then come from.
     """
     if page < 1:
         raise ValueError(f"Page numbers start at 1, got {page}")
@@ -219,10 +241,27 @@ def discovery_params(
     }
     if criteria.dexes:
         params["dexes"] = ",".join(criteria.dexes)
-    if criteria.created_before is not None:
-        params["pool_created_hour_min"] = max(0, math.floor((now - criteria.created_before) / 3600))
-    if criteria.created_after is not None:
-        params["pool_created_hour_max"] = max(0, math.ceil((now - criteria.created_after) / 3600))
+
+    newest = (
+        None
+        if criteria.created_before is None
+        else max(0, math.ceil((now - criteria.created_before) / 3600))
+    )
+    oldest = (
+        None
+        if criteria.created_after is None
+        else max(0, math.floor((now - criteria.created_after) / 3600))
+    )
+    if newest is not None and oldest is not None and newest > oldest:
+        raise DiscoveryError(
+            "The creation window is narrower than the one-hour resolution of the "
+            "pool-age filter, so no whole hour sits inside it. Widen the window by "
+            "at least an hour."
+        )
+    if newest is not None:
+        params["pool_created_hour_min"] = newest
+    if oldest is not None:
+        params["pool_created_hour_max"] = oldest
     return params
 
 

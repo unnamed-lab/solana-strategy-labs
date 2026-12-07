@@ -165,7 +165,11 @@ async def _universe(args: argparse.Namespace) -> int:
         candidates: tuple[PoolMeta, ...] = tuple(catalogue)
         api_calls = 0
     else:
-        plan = discovery_plan(criteria)
+        try:
+            plan = discovery_plan(criteria, now=now)
+        except DiscoveryError as exc:
+            print(f"Discovery refused: {exc}")
+            return 1
         print(f"Estimated API calls: {plan.calls} ({plan.pages} page(s) of {PAGE_SIZE})")
         print(f"Plan needed: CoinGecko {plan.required_plan} or above.")
         print(f"Note: {plan.note}")
