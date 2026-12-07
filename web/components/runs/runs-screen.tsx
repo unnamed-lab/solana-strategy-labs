@@ -8,6 +8,7 @@ import {
   Alert02Icon,
   ArrowDataTransferHorizontalIcon,
   ArrowDownRight01Icon,
+  Cancel01Icon,
   ChartLineIcon,
   CheckmarkCircle02Icon,
   Copy01Icon,
@@ -16,7 +17,6 @@ import {
   InformationCircleIcon,
   Layers01Icon,
   Loading03Icon,
-  Maximize01Icon,
   Note01Icon,
   PlusSignIcon,
   StarIcon,
@@ -43,6 +43,7 @@ import {
   Tabs,
   Toast,
 } from "@/components/ui/kit";
+import { Drawer } from "@/components/ui/overlay";
 import { TokenPair } from "@/components/ui/token-icon";
 import {
   formatPercent,
@@ -61,6 +62,7 @@ import {
   type RunView,
 } from "@/lib/view/runs";
 import { PAGE_SIZE_KEY, usePreference } from "@/lib/prefs";
+import { useMediaQuery } from "@/lib/use-media-query";
 
 type Tab = "all" | "completed" | "running" | "failed" | "comparison";
 type RailTab = "overview" | "trades" | "config" | "notes";
@@ -120,11 +122,14 @@ function RunRail({
   onClose,
   onCompare,
   onToast,
+  showClose = true,
 }: {
   run: RunView | null;
   onClose: () => void;
   onCompare: () => void;
   onToast: (message: string) => void;
+  /** The drawer already has a close control in its own header. */
+  showClose?: boolean;
 }) {
   const [tab, setTab] = useState<RailTab>("overview");
   const noteKey = run === null ? "sl:run-note:" : `sl:run-note:${run.id}`;
@@ -165,9 +170,12 @@ function RunRail({
           type="button"
           onClick={onClose}
           aria-label="Close run detail"
-          className="grid h-6 w-6 place-items-center rounded-md text-faint hover:bg-surface-3 hover:text-ink"
+          className={[
+            "grid h-6 w-6 place-items-center rounded-md text-faint hover:bg-surface-3 hover:text-ink",
+            showClose ? "" : "hidden",
+          ].join(" ")}
         >
-          <HugeiconsIcon icon={Maximize01Icon} size={13} />
+          <HugeiconsIcon icon={Cancel01Icon} size={13} />
         </button>
       </div>
 
@@ -370,6 +378,23 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
   const [selectedId, setSelectedId] = useState<string | null>(runs[0]?.id ?? null);
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
   const [toast, setToast] = useState<string | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const wide = useMediaQuery("(min-width: 1280px)");
+
+  function selectRun(runId: string) {
+    setSelectedId(runId);
+    if (!wide) setDrawerOpen(true);
+  }
+
+  function exportRunFile(runId: string, format: "json" | "csv") {
+    const anchor = document.createElement("a");
+    anchor.href = `/api/runs/${encodeURIComponent(runId)}/export?format=${format}`;
+    anchor.download = "";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setToast(format === "json" ? "Downloading run JSON" : "Downloading trades CSV");
+  }
 
   const poolOptions = useMemo(
     () => [...new Set(runs.map((run) => run.poolLabel))].sort(),
@@ -738,7 +763,7 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
                         return (
                           <tr
                             key={run.id}
-                            onClick={() => setSelectedId(run.id)}
+                            onClick={() => selectRun(run.id)}
                             className={[
                               "cursor-pointer border-b border-line/60 transition-colors last:border-0",
                               isSelected ? "bg-accent-soft" : "hover:bg-surface-2",
@@ -809,6 +834,14 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
                                 label={`Actions for run ${run.code}`}
                                 items={[
                                   {
+                                    label: "View details",
+                                    icon: FileChartLineIcon,
+                                    onSelect: () => {
+                                      selectRun(run.id);
+                                      setDrawerOpen(true);
+                                    },
+                                  },
+                                  {
                                     label: "Open report",
                                     onSelect: () => {
                                       router.push(`/reports?run=${encodeURIComponent(run.id)}`);
@@ -829,6 +862,16 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
                                       void navigator.clipboard.writeText(run.resultHash);
                                       setToast("Result hash copied");
                                     },
+                                  },
+                                  {
+                                    label: "Export run JSON",
+                                    icon: Download01Icon,
+                                    onSelect: () => exportRunFile(run.id, "json"),
+                                  },
+                                  {
+                                    label: "Export trades CSV",
+                                    icon: Download01Icon,
+                                    onSelect: () => exportRunFile(run.id, "csv"),
                                   },
                                   {
                                     label: "Anchor on Solana",
@@ -936,6 +979,26 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
           </div>
         </aside>
       </div>
+
+      <Drawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        title="Run detail"
+        description={
+          selected === null ? undefined : `${selected.strategyName} · ${selected.poolLabel}`
+        }
+      >
+        <RunRail
+          run={selected}
+          onClose={() => setDrawerOpen(false)}
+          onCompare={() => {
+            setTab("comparison");
+            setDrawerOpen(false);
+          }}
+          onToast={setToast}
+          showClose={false}
+        />
+      </Drawer>
 
       <Toast message={toast} onClose={() => setToast(null)} />
     </div>

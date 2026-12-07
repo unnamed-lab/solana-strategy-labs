@@ -16,6 +16,7 @@
     "screenshots": "node scripts/screenshots.mjs",
     "qa": "node scripts/qa-pages.mjs",
     "qa:chart": "node scripts/qa-chart.mjs",
+    "qa:overlays": "node scripts/qa-overlays.mjs",
     "qa:readability": "node scripts/qa-readability.mjs"
   },
   "dependencies": {

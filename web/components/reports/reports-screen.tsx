@@ -42,6 +42,7 @@ import {
   Tabs,
   Toast,
 } from "@/components/ui/kit";
+import { Dialog } from "@/components/ui/overlay";
 import { TokenPair } from "@/components/ui/token-icon";
 import {
   formatDate,
@@ -161,6 +162,40 @@ function Insight({
   );
 }
 
+function ExportOption({
+  title,
+  body,
+  disabled = false,
+  onSelect,
+}: {
+  title: string;
+  body: string;
+  disabled?: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onSelect}
+      className={[
+        "flex w-full items-center justify-between gap-3 rounded-panel border border-line bg-surface-2 px-3 py-2.5 text-left transition-colors",
+        disabled ? "cursor-not-allowed opacity-45" : "hover:border-line-strong hover:bg-surface-3",
+      ].join(" ")}
+    >
+      <span className="min-w-0">
+        <span className="block text-[12.5px] font-medium text-ink">{title}</span>
+        <span className="mt-0.5 block text-[11px] leading-4 text-faint">{body}</span>
+      </span>
+      <HugeiconsIcon
+        icon={Download01Icon}
+        size={15}
+        className={disabled ? "shrink-0 text-faint" : "shrink-0 text-accent"}
+      />
+    </button>
+  );
+}
+
 export function ReportsScreen({
   runs,
   mode,
@@ -179,6 +214,7 @@ export function ReportsScreen({
       : (runs[0]?.id ?? null),
   );
   const [toast, setToast] = useState<string | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const filtered = useMemo(() => {
     if (range === "all") return runs;
@@ -217,6 +253,20 @@ export function ReportsScreen({
     anchor.remove();
     URL.revokeObjectURL(url);
     setToast(`Exported ${filtered.length} runs as CSV`);
+  }
+
+  function exportStored(runId: string, format: "json" | "csv") {
+    const anchor = document.createElement("a");
+    anchor.href = `/api/runs/${encodeURIComponent(runId)}/export?format=${format}`;
+    anchor.download = "";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setToast(
+      format === "json"
+        ? "Downloading the stored run as JSON"
+        : "Downloading the stored trades as CSV",
+    );
   }
 
   return (
@@ -836,12 +886,13 @@ export function ReportsScreen({
               <div className="mt-3 space-y-2">
                 <button
                   type="button"
-                  onClick={download}
-                  className="flex w-full items-center justify-between gap-3 rounded-[10px] border border-line bg-surface-2 px-3 py-2.5 text-left hover:border-line-strong"
+                  onClick={() => setExportOpen(true)}
+                  disabled={selected === null}
+                  className="flex w-full items-center justify-between gap-3 rounded-[10px] border border-line bg-surface-2 px-3 py-2.5 text-left hover:border-line-strong disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   <span className="flex items-center gap-2 text-[12px] text-ink">
                     <HugeiconsIcon icon={FileChartLineIcon} size={15} className="text-accent" />
-                    Runs CSV ({filtered.length} rows)
+                    Selected run files
                   </span>
                   <HugeiconsIcon icon={Download01Icon} size={14} className="text-faint" />
                 </button>
@@ -883,10 +934,13 @@ export function ReportsScreen({
                 </div>
               </div>
 
-              <PrimaryButton className="mt-3 h-10 w-full" onClick={download}>
+              <PrimaryButton className="mt-3 h-10 w-full" onClick={() => setExportOpen(true)}>
                 <HugeiconsIcon icon={Download01Icon} size={15} />
                 Export report
               </PrimaryButton>
+              <p className="mt-1.5 text-[10px] leading-4 text-faint">
+                Runs summary, stored run JSON or trades CSV. No PDF in this build.
+              </p>
 
               <div className="mt-2 divide-y divide-line/70">
                 <button
@@ -1010,6 +1064,61 @@ export function ReportsScreen({
           </div>
         </aside>
       </div>
+
+      <Dialog
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        title="Export report"
+        description="Every file is built from the stored run result. The summary is generated in this browser; the run files come from the app's own export route."
+        footer={
+          <div className="flex justify-end">
+            <GhostButton onClick={() => setExportOpen(false)}>Close</GhostButton>
+          </div>
+        }
+      >
+        <div className="space-y-2">
+          <ExportOption
+            title={`Runs summary CSV (${filtered.length} row${filtered.length === 1 ? "" : "s"})`}
+            body="The runs in the current period, with return, drawdown, trades and costs."
+            onSelect={() => {
+              download();
+              setExportOpen(false);
+            }}
+          />
+          <ExportOption
+            title="Selected run JSON"
+            body={
+              selected === null
+                ? "No run selected"
+                : `#${selected.code} · ${selected.strategyName} · ${selected.poolLabel}`
+            }
+            disabled={selected === null}
+            onSelect={() => {
+              if (selected === null) return;
+              exportStored(selected.id, "json");
+              setExportOpen(false);
+            }}
+          />
+          <ExportOption
+            title="Selected run trades CSV"
+            body={
+              selected === null
+                ? "No run selected"
+                : `${selected.trades} trade${selected.trades === 1 ? "" : "s"} with fills, fees and exit reasons`
+            }
+            disabled={selected === null}
+            onSelect={() => {
+              if (selected === null) return;
+              exportStored(selected.id, "csv");
+              setExportOpen(false);
+            }}
+          />
+        </div>
+        <p className="mt-3 text-[10.5px] leading-4 text-faint">
+          No PDF in this build. A PDF needs a rendering service, so the dialog offers the three files the
+          app can produce itself.
+        </p>
+      </Dialog>
 
       <Toast message={toast} onClose={() => setToast(null)} />
     </div>

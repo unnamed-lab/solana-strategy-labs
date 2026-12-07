@@ -161,14 +161,14 @@ export function buildRiskConfig(base: RiskConfigDocument, state: TicketState): R
  * the whole universe would put one pool's trades on a chart labelled with
  * another's price, and the ticket would still say "the pool is chosen above".
  *
- * `label` is absent: the run table does not store one, and `POST /api/runs`
- * refuses a label rather than dropping it. The strategy name still travels in
- * the document, which is what the run list reads.
+ * A label is optional and only travels when the caller has one. The strategy
+ * name is always in the document, so a run stays identifiable without it.
  */
 export function buildRequest(
   state: TicketState,
   presets: readonly RiskPreset[],
   poolId: string,
+  label?: string,
 ): CreateRunRequest {
   const spot = state.market === "spot";
   const leverage = spot ? 1 : clampLeverage(state.leverage);
@@ -177,6 +177,7 @@ export function buildRequest(
   return {
     strategy: buildStrategy(state),
     direction: spot ? "long" : state.direction,
+    ...(label === undefined || label.trim() === "" ? {} : { label: label.trim().slice(0, 120) }),
     leverage,
     // The engine models one cross-margin account; isolated margin is refused.
     margin_mode: "cross",

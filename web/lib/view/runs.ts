@@ -1,4 +1,14 @@
-import type { PoolRow, RunEnvelope, RunSummary, SplitSegment, Trade } from "@/lib/contract";
+import { StrategySchema } from "@/lib/contract";
+import type {
+  CostModelDocument,
+  PoolRow,
+  RiskConfigDocument,
+  RunEnvelope,
+  RunSummary,
+  SplitSegment,
+  Strategy,
+  Trade,
+} from "@/lib/contract";
 
 /*
  * The screens read a compact view of a run, never the raw envelope. A stored
@@ -128,8 +138,21 @@ export interface RunView {
   riskEvents: RiskEventView[];
   assumptions: { label: string; value: string }[];
   strategy: StrategySpecView;
+  /** The stored strategy document, ready to submit again. Null if it cannot be parsed. */
+  strategyDocument: Strategy | null;
+  riskConfig: RiskConfigDocument;
+  costModel: CostModelDocument;
   universeCounts: { pools: number; alive: number; dead: number } | null;
   allocatedPools: number;
+}
+
+function parseStrategyDocument(raw: string): Strategy | null {
+  try {
+    const parsed = StrategySchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
 }
 
 const SIDE_LABEL: Record<string, string> = { long: "Long", short: "Short" };
@@ -482,8 +505,11 @@ export function buildRunView({
     riskEvents: [...riskEvents],
     assumptions,
     strategy,
+    strategyDocument: parseStrategyDocument(manifest.strategy),
+    riskConfig: manifest.risk_config,
+    costModel: manifest.cost_model,
     universeCounts: null,
-  allocatedPools,
+    allocatedPools,
   };
 }
 
