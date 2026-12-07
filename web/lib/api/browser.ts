@@ -76,15 +76,35 @@ export const CandleResponseSchema = z.strictObject({
   mode: z.enum(["fixtures", "live"]),
   series: CandleSeriesSchema.nullable(),
   notice: z.string().nullable(),
+  /** True when the page came back full: older bars may exist, not that they do. */
+  has_more: z.boolean(),
+  oldest_ts: z.number().int().nonnegative().nullable(),
+  limit: z.number().int().positive(),
 });
 export type CandleResponse = z.infer<typeof CandleResponseSchema>;
+
+export interface CandleRequest {
+  /** Exclusive upper bound: the oldest bar already held. */
+  before?: number;
+  limit?: number;
+  timeframe?: string;
+}
 
 /**
  * One pool's stored bars. A missing series comes back as `series: null` with a
  * notice, so the chart can say what is missing rather than render nothing.
+ * `before` pages backwards through genuine history.
  */
-export async function getCandleSeries(poolId: string): Promise<CandleResponse> {
-  const response = await fetch(`/api/candles?pool=${encodeURIComponent(poolId)}`, {
+export async function getCandleSeries(
+  poolId: string,
+  request: CandleRequest = {},
+): Promise<CandleResponse> {
+  const params = new URLSearchParams({ pool: poolId });
+  if (request.before !== undefined) params.set("before", String(request.before));
+  if (request.limit !== undefined) params.set("limit", String(request.limit));
+  if (request.timeframe !== undefined) params.set("timeframe", request.timeframe);
+
+  const response = await fetch(`/api/candles?${params.toString()}`, {
     cache: "no-store",
   });
 

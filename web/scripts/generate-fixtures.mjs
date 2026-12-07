@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 /**
- * Run the fixture generator with the repository virtualenv.
+ * Run a Python fixture generator with the repository virtualenv.
  *
- * The generator imports the backend package, so it must run under the Python
+ * The generators import the backend package, so they must run under the Python
  * that has pydantic and the rest of `backend/` installed. This launcher finds
  * `.venv` at the repository root and fails with a clear message if it is absent,
  * rather than silently falling back to a system Python that cannot import it.
+ *
+ *   node scripts/generate-fixtures.mjs             # the web fixtures
+ *   node scripts/generate-fixtures.mjs indicators  # the indicator golden file
  */
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -14,6 +17,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..", "..");
+const target = process.argv[2] === "indicators" ? "generate_indicator_golden.py" : "generate_fixtures.py";
 
 const candidates = [
   join(repoRoot, ".venv", "Scripts", "python.exe"),
@@ -30,7 +34,7 @@ if (!python) {
   process.exit(1);
 }
 
-const result = spawnSync(python, [join(here, "generate_fixtures.py")], {
+const result = spawnSync(python, [join(here, target)], {
   cwd: repoRoot,
   stdio: "inherit",
   env: { ...process.env, PYTHONIOENCODING: "utf-8" },

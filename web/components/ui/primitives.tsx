@@ -1,5 +1,6 @@
 import { clsx } from "clsx";
 import type { ReactNode } from "react";
+import { twMerge } from "tailwind-merge";
 
 export function Panel({
   children,
@@ -102,7 +103,7 @@ export function Button({
   } as const;
 
   return (
-    <button type={type} className={clsx(base, variants[variant], className)} {...rest}>
+    <button type={type} className={twMerge(base, variants[variant], className)} {...rest}>
       {children}
     </button>
   );

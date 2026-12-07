@@ -153,10 +153,22 @@ export function buildRiskConfig(base: RiskConfigDocument, state: TicketState): R
   };
 }
 
+/**
+ * The request the ticket sends.
+ *
+ * One pool, because the chart, the markers and the ticket header all describe
+ * one pool. The engine accepts a portfolio, but a Lab run that silently covered
+ * the whole universe would put one pool's trades on a chart labelled with
+ * another's price, and the ticket would still say "the pool is chosen above".
+ *
+ * `label` is absent: the run table does not store one, and `POST /api/runs`
+ * refuses a label rather than dropping it. The strategy name still travels in
+ * the document, which is what the run list reads.
+ */
 export function buildRequest(
   state: TicketState,
   presets: readonly RiskPreset[],
-  universeId: string,
+  poolId: string,
 ): CreateRunRequest {
   const spot = state.market === "spot";
   const leverage = spot ? 1 : clampLeverage(state.leverage);
@@ -166,12 +178,12 @@ export function buildRequest(
     strategy: buildStrategy(state),
     direction: spot ? "long" : state.direction,
     leverage,
-    margin_mode: "isolated",
-    universe_id: universeId,
+    // The engine models one cross-margin account; isolated margin is refused.
+    margin_mode: "cross",
+    pool_ids: [poolId],
     initial_equity_usd: 10_000,
     risk: buildRiskConfig(preset.config, state),
     costs: TICKET_COSTS,
-    label: state.name.trim() === "" ? undefined : state.name.trim(),
   };
 }
 

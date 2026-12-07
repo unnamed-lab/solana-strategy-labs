@@ -423,7 +423,7 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
     <div className="space-y-4">
       <PageHeader title="Runs" subtitle="All your backtest simulations, results and analysis" />
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_387px]">
+      <div className="grid gap-4 3xl:grid-cols-[minmax(0,1fr)_387px]">
         <div className="min-w-0 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Tabs
@@ -445,7 +445,7 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:grid-cols-8">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 3xl:grid-cols-8">
             <StatCard icon={Layers01Icon} label="Total runs" value={String(stats.total)} />
             <StatCard icon={CheckmarkCircle02Icon} label="Completed" value={String(stats.completed)} />
             <StatCard icon={Loading03Icon} label="Running" value={String(stats.running)} />
@@ -729,7 +729,7 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
                         <th className="px-2 py-2 text-right font-medium">Win rate</th>
                         <th className="px-2 py-2 font-medium">Status</th>
                         <th className="px-2 py-2 font-medium">Run at</th>
-                        <th className="w-9 px-2 py-2" />
+                        <th className="sticky right-0 w-9 bg-inherit px-2 py-2 shadow-[inset_1px_0_0_var(--border)]" />
                       </tr>
                     </thead>
                     <tbody>
@@ -801,7 +801,10 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
                             <td className="tnum whitespace-nowrap px-2 py-2 text-faint">
                               {formatShortTimestamp(run.createdAt)}
                             </td>
-                            <td className="px-2 py-2" onClick={(event) => event.stopPropagation()}>
+                            <td
+                              className="sticky right-0 bg-inherit px-2 py-2 shadow-[inset_1px_0_0_var(--border)]"
+                              onClick={(event) => event.stopPropagation()}
+                            >
                               <Menu
                                 label={`Actions for run ${run.code}`}
                                 items={[
@@ -922,7 +925,7 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
           )}
         </div>
 
-        <aside className="hidden xl:block">
+        <aside className="hidden max-w-[520px] xl:block">
           <div className="sticky top-4">
             <RunRail
               run={selected}

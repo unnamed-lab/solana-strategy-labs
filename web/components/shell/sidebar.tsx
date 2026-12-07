@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import {
+  ArrowLeft01Icon,
+  ArrowRight01Icon,
   ChartCandlestickIcon,
   ChartLineIcon,
   Coins01Icon,
@@ -17,9 +19,12 @@ import { BrandMark } from "./brand-mark";
 import { SolanaMark } from "@/components/ui/token-icon";
 
 /*
- * Every screen in the product has a route, so the rail no longer marks items
- * as unavailable. The active item carries the lime left edge and the lime
- * label, exactly as the reference does; nothing else in the rail is coloured.
+ * The rail has two real widths, and the content column reflows into whichever
+ * one is active. Collapsing hides labels and shrinks the rail; it never hides a
+ * label while reserving the old width.
+ *
+ * Below 1180px the rail is replaced by a bottom bar, which is the equivalent
+ * navigation for a narrow viewport and keeps every route one tap away.
  */
 
 interface Item {
@@ -36,6 +41,8 @@ const ITEMS: readonly Item[] = [
   { label: "Reports", icon: FileChartLineIcon, href: "/reports" },
   { label: "Settings", icon: Settings01Icon, href: "/settings" },
 ];
+
+export const SIDEBAR_WIDTH = { expanded: 225, collapsed: 76 } as const;
 
 function WaveArt() {
   return (
@@ -69,25 +76,55 @@ function WaveArt() {
   );
 }
 
-export function Sidebar() {
+function Tip({ label, show }: { label: string; show: boolean }) {
+  if (!show) return null;
+  return (
+    <span
+      role="tooltip"
+      className="pointer-events-none absolute left-[calc(100%+10px)] top-1/2 z-50 -translate-y-1/2 whitespace-nowrap rounded-md border border-line-strong bg-surface-2 px-2 py-1 text-[11px] font-normal text-ink opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+    >
+      {label}
+    </span>
+  );
+}
+
+export function Sidebar({
+  collapsed,
+  onToggle,
+}: {
+  collapsed: boolean;
+  onToggle: () => void;
+}) {
   const pathname = usePathname();
+  const width = collapsed ? SIDEBAR_WIDTH.collapsed : SIDEBAR_WIDTH.expanded;
 
   return (
     <aside
-      className="fixed inset-y-0 left-0 z-40 hidden w-[225px] flex-col border-r border-line bg-sidebar px-3 py-4 min-[1180px]:flex"
+      id="primary-rail"
       aria-label="Primary"
+      style={{ width }}
+      className="fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-line bg-sidebar px-3 py-4 transition-[width] duration-200 ease-out motion-reduce:transition-none min-[1180px]:flex"
     >
-      <Link href="/lab" className="flex items-center gap-2.5 rounded-md px-2 py-1">
+      <Link
+        href="/lab"
+        aria-label="Strategy Lab home"
+        className={[
+          "flex items-center rounded-md py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+          collapsed ? "justify-center px-0" : "gap-2.5 px-2",
+        ].join(" ")}
+      >
         <BrandMark className="h-8 w-8 shrink-0" />
-        <span className="min-w-0">
-          <span className="block text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">
-            Strategy Lab
+        {collapsed ? null : (
+          <span className="min-w-0">
+            <span className="block text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">
+              Strategy Lab
+            </span>
+            <span className="flex items-center gap-1 text-[10.5px] leading-tight text-faint">
+              <SolanaMark size={10} />
+              Solana Research
+            </span>
           </span>
-          <span className="flex items-center gap-1 text-[10.5px] leading-tight text-faint">
-            <SolanaMark size={10} />
-            Solana Research
-          </span>
-        </span>
+        )}
       </Link>
 
       <nav className="mt-8 flex flex-col gap-0.5">
@@ -98,40 +135,73 @@ export function Sidebar() {
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
+              aria-label={collapsed ? item.label : undefined}
               className={[
-                "relative flex h-10 items-center gap-3 rounded-[10px] px-3 text-[13.5px] transition-colors",
+                "group relative flex h-10 items-center rounded-[10px] text-[13.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+                collapsed ? "justify-center px-0" : "gap-3 px-3",
                 active
                   ? "bg-[linear-gradient(90deg,rgba(169,239,74,0.16),rgba(169,239,74,0.03))] font-medium text-accent"
                   : "text-muted hover:bg-surface hover:text-ink",
               ].join(" ")}
             >
               {active ? (
-                <span
-                  aria-hidden
-                  className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-accent"
-                />
+                <span aria-hidden className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-accent" />
               ) : null}
               <HugeiconsIcon
                 icon={item.icon}
                 size={19}
                 strokeWidth={1.7}
                 className={active ? "text-accent" : "text-faint"}
+                aria-hidden
               />
-              {item.label}
+              {collapsed ? null : item.label}
+              <Tip label={item.label} show={collapsed} />
             </Link>
           );
         })}
       </nav>
 
-      <div className="mt-auto overflow-hidden rounded-[14px] border border-line bg-[linear-gradient(180deg,rgba(169,239,74,0.06),rgba(255,255,255,0.01))] px-3.5 pb-0 pt-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-[12.5px] font-semibold text-accent">Simulation only</p>
-          <HugeiconsIcon icon={InformationCircleIcon} size={15} className="text-faint" />
-        </div>
-        <p className="mt-1.5 text-[11px] leading-[1.5] text-muted">
-          Backtest, validate and research leveraged strategies on Solana DEX pools.
-        </p>
-        <WaveArt />
+      <div className="mt-auto">
+        {collapsed ? (
+          <div className="group relative mb-2 flex justify-center">
+            <span className="grid h-9 w-9 place-items-center rounded-full border border-accent-line bg-accent-soft text-accent">
+              <HugeiconsIcon icon={InformationCircleIcon} size={16} strokeWidth={1.8} aria-hidden />
+            </span>
+            <Tip label="Simulation only" show />
+          </div>
+        ) : (
+          <div className="mb-2 overflow-hidden rounded-[14px] border border-line bg-[linear-gradient(180deg,rgba(169,239,74,0.06),rgba(255,255,255,0.01))] px-3.5 pb-0 pt-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[12.5px] font-semibold text-accent">Simulation only</p>
+              <HugeiconsIcon icon={InformationCircleIcon} size={15} className="text-faint" aria-hidden />
+            </div>
+            <p className="mt-1.5 text-[11px] leading-[1.5] text-muted">
+              Backtest, validate and research leveraged strategies on Solana DEX pools.
+            </p>
+            <WaveArt />
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={!collapsed}
+          aria-controls="primary-rail"
+          aria-label={collapsed ? "Expand the sidebar" : "Collapse the sidebar"}
+          className={[
+            "group relative flex h-9 w-full items-center rounded-[10px] border border-line bg-surface-2 text-[12px] text-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+            collapsed ? "justify-center px-0" : "gap-2 px-3",
+          ].join(" ")}
+        >
+          <HugeiconsIcon
+            icon={collapsed ? ArrowRight01Icon : ArrowLeft01Icon}
+            size={15}
+            strokeWidth={1.8}
+            aria-hidden
+          />
+          {collapsed ? null : "Collapse"}
+          <Tip label="Expand the sidebar" show={collapsed} />
+        </button>
       </div>
     </aside>
   );
@@ -153,11 +223,11 @@ export function MobileNav() {
             href={item.href}
             aria-current={active ? "page" : undefined}
             className={[
-              "flex flex-1 flex-col items-center gap-1 py-2 text-[10px]",
+              "flex flex-1 flex-col items-center gap-1 py-2 text-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60",
               active ? "text-accent" : "text-faint",
             ].join(" ")}
           >
-            <HugeiconsIcon icon={item.icon} size={19} strokeWidth={1.7} />
+            <HugeiconsIcon icon={item.icon} size={19} strokeWidth={1.7} aria-hidden />
             {item.label}
           </Link>
         );

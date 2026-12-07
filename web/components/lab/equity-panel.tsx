@@ -37,6 +37,7 @@ export function EquityPanel({ run }: { run: LabRunResponse }) {
       <div className="px-2 pb-2 pt-2">
         <EquityChart
           compact
+          runId={run.run.run_id}
           equity={run.run.result.equity}
           trades={run.run.result.trades}
           initialEquity={run.run.result.initial_equity_usd}

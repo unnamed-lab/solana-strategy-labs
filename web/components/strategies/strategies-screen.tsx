@@ -102,7 +102,7 @@ function SummaryStat({
         <HugeiconsIcon icon={icon} size={15} strokeWidth={1.7} />
       </span>
       <div className="min-w-0">
-        <p className="truncate text-[11px] leading-4 text-muted">{label}</p>
+        <p className="line-clamp-2 text-[11px] leading-[1.25] text-muted">{label}</p>
         <p className={`tnum truncate text-[18px] font-semibold leading-6 tracking-[-0.01em] ${colour}`}>
           {value}
         </p>
@@ -413,13 +413,7 @@ export function StrategiesScreen({
               <Card padded={false} className="flex min-w-0 flex-col">
                 <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
                   <h2 className="text-[14px] font-medium text-ink">All strategies ({visible.length})</h2>
-                  <Select
-                    label="Sort"
-                    value="recent"
-                    onChange={() => undefined}
-                    options={[{ value: "recent", label: "Recently updated" }]}
-                    className="w-[150px]"
-                  />
+                  <span className="text-[11px] text-faint">Recently updated</span>
                 </div>
 
                 <ul className="divide-y divide-line/60">
@@ -535,7 +529,7 @@ export function StrategiesScreen({
                           }}
                         >
                           <HugeiconsIcon icon={Copy01Icon} size={14} />
-                          Duplicate
+                          Copy JSON
                         </GhostButton>
                         <GhostButton
                           onClick={() => {
@@ -647,7 +641,13 @@ export function StrategiesScreen({
                                   { label: "Markets", value: `${latest.allocatedPools} Solana DEX pool${latest.allocatedPools === 1 ? "" : "s"}` },
                                   { label: "Timeframe", value: latest.timeframe },
                                   { label: "Direction", value: titleCase(latest.direction) },
-                                  { label: "Leverage", value: `${latest.leverage.toFixed(0)}×` },
+                                  {
+                                    label: "Leverage",
+                                    value:
+                                      latest.leverage > 0
+                                        ? `${latest.leverage.toFixed(0)}×`
+                                        : "not recorded",
+                                  },
                                   { label: "Account model", value: latest.assumptions.find((item) => item.label === "Account model")?.value ?? "Spot, simulated" },
                                 ].map((row) => (
                                   <div key={row.label} className="flex items-center justify-between gap-3 py-1.5">

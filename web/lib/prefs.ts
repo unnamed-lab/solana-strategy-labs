@@ -19,6 +19,9 @@ export const WORKSPACE_NAME_KEY = "sl:workspace-name";
 export const PINNED_POOLS_KEY = "sl:pinned-pools";
 export const ARCHIVED_STRATEGIES_KEY = "sl:archived-strategies";
 export const WATCHLIST_KEY = "sl:watchlist";
+export const CHART_STUDIES_KEY = "sl:chart-studies";
+export const OHLCV_DENSITY_KEY = "sl:ohlcv-density";
+export const SIDEBAR_COLLAPSED_KEY = "sl:sidebar-collapsed";
 
 export const PREFERENCE_KEYS = [
   PAGE_SIZE_KEY,
@@ -27,6 +30,9 @@ export const PREFERENCE_KEYS = [
   PINNED_POOLS_KEY,
   ARCHIVED_STRATEGIES_KEY,
   WATCHLIST_KEY,
+  CHART_STUDIES_KEY,
+  OHLCV_DENSITY_KEY,
+  SIDEBAR_COLLAPSED_KEY,
 ] as const;
 
 const listeners = new Set<() => void>();

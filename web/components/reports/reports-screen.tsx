@@ -258,7 +258,7 @@ export function ReportsScreen({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:grid-cols-7">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 3xl:grid-cols-7">
             <StatCard
               icon={TrendingUpIcon}
               label="Total return (avg)"

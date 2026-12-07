@@ -245,4 +245,15 @@ commit as the code, so this file stays the resume point.
   Two layout bugs it caught are fixed: arbitrary `min-[1440px]:` variants lose
   to named `sm:` breakpoints (the project now uses `2xl` at 90rem), and the
   Universe rail chart no longer overflows its panel.
+- 7 Dec: readability and safety pass on the Lab chart. The candle readout now
+  gives full names (Open, High, Low, Close, Volume), a change and percentage
+  against the previous close, and a compact or expanded density kept in
+  preferences. The crosshair panel is bounded by the chart host and keyboard
+  inspection works on the chart (arrows, Home, End, Escape, live region). The
+  ticket sends one pool per run, cross margin, and no unsupported label, and it
+  shows the selected pool. Short direction is disabled until the backend
+  supports a short-only run. Dense tables keep their actions reachable, and the
+  wide-desktop rail starts at 1672 (`3xl`) so a 1440 viewport gets full-width
+  tables and four-up KPI rows instead of clipped columns. `qa:readability`
+  covers the legend, tooltip bounds and keyboard path.
 

@@ -6,24 +6,26 @@ import type { CandleRow } from "@/lib/contract";
  * series on epoch-aligned boundaries, which is the same rule the engine uses,
  * so a 1h candle on screen is the 1h candle the data describes and never a
  * smoothed sketch of it.
+ *
+ * Rows are validated before they are drawn. A malformed bar is dropped and
+ * counted, never repaired into a price the market did not print.
  */
 
-export const CHART_TIMEFRAMES = ["15m", "1h", "4h", "1d"] as const;
-export type ChartTimeframe = (typeof CHART_TIMEFRAMES)[number];
-
-export const CHART_TIMEFRAME_SECONDS: Readonly<Record<ChartTimeframe, number>> = {
-  "15m": 900,
-  "1h": 3_600,
-  "4h": 14_400,
-  "1d": 86_400,
-};
-
-export const CHART_TIMEFRAME_LABEL: Readonly<Record<ChartTimeframe, string>> = {
-  "15m": "15m",
-  "1h": "1h",
-  "4h": "4h",
-  "1d": "1D",
-};
+export {
+  CHART_TIMEFRAMES,
+  CHART_TIMEFRAME_LABEL,
+  CHART_TIMEFRAME_SECONDS,
+  DEFAULT_TIMEFRAME,
+  MAX_WINDOW_BARS,
+  TIMEFRAME_GROUPS,
+  canDeriveTimeframe,
+  deriveTimeframes,
+  desiredWindowBars,
+  initialTimeframe,
+  isChartTimeframe,
+  targetVisibleBars,
+} from "./timeframes";
+export type { ChartTimeframe, TimeframeGroup } from "./timeframes";
 
 export interface ChartCandle {
   ts: number;
@@ -34,16 +36,79 @@ export interface ChartCandle {
   v: number;
 }
 
+export interface NormalisedCandles {
+  candles: ChartCandle[];
+  /** Rows whose own fields could not describe a candle. */
+  dropped: number;
+  /** Rows replaced by a later row with the same timestamp. */
+  duplicates: number;
+}
+
 const DAY_SECONDS = 86_400;
 
+function finitePositive(value: number): boolean {
+  return Number.isFinite(value) && value > 0;
+}
+
+/** A bar is drawable when its own numbers are finite and internally consistent. */
+export function isConsistentCandle(value: {
+  ts: number;
+  o: number;
+  h: number;
+  l: number;
+  c: number;
+  v: number;
+}): boolean {
+  return (
+    Number.isFinite(value.ts) &&
+    finitePositive(value.o) &&
+    finitePositive(value.h) &&
+    finitePositive(value.l) &&
+    finitePositive(value.c) &&
+    Number.isFinite(value.v) &&
+    value.v >= 0 &&
+    value.h >= value.l &&
+    value.h >= Math.max(value.o, value.c) &&
+    value.l <= Math.min(value.o, value.c)
+  );
+}
+
+/**
+ * Sort, dedupe and validate. The last row wins a duplicate timestamp, because a
+ * refetched bar is the newer statement about that interval.
+ */
+export function normaliseCandles(rows: readonly CandleRow[]): NormalisedCandles {
+  const byTime = new Map<number, CandleRow>();
+  let dropped = 0;
+  let duplicates = 0;
+
+  for (const row of rows) {
+    const candidate = { ts: row.ts, o: row.o, h: row.h, l: row.l, c: row.c, v: row.v };
+    if (!isConsistentCandle(candidate)) {
+      dropped += 1;
+      continue;
+    }
+    if (byTime.has(row.ts)) duplicates += 1;
+    byTime.set(row.ts, row);
+  }
+
+  const candles = [...byTime.values()]
+    .sort((a, b) => a.ts - b.ts)
+    .map((row) => ({ ts: row.ts, o: row.o, h: row.h, l: row.l, c: row.c, v: row.v }));
+
+  return { candles, dropped, duplicates };
+}
+
+/** Fold a base series into `bucketSeconds` candles on epoch-aligned buckets. */
 export function aggregateCandles(
   rows: readonly CandleRow[],
   bucketSeconds: number,
 ): ChartCandle[] {
   if (rows.length === 0 || bucketSeconds <= 0) return [];
 
+  const { candles } = normaliseCandles(rows);
   const buckets = new Map<number, ChartCandle>();
-  for (const row of [...rows].sort((a, b) => a.ts - b.ts)) {
+  for (const row of candles) {
     const key = Math.floor(row.ts / bucketSeconds) * bucketSeconds;
     const current = buckets.get(key);
     if (current === undefined) {
@@ -56,6 +121,28 @@ export function aggregateCandles(
     current.v += row.v;
   }
 
+  return [...buckets.values()].sort((a, b) => a.ts - b.ts);
+}
+
+/** Fold an already-normalised chart series. */
+export function aggregateChartCandles(
+  candles: readonly ChartCandle[],
+  bucketSeconds: number,
+): ChartCandle[] {
+  if (candles.length === 0 || bucketSeconds <= 0) return [];
+  const buckets = new Map<number, ChartCandle>();
+  for (const row of candles) {
+    const key = Math.floor(row.ts / bucketSeconds) * bucketSeconds;
+    const current = buckets.get(key);
+    if (current === undefined) {
+      buckets.set(key, { ts: key, o: row.o, h: row.h, l: row.l, c: row.c, v: row.v });
+      continue;
+    }
+    current.h = Math.max(current.h, row.h);
+    current.l = Math.min(current.l, row.l);
+    current.c = row.c;
+    current.v += row.v;
+  }
   return [...buckets.values()].sort((a, b) => a.ts - b.ts);
 }
 
@@ -123,8 +210,21 @@ export function seriesStats(rows: readonly CandleRow[]): SeriesStats | null {
   };
 }
 
-/** The stored series is 15m; anything finer cannot be honestly derived. */
-export function canDeriveTimeframe(timeframe: ChartTimeframe, baseSeconds: number): boolean {
-  const seconds = CHART_TIMEFRAME_SECONDS[timeframe];
-  return seconds >= baseSeconds && seconds % baseSeconds === 0;
+/**
+ * Merge a page of older candles into a series: dedupe by timestamp, keep the
+ * newest statement about a bar, sort ascending. The window the reader is
+ * looking at is restored by the chart, not by this function.
+ */
+export function mergeCandleRows(
+  existing: readonly CandleRow[],
+  incoming: readonly CandleRow[],
+): { candles: CandleRow[]; added: number } {
+  const byTime = new Map<number, CandleRow>();
+  for (const row of existing) byTime.set(row.ts, row);
+  let added = 0;
+  for (const row of incoming) {
+    if (!byTime.has(row.ts)) added += 1;
+    byTime.set(row.ts, row);
+  }
+  return { candles: [...byTime.values()].sort((a, b) => a.ts - b.ts), added };
 }

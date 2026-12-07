@@ -136,6 +136,11 @@ export function formatPrice(value: number): string {
   return `${value < 0 ? "\u2212" : ""}${fixed(value, digits)}`;
 }
 
+/** A number at a caller-chosen precision, grouped the same way as every figure. */
+export function formatFixed(value: number, digits: number): string {
+  return `${value < 0 ? "\u2212" : ""}${fixed(value, digits)}`;
+}
+
 const shortTimestampFormatter = new Intl.DateTimeFormat(LOCALE, {
   day: "numeric",
   month: "short",

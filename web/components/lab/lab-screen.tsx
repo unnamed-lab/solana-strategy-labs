@@ -1,16 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { SlidersHorizontalIcon } from "@hugeicons/core-free-icons";
 
-import { BrowserApiError, getCandleSeries, postRun, type LabRunResponse } from "@/lib/api/browser";
-import type { CandleSeries, FieldError, RiskPreset, UniverseDocument } from "@/lib/contract";
-import { DEFAULT_TICKET, buildRequest, type TicketState } from "@/lib/lab/ticket";
-import type { ChartTimeframe } from "@/lib/lab/candles";
+import { BrowserApiError, postRun, type LabRunResponse } from "@/lib/api/browser";
+import type { FieldError, RiskPreset, UniverseDocument } from "@/lib/contract";
+import { DEFAULT_TICKET, buildRequest, buildStrategy, type TicketState } from "@/lib/lab/ticket";
+import { DEFAULT_TIMEFRAME, type ChartTimeframe } from "@/lib/lab/timeframes";
+import { useCandleWindow, type InitialCandleWindow } from "@/lib/lab/use-candles";
+import { parseStudies, serialiseStudies, type Study } from "@/lib/lab/studies";
+import { CHART_STUDIES_KEY, usePreference } from "@/lib/prefs";
 
 import { ChartWorkspace, type ChartView } from "./chart-workspace";
-import { MarketBar, baseSecondsOf } from "./market-bar";
+import { MarketBar } from "./market-bar";
 import { PerformanceKpis } from "./performance-kpis";
 import { Results } from "./results";
 import { Ticket } from "./ticket";
@@ -23,7 +26,7 @@ interface LabScreenProps {
   presets: RiskPreset[];
   mode: "fixtures" | "live";
   initialPoolId: string;
-  initialCandles: CandleSeries | null;
+  initialWindow: InitialCandleWindow | null;
   initialRun: LabRunResponse | null;
 }
 
@@ -32,13 +35,6 @@ type Status =
   | { kind: "running" }
   | { kind: "ready"; data: LabRunResponse }
   | { kind: "error"; message: string; fields: FieldError[] };
-
-interface CandleState {
-  poolId: string;
-  status: "loading" | "ready" | "missing" | "error";
-  series: CandleSeries | null;
-  notice: string | null;
-}
 
 function prefersReducedMotion(): boolean {
   return (
@@ -60,7 +56,7 @@ export function LabScreen({
   presets,
   mode,
   initialPoolId,
-  initialCandles,
+  initialWindow,
   initialRun,
 }: LabScreenProps) {
   const [ticket, setTicket] = useState<TicketState>(DEFAULT_TICKET);
@@ -69,14 +65,17 @@ export function LabScreen({
   );
   const [poolId, setPoolId] = useState(initialPoolId);
   const [view, setView] = useState<ChartView>("price");
-  const [timeframe, setTimeframe] = useState<ChartTimeframe>("15m");
+  const [timeframe, setTimeframe] = useState<ChartTimeframe>(DEFAULT_TIMEFRAME);
   const [showEvents, setShowEvents] = useState(true);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [candles, setCandles] = useState<CandleState>({
-    poolId: initialPoolId,
-    status: initialCandles === null ? "missing" : "ready",
-    series: initialCandles,
-    notice: null,
+
+  const [studiesRaw, setStudiesRaw] = usePreference(CHART_STUDIES_KEY, "");
+  const studies = useMemo<Study[]>(() => parseStudies(studiesRaw), [studiesRaw]);
+
+  const { window: candleWindow, baseSeconds, loadOlder } = useCandleWindow({
+    poolId,
+    timeframe,
+    initial: initialWindow,
   });
 
   const resultsRef = useRef<HTMLDivElement | null>(null);
@@ -87,35 +86,6 @@ export function LabScreen({
     dead: universe.activity?.dead ?? 0,
     unknown: universe.activity?.unknown ?? 0,
   };
-
-  useEffect(() => {
-    if (poolId === candles.poolId) return;
-
-    let cancelled = false;
-
-    getCandleSeries(poolId)
-      .then((response) => {
-        if (cancelled) return;
-        setCandles(
-          response.series === null
-            ? { poolId, status: "missing", series: null, notice: response.notice }
-            : { poolId, status: "ready", series: response.series, notice: null },
-        );
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setCandles({
-          poolId,
-          status: "error",
-          series: null,
-          notice: "The candle series could not be read. Nothing was changed.",
-        });
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [poolId, candles.poolId]);
 
   function update(patch: Partial<TicketState>) {
     setTicket((current) => {
@@ -137,7 +107,7 @@ export function LabScreen({
     setSheetOpen(false);
 
     try {
-      const data = await postRun(buildRequest(ticket, presets, universe.id));
+      const data = await postRun(buildRequest(ticket, presets, poolId));
       setStatus({ kind: "ready", data });
       setView("equity");
 
@@ -169,14 +139,7 @@ export function LabScreen({
   const running = status.kind === "running";
   const ready = status.kind === "ready" ? status.data : null;
   const selectedPool = universe.pools.find((pool) => pool.pool_id === poolId) ?? null;
-
-  // A pool switch starts a read. The mismatch between the requested pool and
-  // the loaded one is the loading state, so no flag is set inside the effect.
-  const loaded = candles.poolId === poolId;
-  const candleSeries = loaded ? candles.series : null;
-  const candleStatus: CandleState["status"] = loaded ? candles.status : "loading";
-  const candleNotice = loaded ? candles.notice : null;
-  const baseSeconds = baseSecondsOf(candleSeries);
+  const strategy = useMemo(() => buildStrategy(ticket), [ticket]);
 
   const accrual = ready?.run.result.funding_accruals?.[0] ?? null;
   const funding =
@@ -194,13 +157,20 @@ export function LabScreen({
         universe.criteria.dexes.length > 0 ? "Seeded universe, all DEXes" : "Seeded universe"
       }
       universeCounts={counts}
+      pool={
+        selectedPool === null
+          ? null
+          : {
+              id: selectedPool.pool_id,
+              label: selectedPool.name ?? selectedPool.address.slice(0, 10),
+              dex: selectedPool.dex,
+            }
+      }
       presets={presets}
       mode={mode}
       funding={funding}
     />
   );
-
-  const indicatorSummary = `EMA ${ticket.fastPeriod} above EMA ${ticket.slowPeriod} on ${ticket.trendTimeframe}, exit RSI 14 above ${ticket.exitLevel} on 15m, ATR 14 \u00d7 ${ticket.atrMultiple} stop, ${ticket.targetR}R target.`;
 
   return (
     <div className="space-y-4">
@@ -211,7 +181,7 @@ export function LabScreen({
           <button
             type="button"
             onClick={() => setSheetOpen(true)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line-strong bg-surface-2 px-3 text-[11.5px] font-medium text-ink transition-colors hover:bg-surface-3 min-[720px]:h-9 min-[720px]:px-3.5 min-[720px]:text-[12px] 2xl:hidden"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line-strong bg-surface-2 px-3 text-[11.5px] font-medium text-ink transition-colors hover:bg-surface-3 min-[720px]:h-9 min-[720px]:px-3.5 min-[720px]:text-[12px] min-[1360px]:hidden"
           >
             <HugeiconsIcon icon={SlidersHorizontalIcon} size={15} strokeWidth={1.8} aria-hidden />
             Ticket
@@ -219,16 +189,14 @@ export function LabScreen({
         }
       />
 
-      <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_400px] 2xl:items-start">
+      <div className="grid gap-4 min-[1360px]:grid-cols-[minmax(0,1fr)_clamp(350px,27%,390px)] min-[1360px]:items-start">
         <div className="min-w-0 space-y-3">
           <MarketBar
             pools={universe.pools}
             poolId={poolId}
             onPoolChange={setPoolId}
             timeframe={timeframe}
-            onTimeframeChange={setTimeframe}
-            candles={candleSeries}
-            baseSeconds={baseSeconds}
+            candles={candleWindow.series}
             funding={funding}
             hasRun={ready !== null}
           />
@@ -237,16 +205,22 @@ export function LabScreen({
             run={ready}
             view={view}
             onViewChange={setView}
-            candles={candleSeries}
-            candleStatus={candleStatus}
-            candleNotice={candleNotice}
+            candles={candleWindow.series}
+            candleStatus={candleWindow.status}
+            candleNotice={candleWindow.notice}
             timeframe={timeframe}
             onTimeframeChange={setTimeframe}
             baseSeconds={baseSeconds}
             pool={selectedPool}
             showEvents={showEvents}
             onShowEventsChange={setShowEvents}
-            indicatorSummary={indicatorSummary}
+            strategy={strategy}
+            studies={studies}
+            onStudiesChange={(next) => setStudiesRaw(serialiseStudies(next))}
+            hasMore={candleWindow.hasMore}
+            loadingOlder={candleWindow.loadingOlder}
+            olderError={candleWindow.olderError}
+            onLoadOlder={loadOlder}
           />
 
           {ready === null ? <IdleFigures /> : <PerformanceKpis run={ready} />}
@@ -261,7 +235,7 @@ export function LabScreen({
           </div>
         </div>
 
-        <aside className="sticky top-3 hidden max-h-[calc(100vh-1.5rem)] overflow-y-auto pr-0.5 scroll-slim 2xl:block">
+        <aside className="sticky top-3 hidden max-h-[calc(100vh-1.5rem)] min-h-0 flex-col pr-0.5 min-[1360px]:flex">
           {ticketPanel}
         </aside>
       </div>
@@ -297,7 +271,7 @@ function IdleResults({ onOpenTicket }: { onOpenTicket: () => void }) {
             here. Until then this page shows the stored price action only.
           </p>
         </div>
-        <Button variant="secondary" className="2xl:hidden" onClick={onOpenTicket}>
+        <Button variant="secondary" className="min-[1360px]:hidden" onClick={onOpenTicket}>
           Open the ticket
         </Button>
       </div>

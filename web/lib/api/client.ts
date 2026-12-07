@@ -382,19 +382,46 @@ export async function getPools() {
   return readFixture("pools.json", PoolsDocumentSchema);
 }
 
-export async function getCandles(poolId: string, timeframe?: string) {
+export interface CandleQuery {
+  timeframe?: string;
+  /** Inclusive lower bound, epoch seconds. */
+  start?: number;
+  /** Exclusive upper bound, epoch seconds. Older pages end here. */
+  end?: number;
+  /** At most this many bars, taken from the newest end of the selection. */
+  limit?: number;
+}
+
+/**
+ * One pool's stored bars. A window is a real read of the cache: `end` and
+ * `limit` page backwards through history that already exists, so a chart can
+ * reveal older candles without the browser ever inventing one.
+ */
+export async function getCandles(poolId: string, query: CandleQuery = {}) {
   if (MODE === "live") {
-    const query = timeframe ? `?timeframe=${encodeURIComponent(timeframe)}` : "";
-    return apiFetch(`/api/pools/${encodeURIComponent(poolId)}/candles${query}`, CandleSeriesSchema);
+    const params = new URLSearchParams();
+    if (query.timeframe !== undefined) params.set("timeframe", query.timeframe);
+    if (query.start !== undefined) params.set("start", String(query.start));
+    if (query.end !== undefined) params.set("end", String(query.end));
+    if (query.limit !== undefined) params.set("limit", String(query.limit));
+    const suffix = params.size > 0 ? `?${params.toString()}` : "";
+    return apiFetch(`/api/pools/${encodeURIComponent(poolId)}/candles${suffix}`, CandleSeriesSchema);
   }
+
   const series = await readFixture("candles.json", CandleSeriesSchema);
   if (series.pool_id !== poolId) {
     throw new FixtureUnavailableError(`no candle fixture for pool ${poolId}`);
   }
-  if (timeframe && timeframe !== series.timeframe) {
+  if (query.timeframe && query.timeframe !== series.timeframe) {
     throw new FixtureUnavailableError(`the candle fixture is ${series.timeframe} only`);
   }
-  return series;
+
+  let rows = series.candles;
+  if (query.start !== undefined) rows = rows.filter((row) => row.ts >= query.start!);
+  if (query.end !== undefined) rows = rows.filter((row) => row.ts < query.end!);
+  if (query.limit !== undefined) rows = rows.slice(-Math.max(1, query.limit));
+
+  return { ...series, candles: rows };
 }
 
 export async function getIndicators() {

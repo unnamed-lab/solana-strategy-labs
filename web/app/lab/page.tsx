@@ -13,6 +13,7 @@ import {
   listRuns,
 } from "@/lib/api/client";
 import type { CandleSeries, RunEnvelope, RunSummary } from "@/lib/contract";
+import type { InitialCandleWindow } from "@/lib/lab/use-candles";
 
 export const metadata: Metadata = {
   title: "Lab",
@@ -22,24 +23,33 @@ export const dynamic = "force-dynamic";
 
 /** How many stored runs are inspected for a first paint before falling back. */
 const INITIAL_RUN_LOOKUP_LIMIT = 6;
+/** The first window is the same size the chart pages in, so paging is continuous. */
+const INITIAL_CANDLE_LIMIT = 400;
 
 /**
- * The price chart is the page, so the first candle series is read on the
+ * The price chart is the page, so the first candle window is read on the
  * server. Pools with no stored series are a normal answer: the chart says so
  * rather than drawing an empty axis.
  */
-async function firstStoredSeries(
+async function firstStoredWindow(
   poolIds: string[],
-): Promise<{ poolId: string; series: CandleSeries | null }> {
+): Promise<InitialCandleWindow> {
   for (const poolId of poolIds) {
     try {
-      const series = await getCandles(poolId);
-      if (series !== null) return { poolId, series };
+      const series = await getCandles(poolId, { limit: INITIAL_CANDLE_LIMIT });
+      if (series.candles.length > 0) {
+        return {
+          poolId,
+          series,
+          hasMore: series.candles.length >= INITIAL_CANDLE_LIMIT,
+          notice: null,
+        };
+      }
     } catch (error) {
       if (!(error instanceof FixtureUnavailableError)) throw error;
     }
   }
-  return { poolId: poolIds[0] ?? "", series: null };
+  return { poolId: poolIds[0] ?? "", series: null, hasMore: false, notice: null };
 }
 
 /**
@@ -77,7 +87,7 @@ export default async function LabPage({
     getRiskPresets(),
     listRuns(),
   ]);
-  const initial = await firstStoredSeries(universe.pools.map((pool) => pool.pool_id));
+  const initial = await firstStoredWindow(universe.pools.map((pool) => pool.pool_id));
 
   const requested = params.run === undefined ? null : runs.find((run) => run.id === params.run) ?? null;
   const picked =
@@ -105,7 +115,7 @@ export default async function LabPage({
       presets={presetsDocument.presets}
       mode={apiMode()}
       initialPoolId={initial.poolId}
-      initialCandles={initial.series}
+      initialWindow={initial}
       initialRun={initialRun}
     />
   );

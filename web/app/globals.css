@@ -87,6 +87,8 @@
  */
 @theme {
   --breakpoint-2xl: 90rem;
+  /* The reference width. Only here is there room for a table and a rail. */
+  --breakpoint-3xl: 104.5rem;
 }
 
 * {
@@ -122,9 +124,28 @@ body::before {
     radial-gradient(1100px 700px at 96% 108%, rgba(56, 160, 96, 0.05), transparent 60%);
 }
 
-a {
-  color: inherit;
-  text-decoration: none;
+/*
+ * These are base resets, so they belong in the base layer. Left unlayered they
+ * beat every colour and size utility on a control, which is why a primary
+ * button rendered white text on lime and a select ignored its own font size.
+ */
+@layer base {
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  input,
+  select,
+  button,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  select {
+    appearance: none;
+  }
 }
 
 ::selection {
@@ -136,18 +157,6 @@ a {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 4px;
-}
-
-input,
-select,
-button,
-textarea {
-  font: inherit;
-  color: inherit;
-}
-
-select {
-  appearance: none;
 }
 
 /* Figures are read in columns and compared, so they line up. */

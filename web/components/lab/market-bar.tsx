@@ -6,13 +6,11 @@ import { ChevronDownIcon, StarIcon } from "@hugeicons/core-free-icons";
 
 import type { CandleSeries, PoolRow } from "@/lib/contract";
 import {
-  CHART_TIMEFRAMES,
   CHART_TIMEFRAME_LABEL,
-  CHART_TIMEFRAME_SECONDS,
-  canDeriveTimeframe,
-  seriesStats,
+  secondsOfTimeframeLabel,
   type ChartTimeframe,
-} from "@/lib/lab/candles";
+} from "@/lib/lab/timeframes";
+import { seriesStats } from "@/lib/lab/candles";
 import {
   formatCompact,
   formatPercent,
@@ -30,9 +28,7 @@ interface MarketBarProps {
   poolId: string;
   onPoolChange: (poolId: string) => void;
   timeframe: ChartTimeframe;
-  onTimeframeChange: (timeframe: ChartTimeframe) => void;
   candles: CandleSeries | null;
-  baseSeconds: number;
   funding: { rate: number; intervalHours: number } | null;
   hasRun: boolean;
 }
@@ -65,24 +61,35 @@ function SelectCell({
   value,
   onChange,
   options,
+  groups,
   ariaLabel,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
-  options: Array<{ value: string; label: string; disabled?: boolean }>;
+  options?: Array<{ value: string; label: string; disabled?: boolean }>;
+  groups?: Array<{ label: string; options: Array<{ value: string; label: string; disabled?: boolean }> }>;
   ariaLabel: string;
 }) {
   return (
     <Cell label={label}>
-      <div className="relative mt-0.5">
+      <div className="relative mt-0.5 text-[13px]">
         <select
           aria-label={ariaLabel}
           value={value}
           onChange={(event) => onChange(event.target.value)}
           className="w-full cursor-pointer truncate bg-transparent pr-5 text-[13px] font-medium leading-5 text-ink"
         >
-          {options.map((option) => (
+          {(groups ?? []).map((group) => (
+            <optgroup key={group.label} label={group.label} className="bg-surface-2 text-ink">
+              {group.options.map((option) => (
+                <option key={option.value} value={option.value} disabled={option.disabled}>
+                  {option.label}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+          {(options ?? []).map((option) => (
             <option
               key={option.value}
               value={option.value}
@@ -115,9 +122,7 @@ export function MarketBar({
   poolId,
   onPoolChange,
   timeframe,
-  onTimeframeChange,
   candles,
-  baseSeconds,
   funding,
   hasRun,
 }: MarketBarProps) {
@@ -141,7 +146,7 @@ export function MarketBar({
   return (
     <section
       aria-label="Market context"
-      className="grid overflow-hidden rounded-card border border-line bg-line gap-px sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_104px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_44px]"
+      className="grid overflow-hidden rounded-card border border-line bg-line gap-px sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_44px]"
     >
       <SelectCell
         label="Market"
@@ -157,26 +162,20 @@ export function MarketBar({
       />
 
       <Cell label="Instrument">
-        <p className="mt-0.5 flex items-center gap-1.5 text-[13px] font-medium leading-5 text-ink">
-          <TokenPair base={selected?.base_symbol} quote={selected?.quote_symbol} size={13} />
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] font-medium leading-5 text-ink">
+          <TokenPair
+            base={selected?.base_symbol}
+            quote={selected?.quote_symbol}
+            baseMint={selected?.base_token}
+            quoteMint={selected?.quote_token}
+            size={13}
+          />
           Perpetual
           <Chip tone="neutral" className="px-1.5 py-0 text-[10px]">
             modelled
           </Chip>
         </p>
       </Cell>
-
-      <SelectCell
-        label="Timeframe"
-        ariaLabel="Chart timeframe"
-        value={timeframe}
-        onChange={(value) => onTimeframeChange(value as ChartTimeframe)}
-        options={CHART_TIMEFRAMES.map((item) => ({
-          value: item,
-          label: CHART_TIMEFRAME_LABEL[item],
-          disabled: !canDeriveTimeframe(item, baseSeconds),
-        }))}
-      />
 
       <Cell label="Price">
         <p className="tnum mt-0.5 truncate text-[13px] font-medium leading-5 text-ink">
@@ -251,9 +250,6 @@ export function MarketBar({
 
 /** The stored series' own interval, in seconds, for aggregation and labels. */
 export function baseSecondsOf(candles: CandleSeries | null): number {
-  if (candles === null) return CHART_TIMEFRAME_SECONDS["15m"];
-  const known = (Object.keys(CHART_TIMEFRAME_SECONDS) as ChartTimeframe[]).find(
-    (key) => key === candles.timeframe,
-  );
-  return known === undefined ? CHART_TIMEFRAME_SECONDS["15m"] : CHART_TIMEFRAME_SECONDS[known];
+  if (candles === null) return 900;
+  return secondsOfTimeframeLabel(candles.timeframe) ?? 900;
 }

@@ -117,7 +117,7 @@ describe("fixtures mode", () => {
   it("serves candles for the seeded pool only", async () => {
     // #given the candle fixture's pool
     // #when candles are read at the fixture timeframe
-    const series = await getCandles(POOL, "15m");
+    const series = await getCandles(POOL, { timeframe: "15m" });
 
     // #then they parse, and another pool is refused rather than faked
     expect(series.pool_id).toBe(POOL);

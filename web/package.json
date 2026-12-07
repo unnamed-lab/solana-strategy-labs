@@ -12,7 +12,11 @@
     "test": "vitest run",
     "check": "tsc --noEmit && eslint . && vitest run && next build",
     "fixtures": "node scripts/generate-fixtures.mjs",
-    "screenshots": "node scripts/screenshots.mjs"
+    "fixtures:indicators": "node scripts/generate-fixtures.mjs indicators",
+    "screenshots": "node scripts/screenshots.mjs",
+    "qa": "node scripts/qa-pages.mjs",
+    "qa:chart": "node scripts/qa-chart.mjs",
+    "qa:readability": "node scripts/qa-readability.mjs"
   },
   "dependencies": {
     "@hugeicons/core-free-icons": "^4.4.0",

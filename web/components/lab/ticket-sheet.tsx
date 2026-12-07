@@ -5,8 +5,9 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 
 /**
- * Below 1440px the ticket becomes a bottom sheet. It is a real dialog: focus
- * moves in, Escape closes it, and the page behind it does not scroll.
+ * Below the side-panel breakpoint the ticket becomes a bottom sheet. It is a
+ * real dialog: focus moves in, Escape closes it, and the page behind it does
+ * not scroll. The sheet owns the frame only; the ticket owns its own header.
  */
 export function TicketSheet({
   open,
@@ -45,7 +46,7 @@ export function TicketSheet({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 2xl:hidden">
+    <div className="fixed inset-0 z-50 min-[1360px]:hidden">
       <button
         type="button"
         aria-label="Close the strategy ticket"
@@ -57,10 +58,9 @@ export function TicketSheet({
         role="dialog"
         aria-modal="true"
         aria-label="Strategy ticket"
-        className="sheet-in absolute inset-x-0 bottom-0 top-12 flex flex-col overflow-y-auto rounded-t-card border-t border-line-strong bg-bg px-3 pb-6 pt-3 scroll-slim sm:top-20 sm:px-4"
+        className="sheet-in absolute inset-x-0 bottom-0 top-12 flex min-h-0 flex-col overflow-hidden rounded-t-card border-t border-line-strong bg-bg px-3 pb-6 pt-3 sm:top-20 sm:px-4"
       >
-        <div className="mb-2 flex items-center justify-between">
-          <p className="text-[11px] font-medium text-muted">Strategy ticket</p>
+        <div className="mx-auto mb-2 flex w-full max-w-[560px] items-center justify-end">
           <button
             ref={closeRef}
             type="button"
@@ -72,7 +72,7 @@ export function TicketSheet({
           </button>
         </div>
 
-        {children}
+        <div className="mx-auto flex min-h-0 w-full max-w-[560px] flex-1 flex-col">{children}</div>
       </div>
     </div>
   );

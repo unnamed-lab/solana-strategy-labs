@@ -11,7 +11,6 @@ import {
   Coins01Icon,
   Copy01Icon,
   Database01Icon,
-  FilterIcon,
   FireIcon,
   InformationCircleIcon,
   Layers01Icon,
@@ -156,7 +155,13 @@ function PoolRail({
               aria-hidden
               className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-3"
             >
-              <TokenPair base={pool.base_symbol} quote={pool.quote_symbol} size={14} />
+              <TokenPair
+                base={pool.base_symbol}
+                quote={pool.quote_symbol}
+                baseMint={pool.base_token}
+                quoteMint={pool.quote_token}
+                size={14}
+              />
             </span>
             <div className="min-w-0">
               <p className="truncate text-[16px] font-semibold leading-5 tracking-[-0.01em] text-ink">
@@ -220,10 +225,21 @@ function PoolRail({
               <PriceChart
                 candles={series.candles}
                 bucketSeconds={bucketSecondsFor(series.timeframe)}
+                frameKey={`${pool.pool_id}:${series.timeframe}`}
                 trades={[]}
                 liquidations={[]}
                 showEvents={false}
                 precision={precision}
+                label={`${pool.base_symbol ?? "?"}/${pool.quote_symbol ?? "?"}`}
+                timeframeLabel={series.timeframe}
+                density="compact"
+                groups={[]}
+                loadingOlder={false}
+                hasMore={false}
+                olderError={null}
+                onLoadOlder={() => {}}
+                initialBars={80}
+                compact
                 heightClass="h-[180px]"
               />
             </div>
@@ -304,14 +320,14 @@ function PoolRail({
               <div className="flex items-center justify-between gap-3 py-1.5">
                 <dt className="text-[11px] text-faint">Base</dt>
                 <dd className="flex items-center gap-1.5 text-[11px] text-ink">
-                  <TokenIcon symbol={pool.base_symbol} size={13} />
+                  <TokenIcon symbol={pool.base_symbol} mint={pool.base_token} size={13} />
                   {pool.base_symbol ?? "unknown"}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-1.5">
                 <dt className="text-[11px] text-faint">Quote</dt>
                 <dd className="flex items-center gap-1.5 text-[11px] text-ink">
-                  <TokenIcon symbol={pool.quote_symbol} size={13} />
+                  <TokenIcon symbol={pool.quote_symbol} mint={pool.quote_token} size={13} />
                   {pool.quote_symbol ?? "unknown"}
                 </dd>
               </div>
@@ -474,13 +490,7 @@ export function UniverseScreen({ universe, mode, series }: UniverseBundle) {
           onChange={(value) => setTab(value as Tab)}
         />
         <div className="flex items-center gap-2">
-          <Select
-            label="Window"
-            value="24h"
-            onChange={() => undefined}
-            options={[{ value: "24h", label: "24h" }]}
-            className="w-[92px]"
-          />
+          <Pill tone="neutral">24h window</Pill>
           <Pill tone="neutral">
             <HugeiconsIcon icon={Database01Icon} size={11} />
             {totals.withSeries} with candles
@@ -631,15 +641,12 @@ export function UniverseScreen({ universe, mode, series }: UniverseBundle) {
               ]}
               className="w-[148px]"
             />
-            <span className="grid h-8 w-8 place-items-center rounded-[9px] border border-line bg-surface text-faint">
-              <HugeiconsIcon icon={FilterIcon} size={14} />
-            </span>
             <span className="ml-auto text-[11px] text-faint">
               {filtered.length} of {pools.length} pools
             </span>
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_348px]">
+          <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_348px]">
             <div className="min-w-0 space-y-3">
               <Card padded={false}>
                 <div className="overflow-x-auto">
@@ -655,7 +662,7 @@ export function UniverseScreen({ universe, mode, series }: UniverseBundle) {
                         <th className="px-2 py-2 text-right font-medium">Liquidity</th>
                         <th className="px-2 py-2 font-medium">Status</th>
                         <th className="px-2 py-2 text-right font-medium">Age</th>
-                        <th className="w-8 px-2 py-2" />
+                        <th className="sticky right-0 w-10 bg-inherit px-2 py-2 shadow-[inset_1px_0_0_var(--border)]" />
                       </tr>
                     </thead>
                     <tbody>
@@ -676,7 +683,13 @@ export function UniverseScreen({ universe, mode, series }: UniverseBundle) {
                             <td className="tnum px-3 py-2 text-faint">{(currentPage - 1) * pageSize + index + 1}</td>
                             <td className="px-2 py-2">
                               <span className="flex items-center gap-2">
-                                <TokenPair base={pool.base_symbol} quote={pool.quote_symbol} size={13} />
+                                <TokenPair
+                                  base={pool.base_symbol}
+                                  quote={pool.quote_symbol}
+                                  baseMint={pool.base_token}
+                                  quoteMint={pool.quote_token}
+                                  size={13}
+                                />
                                 <span className="truncate text-ink">{pool.name ?? pool.address.slice(0, 10)}</span>
                               </span>
                             </td>
@@ -716,7 +729,10 @@ export function UniverseScreen({ universe, mode, series }: UniverseBundle) {
                             <td className="tnum px-2 py-2 text-right text-faint">
                               {poolAge === null ? "—" : `${poolAge}d`}
                             </td>
-                            <td className="px-2 py-2" onClick={(event) => event.stopPropagation()}>
+                            <td
+                              className="sticky right-0 bg-inherit px-2 py-2 shadow-[inset_1px_0_0_var(--border)]"
+                              onClick={(event) => event.stopPropagation()}
+                            >
                               <button
                                 type="button"
                                 onClick={() => toggleStar(pool.pool_id)}
@@ -819,7 +835,7 @@ export function UniverseScreen({ universe, mode, series }: UniverseBundle) {
               </p>
             </div>
 
-            <aside className="min-w-0">
+            <aside className="min-w-0 max-w-[560px]">
               <div className="sticky top-4">
                 <PoolRail
                   pool={selected}

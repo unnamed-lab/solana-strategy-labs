@@ -367,7 +367,7 @@ export function SettingsScreen({
         subtitle="Manage this workspace, its data sources and the simulation guardrails."
       />
 
-      <nav aria-label="Settings sections" className="grid grid-cols-2 gap-1.5 pb-4 sm:grid-cols-4 xl:grid-cols-7">
+      <nav aria-label="Settings sections" className="grid grid-cols-2 gap-1.5 pb-4 sm:grid-cols-4 3xl:grid-cols-7">
         {TABS.map((item) => {
           const active = item.id === tab;
           return (

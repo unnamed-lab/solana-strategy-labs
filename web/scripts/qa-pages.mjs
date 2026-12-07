@@ -44,6 +44,18 @@ function record(kind, detail) {
   problems.push(`${kind}: ${detail}`);
 }
 
+function watch(tab, label) {
+  tab.on("console", (message) => {
+    if (message.type() === "error") record("console error", `${label}: ${message.text()}`);
+  });
+  tab.on("pageerror", (error) => record("page error", `${label}: ${error.message}`));
+  tab.on("requestfailed", (request) => {
+    const failure = request.failure();
+    if (failure?.errorText === "net::ERR_ABORTED") return;
+    record("request failed", `${label}: ${request.url()} (${failure?.errorText ?? "unknown"})`);
+  });
+}
+
 async function launch() {
   const channel = process.env.PW_CHANNEL;
   if (channel !== undefined && channel !== "") return chromium.launch({ channel });
@@ -151,6 +163,67 @@ async function capture(browser, page, size) {
   await context.close();
 }
 
+async function checkSidebar(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 1672, height: 941 },
+    deviceScaleFactor: 1,
+    colorScheme: "dark",
+    reducedMotion: "reduce",
+  });
+  const tab = await context.newPage();
+  watch(tab, "sidebar");
+
+  await tab.goto(`${BASE_URL}/lab`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+  await tab.getByRole("heading", { name: "Strategy Lab", level: 1 }).waitFor({ timeout: 20_000 });
+  await tab.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
+  await tab.waitForTimeout(600);
+
+  const content = tab.locator("#content");
+  const rail = tab.locator("#primary-rail");
+  const widthOf = (locator) => locator.evaluate((element) => element.getBoundingClientRect().width);
+
+  const contentBefore = await widthOf(content);
+  const railBefore = await widthOf(rail);
+
+  await tab.getByRole("button", { name: "Collapse the sidebar" }).click();
+  await tab.waitForTimeout(500);
+
+  const contentAfter = await widthOf(content);
+  const railAfter = await widthOf(rail);
+
+  if (railBefore < 200) record("sidebar", `expanded rail is only ${railBefore}px`);
+  if (railAfter > 100) record("sidebar", `collapsed rail is still ${railAfter}px`);
+  if (contentAfter - contentBefore < 100) {
+    record("sidebar", `content did not widen: ${contentBefore}px to ${contentAfter}px`);
+  }
+
+  // A collapsed rail labels its items with a tooltip on hover.
+  await tab.locator('#primary-rail a[aria-label="Runs"]').hover();
+  await tab.waitForTimeout(300);
+  const tooltipOpacity = await tab
+    .locator('#primary-rail a[aria-label="Runs"] [role="tooltip"]')
+    .evaluate((element) => Number(window.getComputedStyle(element).opacity))
+    .catch(() => 0);
+  if (tooltipOpacity < 0.9) record("sidebar", "collapsed nav item has no visible tooltip");
+
+  await tab.screenshot({ path: path.join(OUT_DIR, "shell-collapsed.png"), animations: "disabled" });
+
+  // The choice is remembered across a reload.
+  await tab.reload({ waitUntil: "domcontentloaded" });
+  await tab.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
+  await tab.waitForTimeout(800);
+  const railAfterReload = await widthOf(rail);
+  if (railAfterReload > 100) record("sidebar", `collapsed state was not remembered (${railAfterReload}px)`);
+
+  await tab.getByRole("button", { name: "Expand the sidebar" }).click();
+  await tab.waitForTimeout(500);
+  const railRestored = await widthOf(rail);
+  if (railRestored < 200) record("sidebar", `expand did not restore the rail (${railRestored}px)`);
+  await tab.screenshot({ path: path.join(OUT_DIR, "shell-expanded.png"), animations: "disabled" });
+
+  await context.close();
+}
+
 async function main() {
   await mkdir(OUT_DIR, { recursive: true });
   const browser = await launch();
@@ -164,6 +237,10 @@ async function main() {
         await capture(browser, page, size);
       }
       console.log(`captured ${page.slug}`);
+    }
+    if (only === null) {
+      await checkSidebar(browser);
+      console.log("checked sidebar collapse");
     }
   } finally {
     await browser.close();

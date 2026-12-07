@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ChartCandlestickIcon,
@@ -9,17 +9,39 @@ import {
   ChevronDownIcon,
   InformationCircleIcon,
   Maximize01Icon,
+  PlusSignIcon,
 } from "@hugeicons/core-free-icons";
 
 import type { LabRunResponse } from "@/lib/api/browser";
-import type { CandleSeries, PoolRow } from "@/lib/contract";
+import type { CandleSeries, PoolRow, Strategy } from "@/lib/contract";
 import {
-  CHART_TIMEFRAMES,
-  CHART_TIMEFRAME_LABEL,
-  aggregateCandles,
+  aggregateChartCandles,
   canDeriveTimeframe,
+  normaliseCandles,
+  type ChartCandle,
   type ChartTimeframe,
 } from "@/lib/lab/candles";
+import {
+  CHART_TIMEFRAME_LABEL,
+  CHART_TIMEFRAME_SECONDS,
+  TIMEFRAME_GROUPS,
+  targetVisibleBars,
+} from "@/lib/lab/timeframes";
+import {
+  STUDY_INDICATORS,
+  INDICATOR_META,
+  type IndicatorName,
+} from "@/lib/indicators/catalogue";
+import {
+  buildIndicatorGroups,
+  extractStrategyIndicators,
+  studyRequest,
+  type IndicatorGroup,
+} from "@/lib/indicators/build";
+import { createStudy, describeStudy, MAX_STUDIES, type Study } from "@/lib/lab/studies";
+import type { OhlcvDensity } from "@/lib/lab/ohlcv";
+import { equityRanges } from "@/lib/lab/equity";
+import { OHLCV_DENSITY_KEY, usePreference } from "@/lib/prefs";
 import { Button } from "@/components/ui/primitives";
 
 const PriceChart = dynamic(() => import("./price-chart").then((module) => module.PriceChart), {
@@ -47,7 +69,13 @@ interface ChartWorkspaceProps {
   pool: PoolRow | null;
   showEvents: boolean;
   onShowEventsChange: (value: boolean) => void;
-  indicatorSummary: string;
+  strategy: Strategy;
+  studies: readonly Study[];
+  onStudiesChange: (studies: Study[]) => void;
+  hasMore: boolean;
+  loadingOlder: boolean;
+  olderError: string | null;
+  onLoadOlder: () => void;
 }
 
 function Segmented({
@@ -103,9 +131,21 @@ export function ChartWorkspace({
   pool,
   showEvents,
   onShowEventsChange,
-  indicatorSummary,
+  strategy,
+  studies,
+  onStudiesChange,
+  hasMore,
+  loadingOlder,
+  olderError,
+  onLoadOlder,
 }: ChartWorkspaceProps) {
   const [expanded, setExpanded] = useState(false);
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const [densityRaw, setDensityRaw] = usePreference(OHLCV_DENSITY_KEY, "compact");
+  const density: OhlcvDensity = densityRaw === "expanded" ? "expanded" : "compact";
+  const [menu, setMenu] = useState<"none" | "timeframe" | "indicators">("none");
+  const controlsRef = useRef<HTMLDivElement | null>(null);
+  const studySelectId = useId();
 
   useEffect(() => {
     if (!expanded) return;
@@ -116,10 +156,66 @@ export function ChartWorkspace({
     return () => window.removeEventListener("keydown", onKey);
   }, [expanded]);
 
-  const series = useMemo(() => {
-    if (candles === null) return [];
-    return aggregateCandles(candles.candles, bucketOf(timeframe, baseSeconds));
-  }, [candles, timeframe, baseSeconds]);
+  // One menu at a time, and any click outside it closes it. Two open panels
+  // overlapped each other and covered the chart.
+  useEffect(() => {
+    if (menu === "none") return;
+    const onPointerDown = (event: PointerEvent) => {
+      const element = controlsRef.current;
+      if (element !== null && event.target instanceof Node && element.contains(event.target)) return;
+      setMenu("none");
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenu("none");
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menu]);
+
+  const bucketSeconds = bucketOf(timeframe, baseSeconds);
+
+  const baseCandles = useMemo<ChartCandle[]>(
+    () => (candles === null ? [] : normaliseCandles(candles.candles).candles),
+    [candles],
+  );
+
+  const series = useMemo(
+    () => aggregateChartCandles(baseCandles, bucketSeconds),
+    [baseCandles, bucketSeconds],
+  );
+
+  const strategyRequests = useMemo(() => extractStrategyIndicators(strategy), [strategy]);
+  const studyRequests = useMemo(
+    () => studies.map((study) => studyRequest(study.name, study.params, timeframe)),
+    [studies, timeframe],
+  );
+
+  const allGroups = useMemo(
+    () =>
+      buildIndicatorGroups({
+        base: baseCandles,
+        display: series,
+        displaySeconds: bucketSeconds,
+        baseSeconds,
+        requests: strategyRequests,
+        studies: studyRequests,
+      }),
+    [baseCandles, series, bucketSeconds, baseSeconds, strategyRequests, studyRequests],
+  );
+
+  const visibleGroups = useMemo(
+    () => allGroups.filter((group) => !hidden.has(group.id)),
+    [allGroups, hidden],
+  );
+
+  const strategyGroups = useMemo(
+    () => allGroups.filter((group) => group.source === "strategy"),
+    [allGroups],
+  );
 
   const poolTrades = useMemo(
     () =>
@@ -129,36 +225,101 @@ export function ChartWorkspace({
     [run, pool],
   );
 
+  const poolLiquidations = useMemo(() => {
+    if (run === null || pool === null) return [];
+    const events = run.run.result.liquidations ?? [];
+    if (events.length === 0) return [];
+    // A liquidation event carries no pool id, so it can only be placed on a
+    // single-pool chart without guessing which pool it belonged to.
+    const pools = Object.keys(run.run.manifest.candle_hashes);
+    return pools.length === 1 && pools[0]?.startsWith(pool.pool_id) ? events : [];
+  }, [run, pool]);
+
   const precision = series.length === 0 ? 4 : precisionOf(series[series.length - 1]?.c ?? 1);
-  const timeframeOptions = CHART_TIMEFRAMES.filter((item) => canDeriveTimeframe(item, baseSeconds));
+  const timeframeOptions = TIMEFRAME_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => canDeriveTimeframe(item, baseSeconds)),
+  })).filter((group) => group.items.length > 0);
+
+  function toggleGroup(id: string) {
+    setHidden((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function addStudy(name: IndicatorName) {
+    if (studies.length >= MAX_STUDIES) return;
+    const study = createStudy(name);
+    if (studies.some((existing) => existing.id === study.id)) return;
+    onStudiesChange([...studies, study]);
+  }
+
+  function removeStudy(id: string) {
+    onStudiesChange(studies.filter((study) => study.id !== id));
+  }
 
   const body = (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
         <Segmented value={view} onChange={onViewChange} />
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div ref={controlsRef} className="flex flex-wrap items-center gap-1.5">
           {view === "price" ? (
             <>
-              <div
-                role="group"
-                aria-label="Candle size"
-                className="flex items-center gap-0.5 rounded-full border border-line bg-surface-2 p-0.5"
-              >
-                {timeframeOptions.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    aria-pressed={item === timeframe}
-                    onClick={() => onTimeframeChange(item)}
-                    className={[
-                      "min-h-7 rounded-full px-2 text-[11px] font-medium transition-colors",
-                      item === timeframe ? "bg-surface-3 text-ink" : "text-muted hover:text-ink",
-                    ].join(" ")}
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-label="Chart timeframe"
+                  aria-expanded={menu === "timeframe"}
+                  onClick={() => setMenu((current) => (current === "timeframe" ? "none" : "timeframe"))}
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 text-[11px] font-medium text-ink transition-colors hover:border-line-strong"
+                >
+                  {CHART_TIMEFRAME_LABEL[timeframe]}
+                  <HugeiconsIcon icon={ChevronDownIcon} size={12} strokeWidth={2} aria-hidden />
+                </button>
+                {menu === "timeframe" ? (
+                  <div
+                    role="group"
+                    aria-label="Chart timeframe options"
+                    className="absolute right-0 z-30 mt-2 w-[190px] rounded-panel border border-line-strong bg-surface-2 p-2 shadow-xl"
                   >
-                    {CHART_TIMEFRAME_LABEL[item]}
-                  </button>
-                ))}
+                    {timeframeOptions.map((group) => (
+                      <div key={group.group} className="py-1">
+                        <p className="px-1.5 pb-1 text-[9px] uppercase tracking-[0.08em] text-faint">
+                          {group.group}
+                        </p>
+                        <div className="flex flex-wrap gap-1">
+                          {group.items.map((item) => (
+                            <button
+                              key={item}
+                              type="button"
+                              aria-pressed={item === timeframe}
+                              onClick={() => {
+                                onTimeframeChange(item);
+                                setMenu("none");
+                              }}
+                              className={[
+                                "min-h-7 rounded-full px-2 text-[11px] font-medium transition-colors",
+                                item === timeframe
+                                  ? "bg-surface-3 text-ink"
+                                  : "text-muted hover:bg-surface hover:text-ink",
+                              ].join(" ")}
+                            >
+                              {CHART_TIMEFRAME_LABEL[item]}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                    <p className="border-t border-line px-1.5 pt-2 text-[10px] leading-4 text-faint">
+                      Folded from the stored {secondsLabel(baseSeconds)} bars on epoch boundaries. Nothing is
+                      interpolated.
+                    </p>
+                  </div>
+                ) : null}
               </div>
 
               <button
@@ -176,21 +337,114 @@ export function ChartWorkspace({
                 Trades
               </button>
 
-              <details className="relative">
-                <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 text-[11px] font-medium text-muted transition-colors hover:text-ink">
-                  <HugeiconsIcon icon={InformationCircleIcon} size={14} strokeWidth={1.8} />
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-expanded={menu === "indicators"}
+                  onClick={() => setMenu((current) => (current === "indicators" ? "none" : "indicators"))}
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 text-[11px] font-medium text-muted transition-colors hover:text-ink"
+                >
+                  <HugeiconsIcon icon={InformationCircleIcon} size={14} strokeWidth={1.8} aria-hidden />
                   Indicators
-                  <HugeiconsIcon icon={ChevronDownIcon} size={12} strokeWidth={2} />
-                </summary>
-                <div className="absolute right-0 z-30 mt-2 w-[280px] rounded-panel border border-line-strong bg-surface-2 p-3 text-[11px] leading-5 text-muted shadow-xl">
-                  <p className="font-medium text-ink">Not drawn on the chart</p>
-                  <p className="mt-1">
-                    The run response carries trades, not indicator series, so no overlay is
-                    fabricated. This ticket evaluates:
+                  <HugeiconsIcon icon={ChevronDownIcon} size={12} strokeWidth={2} aria-hidden />
+                </button>
+                {menu === "indicators" ? (
+                <div
+                  role="group"
+                  aria-label="Chart indicators"
+                  className="absolute right-0 z-30 mt-2 w-[310px] rounded-panel border border-line-strong bg-surface-2 p-3 text-[11px] leading-5 text-muted shadow-xl"
+                >
+                  <p className="text-[10px] uppercase tracking-[0.08em] text-faint">This run</p>
+                  {strategyGroups.length === 0 ? (
+                    <p className="mt-1">This strategy evaluates no drawable indicator.</p>
+                  ) : (
+                    <ul className="mt-1 space-y-1">
+                      {strategyGroups.map((group) => (
+                        <li key={group.id} className="flex items-start gap-2">
+                          <input
+                            id={`indicator-${group.id}`}
+                            type="checkbox"
+                            checked={!hidden.has(group.id)}
+                            onChange={() => toggleGroup(group.id)}
+                            className="mt-1 accent-[var(--accent)]"
+                          />
+                          <label htmlFor={`indicator-${group.id}`} className="min-w-0 flex-1 cursor-pointer">
+                            <span className="flex items-center gap-1.5 text-ink">
+                              <span
+                                aria-hidden
+                                className="size-1.5 shrink-0 rounded-full"
+                                style={{ background: group.lines[0]?.color ?? "rgba(255,255,255,0.3)" }}
+                              />
+                              {group.label}
+                              <span className="text-[9px] text-faint">{paneLabel(group.meta.pane)}</span>
+                            </span>
+                            {group.unavailable === null ? null : (
+                              <span className="block text-[10px] leading-4 text-faint">{group.unavailable}</span>
+                            )}
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <p className="mt-3 border-t border-line pt-2 text-[10px] uppercase tracking-[0.08em] text-faint">
+                    Studies
                   </p>
-                  <p className="mt-1.5 text-ink">{indicatorSummary}</p>
+                  {studies.length === 0 ? (
+                    <p className="mt-1 text-[10px] leading-4">
+                      Add an overlay or an oscillator to inspect the same bars.
+                    </p>
+                  ) : (
+                    <ul className="mt-1 space-y-1">
+                      {studies.map((study) => (
+                        <li key={study.id} className="flex items-center justify-between gap-2">
+                          <span className="truncate text-ink">{describeStudy(study)}</span>
+                          <button
+                            type="button"
+                            onClick={() => removeStudy(study.id)}
+                            className="min-h-6 rounded-full px-1.5 text-[10px] text-faint hover:text-neg"
+                          >
+                            Remove
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <div className="mt-2 flex items-center gap-1.5">
+                    <label htmlFor={studySelectId} className="sr-only">
+                      Add a study indicator
+                    </label>
+                    <select
+                      id={studySelectId}
+                      defaultValue=""
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        if (value !== "" && (STUDY_INDICATORS as readonly string[]).includes(value)) {
+                          addStudy(value as IndicatorName);
+                          event.target.value = "";
+                        }
+                      }}
+                      disabled={studies.length >= MAX_STUDIES}
+                      className="min-h-7 min-w-0 flex-1 rounded-full border border-line bg-surface px-2 text-[11px] text-ink disabled:opacity-50"
+                    >
+                      <option value="">Add a study…</option>
+                      {STUDY_INDICATORS.map((name) => (
+                        <option key={name} value={name}>
+                          {INDICATOR_META[name].displayName}
+                        </option>
+                      ))}
+                    </select>
+                    <HugeiconsIcon icon={PlusSignIcon} size={13} strokeWidth={2} aria-hidden className="text-faint" />
+                  </div>
+
+                  <p className="mt-2 text-[10px] leading-4 text-faint">
+                    A study is drawn from the same stored bars but this run did not evaluate it. It never changes
+                    a trade, a fee or a figure below.
+                  </p>
                 </div>
-              </details>
+                ) : null}
+              </div>
             </>
           ) : null}
 
@@ -201,7 +455,7 @@ export function ChartWorkspace({
             aria-label={expanded ? "Collapse the chart" : "Expand the chart"}
             className="inline-flex size-8 items-center justify-center rounded-full border border-line bg-surface-2 text-muted transition-colors hover:text-ink"
           >
-            <HugeiconsIcon icon={Maximize01Icon} size={14} strokeWidth={1.8} />
+            <HugeiconsIcon icon={Maximize01Icon} size={14} strokeWidth={1.8} aria-hidden />
           </button>
         </div>
       </div>
@@ -214,12 +468,23 @@ export function ChartWorkspace({
             candleNotice={candleNotice}
             pool={pool}
             series={series}
+            groups={visibleGroups}
             poolTrades={poolTrades}
+            poolLiquidations={poolLiquidations}
             run={run}
             showEvents={showEvents}
             precision={precision}
-            bucketSeconds={bucketOf(timeframe, baseSeconds)}
+            frameKey={`${pool?.pool_id ?? "none"}:${timeframe}`}
+            bucketSeconds={bucketSeconds}
             timeframeLabel={CHART_TIMEFRAME_LABEL[timeframe]}
+            density={density}
+            onDensityChange={(next) => setDensityRaw(next)}
+            initialBars={targetVisibleBars(timeframe)}
+            hasMore={hasMore}
+            loadingOlder={loadingOlder}
+            olderError={olderError}
+            onLoadOlder={onLoadOlder}
+            expanded={expanded}
             onShowEquity={() => onViewChange("equity")}
           />
         ) : run === null ? (
@@ -234,10 +499,16 @@ export function ChartWorkspace({
           />
         ) : (
           <EquityChart
+            runId={run.run.run_id}
             equity={run.run.result.equity}
             trades={run.run.result.trades}
             initialEquity={run.run.result.initial_equity_usd}
-            ranges={equityRanges(run)}
+            ranges={equityRanges({
+              equity: run.run.result.equity,
+              startTs: run.run.result.start_ts,
+              endTs: run.run.result.end_ts,
+              segments: run.run.result.splits?.segments,
+            })}
             segments={run.run.result.splits?.segments}
           />
         )}
@@ -264,30 +535,59 @@ function PriceBody({
   candleNotice,
   pool,
   series,
+  groups,
   poolTrades,
+  poolLiquidations,
   run,
   showEvents,
   precision,
+  frameKey,
   bucketSeconds,
   timeframeLabel,
+  density,
+  onDensityChange,
+  initialBars,
+  hasMore,
+  loadingOlder,
+  olderError,
+  onLoadOlder,
+  expanded,
   onShowEquity,
 }: {
   candles: CandleSeries | null;
   candleStatus: "loading" | "ready" | "missing" | "error";
   candleNotice: string | null;
   pool: PoolRow | null;
-  series: ReturnType<typeof aggregateCandles>;
+  series: ReturnType<typeof aggregateChartCandles>;
+  groups: IndicatorGroup[];
   poolTrades: LabRunResponse["run"]["result"]["trades"];
+  poolLiquidations: LabRunResponse["run"]["result"]["liquidations"];
   run: LabRunResponse | null;
   showEvents: boolean;
   precision: number;
+  frameKey: string;
   bucketSeconds: number;
   timeframeLabel: string;
+  density: OhlcvDensity;
+  onDensityChange: (density: OhlcvDensity) => void;
+  initialBars: number;
+  hasMore: boolean;
+  loadingOlder: boolean;
+  olderError: string | null;
+  onLoadOlder: () => void;
+  expanded: boolean;
   onShowEquity: () => void;
 }) {
   if (candleStatus === "loading") {
     return (
-      <div className="h-[340px] w-full animate-pulse rounded-panel bg-surface-2" aria-busy="true">
+      <div
+        className={
+          expanded
+            ? "h-[calc(100vh-260px)] w-full animate-pulse rounded-panel bg-surface-2"
+            : "h-[340px] w-full animate-pulse rounded-panel bg-surface-2"
+        }
+        aria-busy="true"
+      >
         <span className="sr-only">Loading the candle series</span>
       </div>
     );
@@ -317,11 +617,22 @@ function PriceBody({
     <PriceChart
       candles={series}
       bucketSeconds={bucketSeconds}
+      frameKey={frameKey}
       trades={poolTrades}
-      liquidations={run?.run.result.liquidations ?? []}
+      liquidations={poolLiquidations ?? []}
       showEvents={showEvents}
       precision={precision}
-      label={`${pool?.base_symbol ?? "?"}/${pool?.quote_symbol ?? "?"} \u00b7 ${timeframeLabel}`}
+      label={`${pool?.base_symbol ?? "?"}/${pool?.quote_symbol ?? "?"}`}
+      timeframeLabel={timeframeLabel}
+      density={density}
+      onDensityChange={onDensityChange}
+      groups={groups}
+      loadingOlder={loadingOlder}
+      hasMore={hasMore}
+      olderError={olderError}
+      onLoadOlder={onLoadOlder}
+      initialBars={initialBars}
+      heightClass={expanded ? "h-[calc(100vh-300px)] min-h-[340px]" : undefined}
     />
   );
 }
@@ -345,13 +656,14 @@ function EmptyState({
 }
 
 function bucketOf(timeframe: ChartTimeframe, baseSeconds: number): number {
-  const map: Record<ChartTimeframe, number> = {
-    "15m": 900,
-    "1h": 3_600,
-    "4h": 14_400,
-    "1d": 86_400,
-  };
-  return Math.max(map[timeframe], baseSeconds);
+  return Math.max(CHART_TIMEFRAME_SECONDS[timeframe], baseSeconds);
+}
+
+function secondsLabel(seconds: number): string {
+  if (seconds % 86_400 === 0) return `${seconds / 86_400}d`;
+  if (seconds % 3_600 === 0) return `${seconds / 3_600}h`;
+  if (seconds % 60 === 0) return `${seconds / 60}m`;
+  return `${seconds}s`;
 }
 
 function precisionOf(price: number): number {
@@ -360,22 +672,15 @@ function precisionOf(price: number): number {
   return 6;
 }
 
-function equityRanges(run: LabRunResponse): Array<{ id: string; label: string; from: number; to: number }> {
-  const ranges = [
-    {
-      id: "all",
-      label: "Full run",
-      from: run.run.result.start_ts ?? 0,
-      to: run.run.result.end_ts ?? 0,
-    },
-  ];
-  for (const segment of run.run.result.splits?.segments ?? []) {
-    ranges.push({
-      id: segment.name,
-      label: segment.name === "outOfSample" ? "Out of sample" : segment.name === "train" ? "Train" : "Validation",
-      from: segment.start_ts,
-      to: segment.end_ts,
-    });
+function paneLabel(pane: "price" | "volume" | "oscillator" | "legend"): string {
+  switch (pane) {
+    case "price":
+      return "overlay";
+    case "volume":
+      return "volume";
+    case "oscillator":
+      return "pane";
+    case "legend":
+      return "value";
   }
-  return ranges;
 }

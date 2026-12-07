@@ -283,7 +283,7 @@ export function StatCard({ icon, label, value, detail, tone = "neutral", spark, 
         <HugeiconsIcon icon={icon} size={13} strokeWidth={1.8} />
       </span>
       <div className="min-w-0">
-        <p className="truncate text-[10px] leading-4 text-muted">{label}</p>
+        <p className="line-clamp-2 text-[10px] leading-[1.25] text-muted">{label}</p>
         <p className={`tnum truncate text-[15px] font-semibold leading-5 tracking-[-0.01em] ${VALUE_TONES[tone]}`}>
           {value}
         </p>
