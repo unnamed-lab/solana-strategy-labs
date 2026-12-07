@@ -25,6 +25,20 @@ def test_the_committed_example_validates(
     assert "strategy hash:" in output
 
 
+def test_every_committed_strategy_fixture_validates(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # given
+    fixtures = sorted((REPO_ROOT / "fixtures" / "strategies").glob("*.json"))
+    assert fixtures
+
+    # when / then
+    for path in fixtures:
+        code = main(["strategy", "check", str(path)])
+        captured = capsys.readouterr()
+        assert code == 0, f"{path.name}: {captured.out}{captured.err}"
+
+
 def test_a_broken_strategy_reports_its_field_path(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

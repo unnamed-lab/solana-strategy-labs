@@ -1,0 +1,31 @@
+{
+  "schema": "strategy/v1",
+  "name": "EMA 20/50 crossover",
+  "version": "1.0.0",
+  "baseTimeframe": "15m",
+  "entry": {
+    "all": [
+      {
+        "left": { "ind": "ema", "tf": "15m", "period": 20 },
+        "op": "crossesAbove",
+        "right": { "ind": "ema", "tf": "15m", "period": 50 }
+      }
+    ]
+  },
+  "exit": {
+    "any": [
+      {
+        "left": { "ind": "ema", "tf": "15m", "period": 20 },
+        "op": "crossesBelow",
+        "right": { "ind": "ema", "tf": "15m", "period": 50 }
+      }
+    ]
+  },
+  "stops": {
+    "stopLoss": { "type": "atr", "tf": "15m", "period": 14, "mult": 2 },
+    "takeProfit": { "type": "rMultiple", "r": 2 },
+    "trailing": { "type": "atr", "tf": "15m", "period": 14, "mult": 3 },
+    "maxHoldBars": 192
+  },
+  "sizing": { "type": "riskPct", "pct": 1 }
+}
