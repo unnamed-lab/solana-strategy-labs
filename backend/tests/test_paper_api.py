@@ -8,6 +8,7 @@ bar or change the replay hash. Everything else about the fold is pinned in
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from collections.abc import Iterator
@@ -27,6 +28,7 @@ from strategy_lab.ingest.universes import Universe, UniverseCriteria
 from strategy_lab.paper import PaperStore
 from strategy_lab.paper.fold import replay_hash
 from strategy_lab.paper.service import verify_session
+from strategy_lab.paper.sync import sync_session
 from strategy_lab.store import connect
 from strategy_lab.worker import tick_all
 
@@ -417,3 +419,58 @@ def test_a_three_pool_session_survives_a_restart(
     assert report.verified is True
     assert report.first_difference is None
     assert report.bars > 0
+
+
+def test_a_forming_bar_is_never_ingested(
+    api_client: TestClient, settings: Settings, seeded: Settings
+) -> None:
+    """The bar that has not closed yet must never reach the fold."""
+    # given
+    session_id = create(api_client)
+    before = _bar_count(settings, session_id)
+    forming_ts = BASE + 20 * STEP
+    seed(settings, bars=[*recent_bars(), helper_bar(forming_ts, 9.5, 9.5, 9.5, 9.5)])
+
+    # when
+    connection = connect(settings.db_file, check_same_thread=False)
+    try:
+        store = PaperStore(connection)
+        cache = CandleCache(connection)
+        session = store.get(session_id)
+        assert session is not None
+        summary = asyncio.run(
+            sync_session(
+                store,
+                session,
+                client=cast(CoinGeckoClient, StubClient()),
+                cache=cache,
+                # sixty seconds into the bar, so it cannot have closed
+                now=forming_ts + 60,
+            )
+        )
+    finally:
+        connection.close()
+
+    # then
+    assert summary.new_bars == 0
+    assert _bar_count(settings, session_id) == before
+
+
+def test_a_gap_stays_a_gap(api_client: TestClient, settings: Settings) -> None:
+    """A pool that stopped trading for an hour is a hole, not a filled bar."""
+    # given
+    gapped = [bar for index, bar in enumerate(recent_bars()) if index not in {8, 9, 10, 11}]
+    seed(settings, bars=gapped)
+    response = api_client.post(
+        "/api/paper/sessions",
+        json=body(pool_ids=[POOL], universe_id=None),
+    )
+    assert response.status_code == 200, response.text
+    session_id = response.json()["session_id"]
+
+    # when
+    report = api_client.post(f"/api/paper/sessions/{session_id}/verify").json()
+
+    # then
+    assert _bar_count(settings, session_id) == len(gapped)
+    assert report["verified"] is True
