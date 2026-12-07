@@ -1,0 +1,111 @@
+import { z } from "zod";
+
+import {
+  ApiErrorSchema,
+  CandleSeriesSchema,
+  RiskEventSchema,
+  RunEnvelopeSchema,
+  type CreateRunRequest,
+  type FieldError,
+} from "@/lib/contract";
+
+/**
+ * The browser never reaches the data door directly. It calls the app's own
+ * route handlers, which hold the CoinGecko key, the fixture paths and the
+ * engine client. This module is the typed half of that seam.
+ */
+
+export class BrowserApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string,
+    readonly fieldErrors: FieldError[] = [],
+  ) {
+    super(message);
+    this.name = "BrowserApiError";
+  }
+}
+
+export const LabRunResponseSchema = z.strictObject({
+  mode: z.enum(["fixtures", "live"]),
+  run: RunEnvelopeSchema,
+  risk_events: z.array(RiskEventSchema),
+  notice: z.string().nullable(),
+});
+export type LabRunResponse = z.infer<typeof LabRunResponseSchema>;
+
+export async function postRun(request: CreateRunRequest): Promise<LabRunResponse> {
+  const response = await fetch("/api/runs", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(request),
+  });
+
+  const body: unknown = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    const parsed = ApiErrorSchema.safeParse(body);
+    if (parsed.success) {
+      throw new BrowserApiError(
+        parsed.data.error.message,
+        response.status,
+        parsed.data.error.code,
+        parsed.data.error.field_errors ?? [],
+      );
+    }
+    throw new BrowserApiError(
+      "The lab could not read the answer. Try again, and check the console if it repeats.",
+      response.status,
+      "unreadable_response",
+    );
+  }
+
+  const parsed = LabRunResponseSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new BrowserApiError(
+      "The run response did not match the contract. This is a bug, not a bad ticket.",
+      200,
+      "contract_mismatch",
+    );
+  }
+  return parsed.data;
+}
+
+export const CandleResponseSchema = z.strictObject({
+  mode: z.enum(["fixtures", "live"]),
+  series: CandleSeriesSchema.nullable(),
+  notice: z.string().nullable(),
+});
+export type CandleResponse = z.infer<typeof CandleResponseSchema>;
+
+/**
+ * One pool's stored bars. A missing series comes back as `series: null` with a
+ * notice, so the chart can say what is missing rather than render nothing.
+ */
+export async function getCandleSeries(poolId: string): Promise<CandleResponse> {
+  const response = await fetch(`/api/candles?pool=${encodeURIComponent(poolId)}`, {
+    cache: "no-store",
+  });
+
+  const body: unknown = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    const parsed = ApiErrorSchema.safeParse(body);
+    throw new BrowserApiError(
+      parsed.success ? parsed.data.error.message : "The candle series could not be read.",
+      response.status,
+      parsed.success ? parsed.data.error.code : "candles_unavailable",
+    );
+  }
+
+  const parsed = CandleResponseSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new BrowserApiError(
+      "The candle response did not match the contract. This is a bug, not a bad pool.",
+      200,
+      "contract_mismatch",
+    );
+  }
+  return parsed.data;
+}

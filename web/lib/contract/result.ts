@@ -267,6 +267,7 @@ export const SplitsSchema = z.strictObject({
   holdout_evaluations: z.number().int().nonnegative(),
 });
 export type Splits = z.infer<typeof SplitsSchema>;
+export type SplitSegment = Splits["segments"][number];
 
 /** Real: `engine/sensitivity.py`. The same run replayed at higher costs. */
 export const CostSensitivityRowSchema = z.strictObject({

@@ -1,35 +1,251 @@
+@import "tailwindcss";
+
+/*
+ * One dark forest ground, one lime accent, one extra semantic channel for
+ * liquidation. Every colour below is a token the screens use by name; no
+ * component invents a hex value.
+ *
+ * The values are measured from the supplied references: a near-black green
+ * page (#04120d), a sidebar one step lighter, panels lighter again, a hairline
+ * border at roughly 8% green-white, and a lime that is spent only on the active
+ * navigation item, the selected control, the equity line and the primary action.
+ */
 :root {
-  --bg: #06110c;
-  --surface: #0b1a13;
-  --surface-2: #112419;
-  --border: rgba(255, 255, 255, 0.07);
-  --text: #e9f4ec;
-  --muted: #7f968a;
-  --accent: #b8f34b;
-  --accent-ink: #0b1405;
-  --pos: #5ee08a;
-  --neg: #ff6b7d;
+  color-scheme: dark;
+
+  --bg: #04120d;
+  --sidebar: #051410;
+  --surface: #071a12;
+  --surface-2: #0a2117;
+  --surface-3: #0d2a1d;
+  --border: #12301f;
+  --border-strong: #1d4530;
+
+  --text: #eaf2ec;
+  --muted: #93a89b;
+  --faint: #6d8377;
+
+  --accent: #a9ef4a;
+  --accent-ink: #08150a;
+  --accent-soft: rgba(169, 239, 74, 0.1);
+  --accent-line: rgba(169, 239, 74, 0.28);
+
+  --pos: #45e08c;
+  --neg: #ff6172;
   --warn: #f6c453;
   --info: #7fa8ff;
+
+  /* Liquidation is its own state, not a shade of loss. */
+  --liq: #f6c453;
+  --liq-soft: rgba(246, 196, 83, 0.12);
+  --liq-hatch: repeating-linear-gradient(
+    -45deg,
+    rgba(246, 196, 83, 0.16) 0 6px,
+    rgba(246, 196, 83, 0.04) 6px 12px
+  );
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-sidebar: var(--sidebar);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+
+  --color-ink: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-line: var(--accent-line);
+
+  --color-pos: var(--pos);
+  --color-neg: var(--neg);
+  --color-warn: var(--warn);
+  --color-info: var(--info);
+  --color-liq: var(--liq);
+  --color-liq-soft: var(--liq-soft);
+
+  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, monospace;
+
+  --radius-card: 16px;
+  --radius-panel: 12px;
+  --radius-input: 10px;
+}
+
+/*
+ * The reference is drawn at 1672px wide. 2xl is the wide-desktop layout
+ * (content column beside a 400px ticket or rail), so it starts at 1440px
+ * rather than Tailwind's 1536px default. The value is written in rem so it
+ * sorts with the named breakpoints: Tailwind emits px-valued variants before
+ * the rem-valued ones, which would let `sm:` win over `2xl:`.
+ */
+@theme {
+  --breakpoint-2xl: 90rem;
 }
 
 * {
   box-sizing: border-box;
 }
 
-html,
-body {
-  margin: 0;
-  padding: 0;
+html {
   background: var(--bg);
-  color: var(--text);
 }
 
 body {
-  font-family: var(--font-sans, system-ui, sans-serif);
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.4;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* The references carry a soft forest glow from the top-left and a vignette,
+   never a flat fill. One fixed layer keeps it out of the scroll. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(900px 520px at 8% -8%, rgba(133, 226, 96, 0.07), transparent 62%),
+    radial-gradient(1100px 700px at 96% 108%, rgba(56, 160, 96, 0.05), transparent 60%);
 }
 
 a {
   color: inherit;
+  text-decoration: none;
+}
+
+::selection {
+  background: rgba(169, 239, 74, 0.24);
+  color: var(--text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+input,
+select,
+button,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+select {
+  appearance: none;
+}
+
+/* Figures are read in columns and compared, so they line up. */
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.hatch-liq {
+  background-image: var(--liq-hatch);
+}
+
+/* Long lists that scroll inside their own panel keep the shell still. */
+.scroll-slim {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.scroll-slim::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.scroll-slim::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+.scroll-slim::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/*
+ * The one orchestrated entrance: the chart arrives when a result lands.
+ * Interaction motion stays on transitions, and reduced motion removes this.
+ */
+@keyframes chart-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.chart-in {
+  animation: chart-in 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.sheet-in {
+  animation: sheet-in 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.rise-in {
+  animation: rise-in 180ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* The same result when the visitor asks for it from Settings. */
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }

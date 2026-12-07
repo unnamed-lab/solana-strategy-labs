@@ -107,7 +107,7 @@ async function readFixture<Schema extends z.ZodType>(
 ): Promise<z.infer<Schema>> {
   let raw: string;
   try {
-    raw = await readFile(path.join(FIXTURES_DIR, file), "utf8");
+    raw = await readFile(path.join(/* turbopackIgnore: true */ FIXTURES_DIR, file), "utf8");
   } catch {
     throw new FixtureUnavailableError(
       `fixture ${file} is missing; run pnpm --dir web fixtures`,
