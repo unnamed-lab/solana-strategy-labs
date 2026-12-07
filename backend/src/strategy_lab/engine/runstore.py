@@ -29,6 +29,7 @@ class StoredRun:
     result: dict[str, Any]
     status: str
     risk_events: tuple[dict[str, Any], ...] = ()
+    label: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +51,8 @@ class RunRow:
     max_drawdown_fraction: float | None
     liquidation_count: int | None
     splits_json: str | None
+    label: str | None = None
+    anchor_signature: str | None = None
 
 
 class RunStore:
@@ -63,6 +66,7 @@ class RunStore:
         result: dict[str, Any],
         *,
         owner: str | None = None,
+        label: str | None = None,
         risk_events: Sequence[Mapping[str, Any]] = (),
     ) -> None:
         """Write a finished run, its trades, its equity and its risk log at once.
@@ -78,13 +82,14 @@ class RunStore:
             self._db.execute(
                 """
                 INSERT INTO runs (
-                    id, owner, strategy_hash, universe_hash, manifest_json,
+                    id, owner, label, strategy_hash, universe_hash, manifest_json,
                     status, result_hash, started_at, finished_at, result_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     run_id,
                     owner,
+                    label,
                     manifest.strategy_hash,
                     manifest.universe_hash,
                     manifest.stored_json(),
@@ -150,7 +155,7 @@ class RunStore:
 
     def get(self, run_id: str) -> StoredRun | None:
         row = self._db.execute(
-            "SELECT id, manifest_json, result_json, status FROM runs WHERE id = ?",
+            "SELECT id, label, manifest_json, result_json, status FROM runs WHERE id = ?",
             (run_id,),
         ).fetchone()
         if row is None:
@@ -175,6 +180,7 @@ class RunStore:
             result=result,
             status=str(row["status"]),
             risk_events=events,
+            label=None if row["label"] is None else str(row["label"]),
         )
 
     def recent(self, *, limit: int = 20) -> list[tuple[str, int, str, str | None]]:
@@ -217,19 +223,27 @@ class RunStore:
         rows = self._db.execute(
             """
             SELECT
-                id,
-                started_at,
-                status,
-                result_hash,
-                universe_hash,
-                manifest_json,
-                json_extract(result_json, '$.metrics.total_return') AS total_return,
-                json_extract(result_json, '$.metrics.max_drawdown_fraction')
+                r.id,
+                r.label,
+                r.started_at,
+                r.status,
+                r.result_hash,
+                r.universe_hash,
+                r.manifest_json,
+                json_extract(r.result_json, '$.metrics.total_return') AS total_return,
+                json_extract(r.result_json, '$.metrics.max_drawdown_fraction')
                     AS max_drawdown_fraction,
-                json_extract(result_json, '$.metrics.liquidation_count') AS liquidation_count,
-                json_extract(result_json, '$.splits') AS splits_json
-            FROM runs
-            ORDER BY started_at DESC, id
+                json_extract(r.result_json, '$.metrics.liquidation_count') AS liquidation_count,
+                json_extract(r.result_json, '$.splits') AS splits_json,
+                (
+                    SELECT a.signature
+                    FROM anchors a
+                    WHERE a.run_id = r.id
+                    ORDER BY a.anchored_at DESC, a.cluster
+                    LIMIT 1
+                ) AS anchor_signature
+            FROM runs r
+            ORDER BY r.started_at DESC, r.id
             LIMIT ? OFFSET ?
             """,
             (limit, offset),
@@ -248,6 +262,10 @@ class RunStore:
                     None if row["liquidation_count"] is None else int(row["liquidation_count"])
                 ),
                 splits_json=None if row["splits_json"] is None else str(row["splits_json"]),
+                label=None if row["label"] is None else str(row["label"]),
+                anchor_signature=(
+                    None if row["anchor_signature"] is None else str(row["anchor_signature"])
+                ),
             )
             for row in rows
         ]

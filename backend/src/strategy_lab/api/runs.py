@@ -85,6 +85,7 @@ def _summary(row: RunRow, manifest: Manifest, universe_id: str | None) -> dict[s
 
     return {
         "id": row.run_id,
+        "label": row.label,
         "created_at": row.started_at,
         "strategy_name": strategy.name,
         "strategy_version": strategy.version,
@@ -101,34 +102,15 @@ def _summary(row: RunRow, manifest: Manifest, universe_id: str | None) -> dict[s
         ),
         "out_of_sample_return": out_of_sample,
         "liquidation_count": row.liquidation_count,
-        # Nothing has been anchored yet: the memo transaction lands in M7, and
-        # until the signature is in the store this stays false rather than
-        # optimistic.
-        "anchored": False,
-        "anchor_signature": None,
+        "anchored": row.anchor_signature is not None,
+        "anchor_signature": row.anchor_signature,
         "status": _wire_status(row.status),
     }
 
 
 @router.post("")
 def create_run(request: CreateRunRequest, cache: CacheDep, store: StoreDep) -> dict[str, Any]:
-    """Run a strategy over cached bars and record it.
-
-    `label` is refused while nothing stores it. A label that is accepted and then
-    dropped is a field the user typed into a void, which is worse than a 422 that
-    says so.
-    """
-    if request.label is not None:
-        raise ApiError(
-            422,
-            "not_implemented",
-            (
-                "Run labels are not stored yet, so a label would be silently lost. "
-                "Leave it out until the runs table carries it."
-            ),
-            [{"path": "label", "message": "not implemented"}],
-        )
-
+    """Run a strategy over cached bars and record it."""
     risk = risk_config_for(request)
     costs = costs_for(request)
     split = split_for(request)
@@ -152,6 +134,7 @@ def create_run(request: CreateRunRequest, cache: CacheDep, store: StoreDep) -> d
                 risk=risk,
                 allocation=allocation_for(),
                 split=split,
+                label=request.label,
             )
         else:
             outcome = portfolio_run(
@@ -163,6 +146,7 @@ def create_run(request: CreateRunRequest, cache: CacheDep, store: StoreDep) -> d
                 risk=risk,
                 allocation=allocation_for(),
                 split=split,
+                label=request.label,
             )
     except ValueError as exc:
         raise ApiError(422, "run_refused", f"The engine refused this run: {exc}") from exc

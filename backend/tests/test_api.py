@@ -268,16 +268,20 @@ def test_isolated_margin_is_refused(client: TestClient) -> None:
     assert response.json()["error"]["field_errors"][0]["path"] == "margin_mode"
 
 
-def test_label_is_refused_rather_than_dropped(client: TestClient) -> None:
+def test_label_is_persisted_and_returned_in_summary(client: TestClient) -> None:
     # given
     body = _body(label="my first run")
 
     # when
-    response = client.post("/api/runs", json=body)
+    created = client.post("/api/runs", json=body)
 
     # then
-    assert response.status_code == 422
-    assert response.json()["error"]["field_errors"][0]["path"] == "label"
+    assert created.status_code == 200
+    run_id = created.json()["run_id"]
+    listed = client.get("/api/runs")
+    assert listed.status_code == 200
+    row = next(item for item in listed.json()["runs"] if item["id"] == run_id)
+    assert row["label"] == "my first run"
 
 
 def test_both_directions_need_a_short_entry_group(client: TestClient) -> None:

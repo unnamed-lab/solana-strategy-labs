@@ -60,7 +60,8 @@ export const UniverseActivitySchema = z.strictObject({
 export type UniverseActivity = z.infer<typeof UniverseActivitySchema>;
 
 export const UniverseDocumentSchema = z.strictObject({
-  fixture: FixtureProvenanceSchema,
+  fixture: FixtureProvenanceSchema.optional(),
+  provenance: z.string().min(1).optional(),
   id: z.string().min(1),
   universe_hash: z.string().regex(/^[0-9a-f]{64}$/),
   created_at: EpochSecondsSchema,
@@ -82,13 +83,15 @@ export const UniverseSummarySchema = z.strictObject({
 export type UniverseSummary = z.infer<typeof UniverseSummarySchema>;
 
 export const UniversesListSchema = z.strictObject({
-  fixture: FixtureProvenanceSchema,
+  fixture: FixtureProvenanceSchema.optional(),
+  provenance: z.string().min(1).optional(),
   universes: z.array(UniverseSummarySchema),
 });
 export type UniversesList = z.infer<typeof UniversesListSchema>;
 
 export const PoolsDocumentSchema = z.strictObject({
-  fixture: FixtureProvenanceSchema,
+  fixture: FixtureProvenanceSchema.optional(),
+  provenance: z.string().min(1).optional(),
   pools: z.array(PoolRowSchema),
 });
 export type PoolsDocument = z.infer<typeof PoolsDocumentSchema>;
@@ -105,7 +108,8 @@ export const CandleRowSchema = z.strictObject({
 export type CandleRow = z.infer<typeof CandleRowSchema>;
 
 export const CandleSeriesSchema = z.strictObject({
-  fixture: FixtureProvenanceSchema,
+  fixture: FixtureProvenanceSchema.optional(),
+  provenance: z.string().min(1).optional(),
   pool_id: z.string().min(1),
   timeframe: z.string().min(1),
   candles: z.array(CandleRowSchema),

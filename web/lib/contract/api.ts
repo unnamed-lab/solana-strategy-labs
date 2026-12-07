@@ -63,7 +63,7 @@ export const CreateRunRequestSchema = z
     /** Proposed: the spot engine is long only. `both` needs a `shortEntry` group. */
     direction: DirectionSchema.default("long"),
     leverage: Num.min(1).max(40).default(1),
-    margin_mode: MarginModeSchema.default("isolated"),
+    margin_mode: MarginModeSchema.default("cross"),
     universe_id: z.string().min(1).optional(),
     pool_ids: z.array(z.string().min(1)).min(1).optional(),
     initial_equity_usd: PositiveNum.default(10_000),

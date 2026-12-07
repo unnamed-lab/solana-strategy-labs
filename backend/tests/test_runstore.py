@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import sqlite3
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from helpers import make_manifest
+from strategy_lab.anchor.store import AnchorStore
 from strategy_lab.engine.runstore import RunExists, RunStore
+from strategy_lab.store import connect
 
 
 def payload(*, trade_count: int = 1, equity_count: int = 2, tag: str = "d") -> dict[str, Any]:
@@ -160,3 +163,87 @@ def test_the_stored_manifest_carries_the_inputs_needed_to_rerun(
     assert stored is not None
     assert stored.manifest.strategy_hash == "a" * 64
     assert stored.manifest.candle_hashes == {"pool-1:15m": "c" * 64}
+
+
+def test_list_rows_joins_stored_anchor_and_label(connection: sqlite3.Connection) -> None:
+    store = RunStore(connection)
+    manifest = make_manifest()
+    store.save("run_anchor_1", manifest, payload(), label="anchored run")
+    AnchorStore(connection).save(
+        run_id="run_anchor_1",
+        cluster="devnet",
+        signature="5sigDevnet11111111111111111111111111111111111111",
+        memo="sslab:v1:run_anch:00000000",
+        address="11111111111111111111111111111111",
+        now=1_700_000_000,
+    )
+
+    rows = store.list_rows()
+    assert len(rows) == 1
+    assert rows[0].label == "anchored run"
+    assert rows[0].anchor_signature == "5sigDevnet11111111111111111111111111111111111111"
+
+
+def test_migration_adds_label_column_without_losing_existing_runs(tmp_path: Path) -> None:
+    db_path = tmp_path / "legacy.sqlite"
+    legacy = sqlite3.connect(str(db_path))
+    legacy.executescript(
+        """
+        CREATE TABLE runs (
+          id             TEXT PRIMARY KEY,
+          owner          TEXT,
+          strategy_hash  TEXT NOT NULL,
+          universe_hash  TEXT NOT NULL,
+          manifest_json  TEXT NOT NULL,
+          status         TEXT NOT NULL,
+          result_hash    TEXT,
+          started_at     INTEGER NOT NULL,
+          finished_at    INTEGER,
+          result_json    TEXT
+        );
+        CREATE TABLE paper_sessions (
+          id               TEXT PRIMARY KEY,
+          status           TEXT NOT NULL,
+          config_json      TEXT NOT NULL,
+          strategy_name    TEXT NOT NULL,
+          strategy_version TEXT NOT NULL,
+          created_at       INTEGER NOT NULL,
+          started_at       INTEGER NOT NULL
+        );
+        """
+    )
+    manifest = make_manifest()
+    legacy.execute(
+        """
+        INSERT INTO runs (
+            id, owner, strategy_hash, universe_hash, manifest_json,
+            status, result_hash, started_at, finished_at, result_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            "run_legacy",
+            None,
+            manifest.strategy_hash,
+            manifest.universe_hash,
+            manifest.stored_json(),
+            "complete",
+            manifest.result_hash,
+            manifest.started_at,
+            manifest.finished_at,
+            "{}",
+        ),
+    )
+    legacy.commit()
+    legacy.close()
+
+    upgraded = connect(db_path)
+    try:
+        store = RunStore(upgraded)
+        stored = store.get("run_legacy")
+        assert stored is not None
+        assert stored.label is None
+        rows = store.list_rows()
+        assert [row.run_id for row in rows] == ["run_legacy"]
+        assert rows[0].label is None
+    finally:
+        upgraded.close()

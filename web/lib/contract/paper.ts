@@ -15,6 +15,7 @@ import {
   ProposedMarkerSchema,
   RiskSeveritySchema,
   RiskStateSchema,
+  SideSchema,
 } from "./primitives";
 import { PositionSchema } from "./result";
 
@@ -50,9 +51,26 @@ export const PaperFundingSchema = z.strictObject({
 });
 export type PaperFunding = z.infer<typeof PaperFundingSchema>;
 
+export const PaperOpenPositionSchema = z.strictObject({
+  pool_id: z.string().min(1),
+  entry_ts: EpochSecondsSchema,
+  side: SideSchema,
+  quantity: Num.gt(0),
+  entry_price: Num.gt(0),
+  notional_usd: Num.gt(0),
+  mark_price: Num.gt(0),
+  unrealised_pnl_usd: Num,
+  stop_price: Num.gt(0).nullable(),
+  target_price: Num.gt(0).nullable(),
+  borrowed_usd: NonNegativeNum,
+  financing_usd: NonNegativeNum,
+});
+export type PaperOpenPosition = z.infer<typeof PaperOpenPositionSchema>;
+
 export const PaperSessionSchema = z.strictObject({
-  fixture: FixtureProvenanceSchema,
-  _proposed: ProposedMarkerSchema,
+  fixture: FixtureProvenanceSchema.optional(),
+  provenance: z.string().min(1).optional(),
+  _proposed: ProposedMarkerSchema.optional(),
   id: z.string().min(1),
   status: PaperStatusSchema,
   started_at: EpochSecondsSchema,
@@ -62,8 +80,9 @@ export const PaperSessionSchema = z.strictObject({
   next_bar_at: EpochSecondsSchema.nullable(),
   initial_equity_usd: PositiveNum,
   equity_usd: Num,
-  positions: z.array(PositionSchema),
+  positions: z.array(z.union([PositionSchema, PaperOpenPositionSchema])),
   funding_accrued_usd: Num,
+  financing_accrued_usd: NonNegativeNum.optional(),
   risk_state: RiskStateSchema,
   replay: PaperReplaySchema,
   strategy_name: z.string().min(1),
@@ -98,8 +117,9 @@ export const PaperEventSchema = z.strictObject({
 export type PaperEvent = z.infer<typeof PaperEventSchema>;
 
 export const PaperEventsDocumentSchema = z.strictObject({
-  fixture: FixtureProvenanceSchema,
-  _proposed: ProposedMarkerSchema,
+  fixture: FixtureProvenanceSchema.optional(),
+  provenance: z.string().min(1).optional(),
+  _proposed: ProposedMarkerSchema.optional(),
   session_id: z.string().min(1),
   events: z.array(PaperEventSchema),
 });

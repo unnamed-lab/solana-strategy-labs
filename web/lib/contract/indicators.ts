@@ -63,7 +63,8 @@ export const IndicatorSpecSchema = z.strictObject({
 export type IndicatorSpec = z.infer<typeof IndicatorSpecSchema>;
 
 export const IndicatorCatalogueSchema = z.strictObject({
-  fixture: FixtureProvenanceSchema,
+  fixture: FixtureProvenanceSchema.optional(),
+  provenance: z.string().min(1).optional(),
   indicators: z.array(IndicatorSpecSchema),
 });
 export type IndicatorCatalogue = z.infer<typeof IndicatorCatalogueSchema>;

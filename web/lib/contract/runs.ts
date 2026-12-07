@@ -22,6 +22,7 @@ import {
 
 export const RunSummarySchema = z.strictObject({
   id: z.string().min(1),
+  label: z.string().min(1).nullable().optional(),
   created_at: EpochSecondsSchema,
   strategy_name: z.string().min(1),
   strategy_version: z.string().min(1),
@@ -42,7 +43,8 @@ export const RunSummarySchema = z.strictObject({
 export type RunSummary = z.infer<typeof RunSummarySchema>;
 
 export const RunsListSchema = z.strictObject({
-  fixture: FixtureProvenanceSchema,
+  fixture: FixtureProvenanceSchema.optional(),
+  provenance: z.string().min(1).optional(),
   runs: z.array(RunSummarySchema),
 });
 export type RunsList = z.infer<typeof RunsListSchema>;

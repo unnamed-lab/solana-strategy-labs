@@ -38,8 +38,9 @@ export const RiskEventSchema = z.strictObject({
 export type RiskEvent = z.infer<typeof RiskEventSchema>;
 
 export const RiskEventsDocumentSchema = z.strictObject({
-  fixture: FixtureProvenanceSchema,
-  _proposed: ProposedMarkerSchema,
+  fixture: FixtureProvenanceSchema.optional(),
+  provenance: z.string().min(1).optional(),
+  _proposed: ProposedMarkerSchema.optional(),
   run_id: z.string().min(1).nullable(),
   session_id: z.string().min(1).nullable(),
   events: z.array(RiskEventSchema),
@@ -55,8 +56,9 @@ export const RiskPresetSchema = z.strictObject({
 export type RiskPreset = z.infer<typeof RiskPresetSchema>;
 
 export const RiskPresetsDocumentSchema = z.strictObject({
-  fixture: FixtureProvenanceSchema,
-  _proposed: ProposedMarkerSchema,
+  fixture: FixtureProvenanceSchema.optional(),
+  provenance: z.string().min(1).optional(),
+  _proposed: ProposedMarkerSchema.optional(),
   presets: z.array(RiskPresetSchema),
 });
 export type RiskPresetsDocument = z.infer<typeof RiskPresetsDocumentSchema>;

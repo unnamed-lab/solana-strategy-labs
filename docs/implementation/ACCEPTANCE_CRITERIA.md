@@ -15,10 +15,10 @@ Every milestone is complete only when all applicable criteria below are verified
 
 ### Milestone 1 (Contracts and smallest safe refactor)
 
-- [ ] `web/lib/contract/` validates live backend responses from `GET /api/universes`, `GET /api/pools`, `GET /api/indicators`, `GET /api/risk-presets`, `GET /api/runs`, and `GET /api/runs/{id}` (including portfolio `declaration` and `symbols`) without requiring synthetic `fixture` or `_proposed` markers.
-- [ ] `POST /api/runs` accepts and persists `label` in SQLite `runs` table (with backward-compatible migration in `store.py`) and returns it in run summaries/details.
-- [ ] `GET /api/runs` joins `anchors` so anchored runs report `anchored: true` and their `anchor_signature`.
-- [ ] Migration test verifies upgrading a pre-migration SQLite DB preserves all existing runs, trades, equity points, and paper sessions.
+- [x] `web/lib/contract/` validates live backend responses from `GET /api/universes`, `GET /api/pools`, `GET /api/indicators`, `GET /api/risk-presets`, `GET /api/runs`, and `GET /api/runs/{id}` (including portfolio `declaration` and `symbols`) without requiring synthetic `fixture` or `_proposed` markers.
+- [x] `POST /api/runs` accepts and persists `label` in SQLite `runs` table (with backward-compatible migration in `store.py`) and returns it in run summaries/details.
+- [x] `GET /api/runs` joins `anchors` so anchored runs report `anchored: true` and their `anchor_signature`.
+- [x] Migration test verifies upgrading a pre-migration SQLite DB preserves all existing runs, trades, equity points, and paper sessions.
 
 ### Milestone 2 (Unified indicator system)
 

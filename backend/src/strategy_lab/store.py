@@ -85,6 +85,7 @@ CREATE TABLE IF NOT EXISTS universes (
 CREATE TABLE IF NOT EXISTS runs (
   id             TEXT PRIMARY KEY,
   owner          TEXT,
+  label          TEXT,
   strategy_hash  TEXT NOT NULL,
   universe_hash  TEXT NOT NULL,
   manifest_json  TEXT NOT NULL,
@@ -250,6 +251,12 @@ def _migrate(connection: sqlite3.Connection) -> None:
     }
     if "owner" not in columns:
         connection.execute("ALTER TABLE paper_sessions ADD COLUMN owner TEXT")
+
+    run_columns = {
+        str(row["name"]) for row in connection.execute("SELECT name FROM pragma_table_info('runs')")
+    }
+    if "label" not in run_columns:
+        connection.execute("ALTER TABLE runs ADD COLUMN label TEXT")
 
 
 def connect(

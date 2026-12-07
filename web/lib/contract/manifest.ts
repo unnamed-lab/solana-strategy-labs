@@ -86,6 +86,8 @@ export const AllocationDocumentSchema = z.strictObject({
   pool_ids: z.array(z.string().min(1)),
   policy: AllocationPolicySchema,
   liquidity_lookback_bars: z.number().int().min(1).max(100_000),
+  declaration: z.array(z.string().min(1)).optional(),
+  symbols: z.record(z.string(), z.string().nullable()).optional(),
 });
 export type AllocationDocument = z.infer<typeof AllocationDocumentSchema>;
 
