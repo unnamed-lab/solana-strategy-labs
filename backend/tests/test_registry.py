@@ -20,6 +20,7 @@ from strategy_lab.strategy.registry import (
     names,
     register,
     resolve_params,
+    warmup_bars,
 )
 from strategy_lab.strategy.registry import base as registry_base
 from strategy_lab.strategy.registry.probe import causality_mismatches, probe_params
@@ -40,6 +41,7 @@ LAUNCH_SET = {
     "stoch",
     "volSma",
     "volume_spike",
+    "vwap",
 }
 
 
@@ -315,3 +317,55 @@ def test_volume_spike_is_volume_over_its_average() -> None:
 
     # then
     assert ratio == [None, None, 1.5]
+
+
+@pytest.mark.parametrize("name", sorted(LAUNCH_SET))
+def test_every_output_first_appears_within_its_declared_warmup(name: str) -> None:
+    # given
+    spec = get(name)
+    params = probe_params(spec)
+    bars = probe_bars(40)
+    warmup = warmup_bars(spec, params)
+
+    # when
+    outputs = implementation_for(spec).batch(bars, params)
+
+    # then: an output that appeared after the declared warm-up would leave the chart
+    # short of a value the engine already uses, and an output at bar zero would be
+    # published before any history exists.
+    for output, series in outputs.items():
+        first = next(index for index, value in enumerate(series) if value is not None)
+        assert 1 <= first <= warmup, f"{name}.{output} first value at {first}, warm-up {warmup}"
+
+
+@pytest.mark.parametrize("name", sorted(LAUNCH_SET))
+def test_no_indicator_publishes_a_non_finite_number_on_a_flat_zero_volume_series(
+    name: str,
+) -> None:
+    # given: a pool that never trades, which the universe keeps on purpose
+    spec = get(name)
+    bars = closes_bars([1.0] * 30, volumes=[0.0] * 30)
+
+    # when
+    outputs = implementation_for(spec).batch(bars, probe_params(spec))
+
+    # then: zero division must surface as `None`, never as `nan` or `inf`, because
+    # one non-finite value breaks the JSON column the runs list reads.
+    for output, series in outputs.items():
+        for value in series:
+            assert value is None or math.isfinite(value), f"{name}.{output}"
+
+
+@pytest.mark.parametrize("name", sorted(LAUNCH_SET))
+def test_every_indicator_has_a_value_after_a_long_enough_series(name: str) -> None:
+    # given: twice the declared warm-up, so no output is still warming up
+    spec = get(name)
+    params = probe_params(spec)
+    bars = probe_bars(2 * warmup_bars(spec, params) + 10)
+
+    # when
+    outputs = implementation_for(spec).batch(bars, params)
+
+    # then
+    for output, series in outputs.items():
+        assert any(value is not None for value in series), f"{name}.{output}"

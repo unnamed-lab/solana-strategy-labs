@@ -22,10 +22,11 @@ Every milestone is complete only when all applicable criteria below are verified
 
 ### Milestone 2 (Unified indicator system)
 
-- [ ] All indicators in `strategy/registry/core.py` pass `strategy/registry/probe.py` (zero lookahead).
-- [ ] `docs/indicators.md` matches `python -m strategy_lab.strategy.registry docs` (`test_registry_docs.py` passes).
-- [ ] `web/lib/indicators/series.ts` matches Python golden outputs for all drawable indicators (`indicator-parity.test.ts` passes).
-- [ ] Incremental state machines (where added) match batch outputs bit-for-bit on test series.
+- [x] All indicators in `strategy/registry/core.py` pass `strategy/registry/probe.py` (zero lookahead).
+- [x] `docs/indicators.md` matches `python -m strategy_lab.strategy.registry docs` (`test_registry_docs.py` passes).
+- [x] `web/lib/indicators/series.ts` matches Python golden outputs for all drawable indicators (`indicator-parity.test.ts` passes).
+- [x] Incremental state machines: none added, so nothing to compare. `paper/fold.py` refolds the full stored series each tick and the registry keeps every spec `BATCH_ONLY` (DECISIONS 206). Re-open this line the day a streaming spec is registered.
+- [x] `vwap` is registered, drawn by the chart and pinned on both sides: a hand-calculated window, a zero-volume window that publishes `None`, a flat series at the window price, and a short series that publishes nothing.
 
 ### Milestone 3 (Deterministic backtesting)
 

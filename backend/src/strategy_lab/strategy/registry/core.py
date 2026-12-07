@@ -28,6 +28,7 @@ from strategy_lab.strategy.indicators import (
     sma,
     stochastic,
     volume_sma,
+    vwap,
 )
 from strategy_lab.strategy.registry.base import (
     Category,
@@ -168,6 +169,18 @@ def _atr_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict
 
 def _vol_sma_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
     return _single(volume_sma(_volumes(bars), _int_param(params, "period")))
+
+
+def _vwap_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
+    return _single(
+        vwap(
+            _highs(bars),
+            _lows(bars),
+            _closes(bars),
+            _volumes(bars),
+            _int_param(params, "period"),
+        )
+    )
 
 
 def _returns_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
@@ -407,6 +420,16 @@ def register_core() -> None:
             inputs=(InputField.VOLUME,),
         ),
         Implementation(batch=_vol_sma_batch, warmup=_warmup_period),
+    )
+    register(
+        _spec(
+            "vwap",
+            "Rolling volume-weighted average price",
+            Category.VOLUME,
+            params=(_PERIOD,),
+            inputs=(InputField.HIGH, InputField.LOW, InputField.CLOSE, InputField.VOLUME),
+        ),
+        Implementation(batch=_vwap_batch, warmup=_warmup_period),
     )
     register(
         _spec(

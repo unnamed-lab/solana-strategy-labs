@@ -10,7 +10,7 @@ All specifications are `batch_only` for now. The paper worker needs
 incremental state machines, and until one exists for an indicator the
 registry says so rather than pretending the worker can stream it.
 
-15 indicators are registered:
+16 indicators are registered:
 
 | Name | Display name | Category | Inputs | Outputs | Parameters |
 | --- | --- | --- | --- | --- | --- |
@@ -29,6 +29,7 @@ registry says so rather than pretending the worker can stream it.
 | `stoch` | Stochastic oscillator | oscillator | high, low, close | k, d | period, smoothing |
 | `volSma` | Volume simple moving average | volume | volume | value | period |
 | `volume_spike` | Volume relative to its own average | volume | volume | ratio | period |
+| `vwap` | Rolling volume-weighted average price | volume | high, low, close, volume | value | period |
 
 ### `adx`: Average directional index with DI pair
 
@@ -266,6 +267,22 @@ registry says so rather than pretending the worker can stream it.
 - Category: `volume`
 - Inputs: `volume`
 - Outputs: `ratio`
+- Streaming: `batch_only`
+- Origin: `core`
+- Warm-up at the probe parameters: 3 bar(s)
+
+| Parameter | Type | Requirement | Bounds | Purpose |
+| --- | --- | --- | --- | --- |
+| `period` | `int` | required | 1 to 1000 | Lookback in bars. |
+
+- Causality audit: passed
+
+### `vwap`: Rolling volume-weighted average price
+
+- Version: `1.0.0`
+- Category: `volume`
+- Inputs: `high`, `low`, `close`, `volume`
+- Outputs: `value`
 - Streaming: `batch_only`
 - Origin: `core`
 - Warm-up at the probe parameters: 3 bar(s)

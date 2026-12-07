@@ -15,6 +15,7 @@ from strategy_lab.strategy.indicators import (
     stochastic,
     true_range,
     volume_sma,
+    vwap,
 )
 
 
@@ -322,3 +323,25 @@ def test_adx_keeps_the_input_length_when_the_history_is_short() -> None:
     assert result.adx == [None, None]
     assert result.plus_di == [None, None]
     assert result.minus_di == [None, None]
+
+
+def test_vwap_matches_hand_calculation_and_handles_zero_volume() -> None:
+    # typical prices: 10.0, 20.0, 30.0, 40.0
+    highs = [11.0, 21.0, 31.0, 41.0]
+    lows = [9.0, 19.0, 29.0, 39.0]
+    closes = [10.0, 20.0, 30.0, 40.0]
+    volumes = [100.0, 300.0, 0.0, 0.0]
+
+    result = vwap(highs, lows, closes, volumes, period=2)
+
+    assert result[0] is None
+    # (10*100 + 20*300) / 400 = 7000 / 400 = 17.5
+    assert result[1] == pytest.approx(17.5)
+    # (20*300 + 30*0) / 300 = 20.0
+    assert result[2] == pytest.approx(20.0)
+    # window volume is 0 -> None
+    assert result[3] is None
+
+
+def test_vwap_short_series_returns_all_none() -> None:
+    assert vwap([10.0], [9.0], [9.5], [100.0], period=5) == [None]

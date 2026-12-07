@@ -363,3 +363,33 @@ def returns(values: Sequence[float], period: int = 1) -> Series:
         previous = values[index - period]
         out[index] = None if previous == 0.0 else values[index] / previous - 1.0
     return out
+
+
+def vwap(
+    highs: Sequence[float],
+    lows: Sequence[float],
+    closes: Sequence[float],
+    volumes: Sequence[float],
+    period: int = 20,
+) -> Series:
+    """Rolling Volume-Weighted Average Price over typical price (H + L + C) / 3.
+
+    Returns `None` during warm-up and on any window whose total volume is zero.
+    """
+    _require_period(period)
+    _require_same_length(highs, lows, closes, volumes)
+    out: Series = [None] * len(closes)
+    if len(closes) < period:
+        return out
+
+    for index in range(period - 1, len(closes)):
+        pv_sum = 0.0
+        vol_sum = 0.0
+        for offset in range(index - period + 1, index + 1):
+            typical = (highs[offset] + lows[offset] + closes[offset]) / 3.0
+            vol = volumes[offset]
+            pv_sum += typical * vol
+            vol_sum += vol
+        if vol_sum > 0.0:
+            out[index] = pv_sum / vol_sum
+    return out
