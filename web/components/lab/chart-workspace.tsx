@@ -39,6 +39,8 @@ import {
   type IndicatorGroup,
 } from "@/lib/indicators/build";
 import { createStudy, describeStudy, MAX_STUDIES, type Study } from "@/lib/lab/studies";
+import { latestTrade, tradeLevels, type TradeLevel } from "@/lib/lab/annotations";
+import { formatShortTimestamp, formatSignedUsd } from "@/lib/format";
 import type { OhlcvDensity } from "@/lib/lab/ohlcv";
 import { equityRanges } from "@/lib/lab/equity";
 import { OHLCV_DENSITY_KEY, usePreference } from "@/lib/prefs";
@@ -143,7 +145,7 @@ export function ChartWorkspace({
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [densityRaw, setDensityRaw] = usePreference(OHLCV_DENSITY_KEY, "compact");
   const density: OhlcvDensity = densityRaw === "expanded" ? "expanded" : "compact";
-  const [menu, setMenu] = useState<"none" | "timeframe" | "indicators">("none");
+  const [menu, setMenu] = useState<"none" | "timeframe" | "indicators" | "levels">("none");
   const controlsRef = useRef<HTMLDivElement | null>(null);
   const studySelectId = useId();
 
@@ -223,6 +225,30 @@ export function ChartWorkspace({
         ? []
         : run.run.result.trades.filter((trade) => trade.pool_id === pool.pool_id),
     [run, pool],
+  );
+
+  const orderedTrades = useMemo(
+    () => [...poolTrades].sort((a, b) => a.exit_ts - b.exit_ts),
+    [poolTrades],
+  );
+
+  const [showLevels, setShowLevels] = useState(true);
+  const [levelExit, setLevelExit] = useState<number | null>(null);
+  const levelName = useId();
+
+  const levelTrade = useMemo(() => {
+    if (orderedTrades.length === 0) return null;
+    const fallback = latestTrade(orderedTrades);
+    if (levelExit === null) return fallback;
+    return orderedTrades.find((trade) => trade.exit_ts === levelExit) ?? fallback;
+  }, [orderedTrades, levelExit]);
+
+  const levelIndex =
+    levelTrade === null ? 0 : orderedTrades.findIndex((trade) => trade === levelTrade) + 1;
+
+  const levels = useMemo(
+    () => (showLevels && levelTrade !== null ? tradeLevels(levelTrade) : []),
+    [showLevels, levelTrade],
   );
 
   const poolLiquidations = useMemo(() => {
@@ -336,6 +362,82 @@ export function ChartWorkspace({
                 <span aria-hidden className="size-1.5 rounded-full bg-accent" />
                 Trades
               </button>
+
+              {orderedTrades.length > 0 ? (
+                <div className="relative">
+                  <button
+                    type="button"
+                    aria-label="Trade levels"
+                    aria-expanded={menu === "levels"}
+                    onClick={() => setMenu((current) => (current === "levels" ? "none" : "levels"))}
+                    className={[
+                      "inline-flex min-h-8 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition-colors",
+                      showLevels
+                        ? "border-line-strong bg-surface-3 text-ink"
+                        : "border-line bg-surface-2 text-muted hover:text-ink",
+                    ].join(" ")}
+                  >
+                    Levels
+                    <span className="text-faint">#{levelIndex}</span>
+                    <HugeiconsIcon icon={ChevronDownIcon} size={12} strokeWidth={2} aria-hidden />
+                  </button>
+                  {menu === "levels" ? (
+                    <div
+                      role="group"
+                      aria-label="Trade level options"
+                      className="absolute right-0 z-30 mt-2 w-[300px] rounded-panel border border-line-strong bg-surface-2 p-3 text-[11px] leading-5 text-muted shadow-xl"
+                    >
+                      <label className="flex items-center gap-2 text-ink">
+                        <input
+                          type="checkbox"
+                          checked={showLevels}
+                          onChange={() => setShowLevels((current) => !current)}
+                          className="accent-[var(--accent)]"
+                        />
+                        Show entry, stop and target
+                      </label>
+                      <p className="mt-1 text-[10px] leading-4 text-faint">
+                        Drawn from one executed trade. A target appears only when the trade exited at its take
+                        profit, and a liquidation at the price it filled. Nothing is projected.
+                      </p>
+
+                      <p className="mt-2 border-t border-line pt-2 text-[10px] uppercase tracking-[0.08em] text-faint">
+                        Annotated trade
+                      </p>
+                      <div className="mt-1 max-h-[190px] space-y-0.5 overflow-y-auto pr-1">
+                        {orderedTrades.map((trade, index) => (
+                          <label
+                            key={`${trade.entry_ts}:${trade.exit_ts}`}
+                            className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 hover:bg-surface"
+                          >
+                            <input
+                              type="radio"
+                              name={levelName}
+                              checked={trade === levelTrade}
+                              onChange={() => setLevelExit(trade.exit_ts)}
+                              className="accent-[var(--accent)]"
+                            />
+                            <span className="min-w-0 flex-1 text-ink">
+                              #{index + 1} {trade.side === "long" ? "Long" : "Short"}
+                            </span>
+                            <span className="text-[10px] text-faint">
+                              {formatShortTimestamp(trade.exit_ts)}
+                            </span>
+                            <span
+                              className={[
+                                "w-[62px] text-right tabular-nums",
+                                trade.pnl_usd >= 0 ? "text-pos" : "text-neg",
+                              ].join(" ")}
+                            >
+                              {formatSignedUsd(trade.pnl_usd)}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
 
               <div className="relative">
                 <button
@@ -471,6 +573,7 @@ export function ChartWorkspace({
             groups={visibleGroups}
             poolTrades={poolTrades}
             poolLiquidations={poolLiquidations}
+            levels={levels}
             run={run}
             showEvents={showEvents}
             precision={precision}
@@ -538,6 +641,7 @@ function PriceBody({
   groups,
   poolTrades,
   poolLiquidations,
+  levels,
   run,
   showEvents,
   precision,
@@ -562,6 +666,7 @@ function PriceBody({
   groups: IndicatorGroup[];
   poolTrades: LabRunResponse["run"]["result"]["trades"];
   poolLiquidations: LabRunResponse["run"]["result"]["liquidations"];
+  levels: readonly TradeLevel[];
   run: LabRunResponse | null;
   showEvents: boolean;
   precision: number;
@@ -620,6 +725,7 @@ function PriceBody({
       frameKey={frameKey}
       trades={poolTrades}
       liquidations={poolLiquidations ?? []}
+      levels={levels}
       showEvents={showEvents}
       precision={precision}
       label={`${pool?.base_symbol ?? "?"}/${pool?.quote_symbol ?? "?"}`}

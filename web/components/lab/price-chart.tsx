@@ -13,6 +13,7 @@ import {
   type CandlestickData,
   type HistogramData,
   type IChartApi,
+  type IPriceLine,
   type ISeriesApi,
   type ISeriesMarkersPluginApi,
   type LineData,
@@ -39,12 +40,20 @@ import {
   readCandle,
   type OhlcvDensity,
 } from "@/lib/lab/ohlcv";
+import type { TradeLevel } from "@/lib/lab/annotations";
 
 import { OhlcvLegend } from "./ohlcv-legend";
 
 const UP = "#45e08c";
 const DOWN = "#ff6172";
 const LIQ = "#f6c453";
+const ENTRY = "#b8f34b";
+const LEVEL_COLOUR: Record<TradeLevel["key"], string> = {
+  entry: ENTRY,
+  stop: DOWN,
+  target: UP,
+  liquidation: LIQ,
+};
 const AXIS_TEXT = "#93a89b";
 const GRID = "rgba(255,255,255,0.03)";
 const RIGHT_OFFSET = 3;
@@ -59,6 +68,8 @@ interface PriceChartProps {
   frameKey: string;
   trades: readonly Trade[];
   liquidations: readonly LiquidationEvent[];
+  /** Entry, stop, target and liquidation lines for one executed trade. */
+  levels?: readonly TradeLevel[];
   showEvents: boolean;
   precision: number;
   label: string;
@@ -268,6 +279,7 @@ export function PriceChart({
   frameKey,
   trades,
   liquidations,
+  levels = [],
   showEvents,
   precision,
   label,
@@ -288,6 +300,7 @@ export function PriceChart({
   const priceRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const volumeRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  const levelRef = useRef<IPriceLine[]>([]);
   const indicatorRef = useRef<AnySeries[]>([]);
   const initialised = useRef(false);
   const frameRef = useRef<string | null>(null);
@@ -538,6 +551,29 @@ export function PriceChart({
       priceFormat: { type: "price", precision, minMove: 10 ** -precision },
     });
   }, [precision]);
+
+  // Entry, stop, target and liquidation lines for the selected trade. They are
+  // rebuilt rather than mutated so a hidden level cannot leave a stale line.
+  useEffect(() => {
+    const price = priceRef.current;
+    if (price === null) return;
+    for (const line of levelRef.current) price.removePriceLine(line);
+    levelRef.current = levels.map((level) =>
+      price.createPriceLine({
+        price: level.price,
+        color: LEVEL_COLOUR[level.key],
+        lineWidth: 1,
+        lineStyle:
+          level.key === "entry"
+            ? LineStyle.Solid
+            : level.key === "liquidation"
+              ? LineStyle.Dotted
+              : LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: level.label,
+      }),
+    );
+  }, [levels]);
 
   // Indicator series. Price and volume panes keep their own series; oscillator
   // panes are rebuilt as a set when the selection changes, and the time scale is

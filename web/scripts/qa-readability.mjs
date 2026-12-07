@@ -148,6 +148,39 @@ async function main() {
   const focusedLegend = await tab.locator('[data-testid="ohlcv-legend"]').innerText();
   if (!focusedLegend.includes("Open")) fail("the legend did not follow the keyboard cursor");
 
+  // Executed trades can be annotated with the levels the engine recorded.
+  const levelsButton = tab.locator('button[aria-label="Trade levels"]');
+  if ((await levelsButton.count()) === 0) {
+    fail("the fixture run has trades but no trade level control");
+  } else {
+    await levelsButton.click();
+    await tab.waitForTimeout(250);
+    const panel = tab.getByRole("group", { name: "Trade level options" });
+    const panelText = await panel.innerText();
+    if (!/entry, stop and target/i.test(panelText)) {
+      fail("the level panel does not say which levels it draws");
+    }
+    if (!/target appears only/i.test(panelText)) {
+      fail("the level panel does not explain when a target exists");
+    }
+    const trades = await panel.getByRole("radio").count();
+    if (trades < 1) fail("the level panel lists no trade to annotate");
+    const checkbox = panel.getByRole("checkbox");
+    await checkbox.uncheck();
+    if (await checkbox.isChecked()) fail("the level toggle did not turn off");
+    await checkbox.check();
+    await tab.screenshot({
+      path: path.join(OUT_DIR, "03-levels.png"),
+      clip: {
+        x: Math.max(0, box.x - 24),
+        y: Math.max(0, box.y - 70),
+        width: Math.min(1672, box.width + 48),
+        height: Math.min(941, box.height + 120),
+      },
+    });
+    await levelsButton.click();
+  }
+
   await browser.close();
 
   if (problems.length > 0) {
