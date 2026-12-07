@@ -19,7 +19,7 @@ from __future__ import annotations
 import time
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from strategy_lab.anchor import MEMO_PROGRAM_ID, AnchorStore, build_memo, parse_memo
@@ -108,6 +108,19 @@ async def confirm(
                 "or the memo was edited before it was sent."
             ),
         )
+    if transaction.payer != address:
+        raise ApiError(
+            403,
+            "not_your_transaction",
+            (
+                "That transaction was not paid for by the wallet you are signed in as. An "
+                "anchor is attributed to the wallet that sent it, so sign in with that wallet "
+                "or send your own memo."
+                if transaction.payer is not None
+                else "The node did not say which wallet paid for that transaction, so it "
+                "cannot be attributed. Try again once it is confirmed."
+            ),
+        )
     anchored = AnchorStore(connection).save(
         run_id=stored.run_id,
         cluster=body.cluster,
@@ -116,6 +129,17 @@ async def confirm(
         address=address,
         now=_now(),
     )
+    if anchored is None:
+        existing = AnchorStore(connection).get(stored.run_id, cluster=body.cluster)
+        who = "another wallet" if existing is None else (existing.address or "another wallet")
+        raise ApiError(
+            409,
+            "already_anchored",
+            (
+                f"This run is already anchored on {body.cluster} by {who}. An anchor is "
+                "written once, so the attribution and the timestamp cannot be rewritten."
+            ),
+        )
     return {
         "run_id": anchored.run_id,
         "signature": anchored.signature,
@@ -126,7 +150,9 @@ async def confirm(
 
 @router.get("/verify/{signature}")
 async def verify(
-    signature: str,
+    signature: Annotated[
+        str, Path(min_length=32, max_length=128, pattern="^[1-9A-HJ-NP-Za-km-z]+$")
+    ],
     settings: SettingsDep,
     connection: ConnectionDep,
     store: StoreDep,

@@ -52,7 +52,7 @@ def health(settings: SettingsDep) -> dict[str, Any]:
     """
     status = "ok"
     try:
-        connection = connect(settings.db_file)
+        connection = connect(settings.db_file, read_only=True)
         try:
             connection.execute("SELECT id FROM runs LIMIT 1").fetchall()
         finally:
@@ -257,7 +257,7 @@ def get_candles(
     timeframe: Annotated[str, Query(pattern="^(1m|5m|15m|1h|4h|12h|1d)$")] = "15m",
     start: Annotated[int | None, Query(ge=0)] = None,
     end: Annotated[int | None, Query(ge=0)] = None,
-    limit: Annotated[int, Query(ge=1, le=50_000)] = 5_000,
+    limit: Annotated[int, Query(ge=1, le=5_000)] = 5_000,
 ) -> dict[str, Any]:
     """Closed bars only, oldest first. The last `limit` when there are more."""
     tf = _timeframe(timeframe)

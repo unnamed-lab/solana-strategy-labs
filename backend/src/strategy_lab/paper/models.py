@@ -111,6 +111,10 @@ class PaperSession:
     killed_at: int | None
     kill_at_ts: int | None
     error: str | None = None
+    # The address that created the session, which is the only one allowed to
+    # pause, resume or kill it. A session is a simulated account, and a public
+    # kill switch is a public way to end someone else's demo.
+    owner: str | None = None
 
     @property
     def strategy_name(self) -> str:

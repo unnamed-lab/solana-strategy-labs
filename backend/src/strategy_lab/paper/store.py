@@ -56,13 +56,14 @@ class PaperStore:
             self._db.execute(
                 """
                 INSERT INTO paper_sessions (
-                    id, status, config_json, strategy_name, strategy_version,
+                    id, owner, status, config_json, strategy_name, strategy_version,
                     created_at, started_at, last_tick_at, paused_at, killed_at,
                     kill_at_ts, error
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     session.id,
+                    session.owner,
                     session.status.value,
                     json.dumps(session.config.document(), sort_keys=True),
                     session.strategy_name,
@@ -155,6 +156,19 @@ class PaperStore:
     def clear_pause(self, session_id: str) -> None:
         """A resume is the one transition that has to write a NULL."""
         self._db.execute("UPDATE paper_sessions SET paused_at = NULL WHERE id = ?", (session_id,))
+
+    def live_for_owner(self, owner: str) -> PaperSession | None:
+        """The live session this address already has, if any."""
+        row = self._db.execute(
+            """
+            SELECT * FROM paper_sessions
+            WHERE owner = ? AND status IN ('starting', 'running', 'paused')
+            ORDER BY started_at DESC, id
+            LIMIT 1
+            """,
+            (owner,),
+        ).fetchone()
+        return None if row is None else self._session(row)
 
     def touch(self, session_id: str, *, now: int) -> None:
         self._db.execute(
@@ -439,4 +453,5 @@ class PaperStore:
             killed_at=None if row["killed_at"] is None else int(row["killed_at"]),
             kill_at_ts=None if row["kill_at_ts"] is None else int(row["kill_at_ts"]),
             error=None if row["error"] is None else str(row["error"]),
+            owner=None if row["owner"] is None else str(row["owner"]),
         )

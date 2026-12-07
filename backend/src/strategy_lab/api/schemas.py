@@ -76,7 +76,7 @@ class AccountRequest(Protocol):
 class SplitRequest(BaseModel):
     """Train, validation and holdout as fractions of one continuous run."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
     train: float = Field(gt=0, lt=1)
     validation: float = Field(gt=0, lt=1)
@@ -86,15 +86,15 @@ class SplitRequest(BaseModel):
 class CreateRunRequest(BaseModel):
     """Everything a run needs, and nothing it cannot honour."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
     strategy: Strategy
     direction: Direction = Direction.LONG
     leverage: float = Field(default=1.0, ge=1.0, le=40.0)
     margin_mode: MarginMode = MarginMode.ISOLATED
     universe_id: str | None = Field(default=None, min_length=1)
-    pool_ids: list[str] | None = Field(default=None, min_length=1)
-    initial_equity_usd: float = Field(default=10_000.0, gt=0)
+    pool_ids: list[str] | None = Field(default=None, min_length=1, max_length=10)
+    initial_equity_usd: float = Field(default=10_000.0, gt=0, le=10_000_000.0)
     risk: dict[str, Any] | None = None
     costs: dict[str, Any] | None = None
     split: SplitRequest | None = None
@@ -104,7 +104,7 @@ class CreateRunRequest(BaseModel):
 class PaperCreateRequest(BaseModel):
     """A session follows a declared pool list, never an ad hoc query."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
     strategy: Strategy
     direction: Direction = Direction.LONG

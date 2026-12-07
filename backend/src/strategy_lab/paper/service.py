@@ -21,6 +21,7 @@ from strategy_lab.ingest.cache import CandleCache
 from strategy_lab.paper.fold import fold_session, replay_hash
 from strategy_lab.paper.models import PaperConfig, PaperSession, PaperStatus, session_id
 from strategy_lab.paper.store import PaperStore
+from strategy_lab.paper.sync import DEFAULT_LOOKBACK_DAYS
 from strategy_lab.paper.tick import TickReport, tick_session
 from strategy_lab.risk.config import RiskConfig
 from strategy_lab.strategy.schema import Strategy
@@ -69,6 +70,7 @@ def create_session(
     symbols: dict[str, str | None],
     now: int,
     nonce: str,
+    owner: str | None = None,
 ) -> SessionStart:
     """Create the session, snapshot the cached bars and fold once."""
     unique: list[str] = []
@@ -79,7 +81,13 @@ def create_session(
         raise PaperError("A paper session needs at least one pool.")
 
     timeframe = strategy.base_timeframe
-    missing = [pool_id for pool_id in unique if not cache.read_candles(pool_id, timeframe)]
+    # Snapshot the window the session will actually fold, not everything the cache
+    # has ever seen. A public create that copied the whole series would let one
+    # request write tens of thousands of rows, and a session older than this window
+    # is not what the Paper screen shows.
+    since = now - DEFAULT_LOOKBACK_DAYS * 86_400
+    snapshot = {pool_id: cache.read_candles(pool_id, timeframe, start=since) for pool_id in unique}
+    missing = [pool_id for pool_id in unique if not snapshot[pool_id]]
     if missing:
         listed = ", ".join(missing[:5])
         raise PaperError(
@@ -106,11 +114,12 @@ def create_session(
         paused_at=None,
         killed_at=None,
         kill_at_ts=None,
+        owner=owner,
     )
     store.create(created)
     with store.transaction():
         for pool_id in unique:
-            store.append_bars(created.id, pool_id, cache.read_candles(pool_id, timeframe))
+            store.append_bars(created.id, pool_id, snapshot[pool_id])
         store.append_events(
             created.id,
             [

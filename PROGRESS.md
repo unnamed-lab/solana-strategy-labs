@@ -4,7 +4,7 @@ Updated 7 Dec 2026. A fresh session should be able to resume from this file alon
 
 ## State
 
-`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 599 tests, secret scan, boundary check. The `web/` half of the check is red in the other lane's uncommitted work, not in this one. Nothing is pushed.
+`pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 615 tests, secret scan, boundary check. The `web/` half of the check is red in the other lane's uncommitted work, not in this one. Nothing is pushed.
 
 The HTTP surface now exists for everything except paper sessions, wallet sign-in and anchoring. `POST /api/runs`, the runs list and detail, trades, equity, intents, risk events, both exports, reproduce, and the reference reads (health, the indicator registry, risk presets, universes, pools, candles) all serve the shapes the web contract validates. A run created over HTTP on the demo's 23 real pools produced the same result hash as the CLI run (`714c03a61abf`), which is the proof that the two entry points cannot drift: both call `engine/runner`. Two contract mismatches remain on the read routes and are written up in `web/BACKEND-REPLIES.md`: the required `fixture` marker on documents about real data, and the portfolio `allocation` document carrying `declaration` and `symbols`. The risk engine now enforces the daily and weekly loss limits, halts at the configured drawdown and logs every decision to `risk_events`, so the risk screen has real rows instead of an empty list.
 
@@ -171,7 +171,7 @@ commit as the code, so this file stays the resume point.
 - [ ] M7d one devnet and one mainnet anchor recorded (needs a wallet; handed to the web lane)
 - [x] M8a rate limits and security headers
 - [ ] M8b Dockerfile, runbook, deploy (image written and built in CI; hosting needs a target)
-- [ ] M8c review passes and fixes
+- [x] M8c review passes and fixes (accessibility pass belongs to the web lane)
 
 - Kill switch (7 Dec, M6a): `BacktestConfig.kill_at_ts` is the paper session's emergency stop and lives in the engine, not around it. At the first bar at or after the timestamp every open position closes at that bar's open through the normal exit cost, the trade carries `riskHalt`, the monitor records one `killSwitch` event and the state is `KILLED` for the rest of the fold. A pool with no bar at the kill bar leaves on its own next bar, so a kill never invents a price, and an entry staged at the previous close is dropped rather than filled. Default `None` and not part of `result_hash`, so a stored run replayed without it keeps its hash. Seven tests pin the open price, the terminal state, the blocked entries, the portfolio case and the late-kill no-op.
 
@@ -185,9 +185,11 @@ commit as the code, so this file stays the resume point.
 
 - Hardening and shipping (7 Dec, M8a and M8b): `api/security.py` holds the only two middleware. The rate limiter is a per-process sliding window keyed by client address and path, with the expensive routes tightest (six a minute for a run or a paper session, ten for an anchor or a verify) and everything else generous; `TRUST_PROXY` opts into `X-Forwarded-For` and is off by default, because a header nobody validates must not be able to forge an identity. Every response carries CSP `default-src 'none'`, nosniff, frame denial, a referrer policy and `no-store`, plus HSTS only when the site is https. Fourteen tests pin the window arithmetic, the table, the 429 envelope and the absence of paths in an error body. The image is a multi-stage Dockerfile with an unprivileged user, a health check and one uvicorn worker, `docker-compose.yml` runs the API and the worker over one volume, and `RUNBOOK.md` covers deploy, seeding, key rotation, backup and restore, session control, a stale feed, a proxy and the anchor. CI now builds the image and probes it without a key, since this machine has no Docker daemon.
 
+- Independent security review (7 Dec, M8c): a separate agent read every request boundary and returned nine findings, all now fixed with tests. The two high ones were real: an anchor could be attributed to the wrong wallet because `confirm` never checked who paid for the transaction, and a run could be re-anchored by anyone, rewriting the attribution and the timestamp; and the paper session's kill switch was public, so any visitor could end the demo session with one request. Anchors are now attributed to the fee payer the node reports and are written once per run and cluster; a session belongs to the wallet that started it, a second live session for the same wallet is a 409, and pause, resume and kill answer 403 to anyone else. The medium findings were also fixed: the rate limiter keys on the matched template rather than the concrete path, so rotating ids cannot buy extra recomputes; a session snapshots a thirty day window rather than the whole cache; bodies are capped at 256 KB and a rule tree at 8 levels and 64 members; non-finite numbers are refused at the request, in both configs and at the store, because one stored `Infinity` breaks SQLite's JSON functions and would make the runs list unreadable for everyone. `connect(read_only=True)` is now genuinely read-only and the health probe uses it, with the schema applied once in a lifespan at boot so a fresh volume still comes up healthy.
+
 ## In progress
 
-- M8c next: the review passes (security, test-gap, accessibility) and their fixes. M7b stays cut. The tree is clean apart from the next task.
+- The wiring flip with the web lane: M6 to M8 are done on this side, and web/BACKEND-REPLIES.md lists the four schema widenings it needs. M7b stays cut. The tree is clean apart from the next task.
 
 ## Next actions
 

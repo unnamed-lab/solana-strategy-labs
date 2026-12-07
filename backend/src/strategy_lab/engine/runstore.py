@@ -92,7 +92,10 @@ class RunStore:
                     manifest.result_hash,
                     manifest.started_at,
                     manifest.finished_at,
-                    json.dumps(result, sort_keys=True, ensure_ascii=True),
+                    # allow_nan=False: a stored Infinity would break SQLite's
+                    # json_extract for every later read of the runs list, so a
+                    # non-finite value must fail here rather than poison a row.
+                    json.dumps(result, sort_keys=True, ensure_ascii=True, allow_nan=False),
                 ),
             )
             for seq, trade in enumerate(result.get("trades", [])):

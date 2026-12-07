@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 
@@ -96,6 +97,10 @@ class RiskConfig:
     require_explicit_rearm: bool = True
 
     def __post_init__(self) -> None:
+        for field_name in self.__dataclass_fields__:
+            value = getattr(self, field_name)
+            if isinstance(value, float) and not math.isfinite(value):
+                raise ValueError(f"{field_name} must be a finite number, got {value!r}")
         for name in (
             "risk_per_trade_pct",
             "max_open_stop_risk_pct",

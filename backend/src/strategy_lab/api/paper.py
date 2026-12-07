@@ -12,13 +12,15 @@ compute, and borrow interest is reported separately as `financing_accrued_usd`.
 
 from __future__ import annotations
 
+import secrets
 import time
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 
+from strategy_lab.api.auth import signed_in
 from strategy_lab.api.build import allocation_for, costs_for, resolve_pools, risk_config_for
-from strategy_lab.api.deps import CacheDep, PaperStoreDep
+from strategy_lab.api.deps import CacheDep, ConnectionDep, PaperStoreDep
 from strategy_lab.api.errors import ApiError
 from strategy_lab.api.schemas import PaperCreateRequest
 from strategy_lab.paper.models import PaperSession
@@ -30,7 +32,7 @@ from strategy_lab.paper.service import (
     resume_session,
     verify_session,
 )
-from strategy_lab.paper.store import PaperStore
+from strategy_lab.paper.store import PaperExists, PaperStore
 from strategy_lab.paper.tick import feed_status, next_bar_at, state_for_report
 from strategy_lab.risk.config import RiskState
 
@@ -50,9 +52,27 @@ def _now() -> int:
 @router.post("/sessions")
 def create_paper_session(
     request: PaperCreateRequest,
+    http_request: Request,
+    connection: ConnectionDep,
     cache: CacheDep,
     store: PaperStoreDep,
 ) -> dict[str, Any]:
+    """Start a session. A session belongs to a wallet, so this needs a sign-in.
+
+    An unowned session would have no one allowed to stop it, and a public kill
+    switch ends someone else's demo with one request.
+    """
+    address = _require_signed_in(http_request, connection)
+    existing = store.live_for_owner(address)
+    if existing is not None:
+        raise ApiError(
+            409,
+            "session_exists",
+            (
+                f"This wallet already has a live session ({existing.id}). Finish it by "
+                "killing it, or resume it rather than starting a second one."
+            ),
+        )
     risk = risk_config_for(request)
     costs = costs_for(request)
     specs = resolve_pools(
@@ -74,10 +94,13 @@ def create_paper_session(
             pool_ids=[spec.pool_id for spec in specs],
             symbols={spec.pool_id: spec.symbol for spec in specs},
             now=now,
-            nonce=f"{now}:{len(specs)}:{request.strategy.strategy_hash()[:8]}",
+            nonce=f"{now}:{len(specs)}:{secrets.token_hex(8)}",
+            owner=address,
         )
     except PaperError as exc:
         raise ApiError(422, "paper_refused", str(exc)) from exc
+    except PaperExists as exc:
+        raise ApiError(409, "session_exists", str(exc)) from exc
     return {"session_id": started.session.id, "status": started.session.status.value}
 
 
@@ -117,8 +140,13 @@ def current_paper_events(
 
 
 @router.post("/sessions/{session_id}/pause")
-def pause_paper_session(session_id: str, store: PaperStoreDep) -> dict[str, Any]:
-    session = _require(store, session_id)
+def pause_paper_session(
+    session_id: str,
+    http_request: Request,
+    connection: ConnectionDep,
+    store: PaperStoreDep,
+) -> dict[str, Any]:
+    session = _require_owned(http_request, connection, store, session_id)
     try:
         paused = pause_session(store, session, now=_now())
     except PaperError as exc:
@@ -127,8 +155,13 @@ def pause_paper_session(session_id: str, store: PaperStoreDep) -> dict[str, Any]
 
 
 @router.post("/sessions/{session_id}/resume")
-def resume_paper_session(session_id: str, store: PaperStoreDep) -> dict[str, Any]:
-    session = _require(store, session_id)
+def resume_paper_session(
+    session_id: str,
+    http_request: Request,
+    connection: ConnectionDep,
+    store: PaperStoreDep,
+) -> dict[str, Any]:
+    session = _require_owned(http_request, connection, store, session_id)
     try:
         resumed = resume_session(store, session, now=_now())
     except PaperError as exc:
@@ -137,8 +170,13 @@ def resume_paper_session(session_id: str, store: PaperStoreDep) -> dict[str, Any
 
 
 @router.post("/sessions/{session_id}/kill")
-def kill_paper_session(session_id: str, store: PaperStoreDep) -> dict[str, Any]:
-    session = _require(store, session_id)
+def kill_paper_session(
+    session_id: str,
+    http_request: Request,
+    connection: ConnectionDep,
+    store: PaperStoreDep,
+) -> dict[str, Any]:
+    session = _require_owned(http_request, connection, store, session_id)
     try:
         killed = kill_session(store, session, now=_now())
     except PaperError as exc:
@@ -164,6 +202,40 @@ def _require(store: PaperStore, session_id: str) -> PaperSession:
     session = store.get(session_id)
     if session is None:
         raise ApiError(404, "not_found", f"No paper session with id {session_id}.")
+    return session
+
+
+def _require_signed_in(request: Request, connection: ConnectionDep) -> str:
+    address = signed_in(request, connection)
+    if address is None:
+        raise ApiError(
+            401,
+            "signed_out",
+            (
+                "Sign in with your wallet first. A paper session belongs to the address that "
+                "started it, which is what stops anyone else from killing it."
+            ),
+        )
+    return address
+
+
+def _require_owned(
+    request: Request,
+    connection: ConnectionDep,
+    store: PaperStore,
+    session_id: str,
+) -> PaperSession:
+    address = _require_signed_in(request, connection)
+    session = _require(store, session_id)
+    if session.owner != address:
+        raise ApiError(
+            403,
+            "not_your_session",
+            (
+                "This session belongs to another wallet. Sign in with the address that "
+                "started it, or start your own."
+            ),
+        )
     return session
 
 

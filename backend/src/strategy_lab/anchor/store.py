@@ -39,19 +39,24 @@ class AnchorStore:
         memo: str,
         address: str | None,
         now: int,
-    ) -> AnchoredRun:
-        self._db.execute(
+    ) -> AnchoredRun | None:
+        """Store an anchor once. None means this run was already anchored here.
+
+        An anchor is a public statement attributed to a wallet, so it is written
+        once per run and cluster: overwriting it would let a second caller take
+        the attribution and erase the first timestamp, and the verify page would
+        still say `match: true` because it checks the run rather than the payer.
+        """
+        inserted = self._db.execute(
             """
             INSERT INTO anchors (run_id, cluster, signature, memo, address, anchored_at)
             VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT (run_id, cluster) DO UPDATE SET
-                signature = excluded.signature,
-                memo = excluded.memo,
-                address = excluded.address,
-                anchored_at = excluded.anchored_at
+            ON CONFLICT (run_id, cluster) DO NOTHING
             """,
             (run_id, cluster, signature, memo, address, now),
         )
+        if inserted.rowcount != 1:
+            return None
         return AnchoredRun(
             run_id=run_id,
             cluster=cluster,

@@ -14,33 +14,10 @@ from typing import Any
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from fastapi.testclient import TestClient
 
+from helpers import encode_address, keypair, sign
 from strategy_lab.auth.siws import SiwsError, build_message, decode_address, verify_signature
-
-_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
-
-
-def encode_address(raw: bytes) -> str:
-    """Base58, so the tests build addresses the same way a wallet would."""
-    number = int.from_bytes(raw, "big")
-    digits = ""
-    while number:
-        number, remainder = divmod(number, 58)
-        digits = _ALPHABET[remainder] + digits
-    padding = len(raw) - len(raw.lstrip(b"\x00"))
-    return "1" * padding + (digits or "")
-
-
-def keypair() -> tuple[Ed25519PrivateKey, str]:
-    private = Ed25519PrivateKey.generate()
-    public = private.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
-    return private, encode_address(public)
-
-
-def sign(private: Ed25519PrivateKey, message: str) -> str:
-    return base64.b64encode(private.sign(message.encode("utf-8"))).decode("ascii")
 
 
 def nonce_for(client: TestClient, address: str) -> dict[str, Any]:

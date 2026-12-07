@@ -21,6 +21,22 @@ class SlippageModel(StrEnum):
     CPMM_LIQUIDITY = "cpmmLiquidity"
 
 
+def _require_finite(item: object) -> None:
+    """A config with an infinite threshold is not a number, it is a bug.
+
+    Infinity passes every `>= 0` guard and then travels into the engine, where it
+    becomes a non-finite price. Stored, the literal `Infinity` breaks SQLite's JSON
+    functions, so one such run would make the whole runs list unreadable.
+    """
+    import math
+    from dataclasses import fields
+
+    for field in fields(item):  # type: ignore[arg-type]
+        value = getattr(item, field.name)
+        if isinstance(value, float) and not math.isfinite(value):
+            raise ValueError(f"{field.name} must be a finite number, got {value!r}")
+
+
 class OrderRejected(RuntimeError):
     """An order the cost model refuses. The engine logs it; it never fills."""
 
@@ -39,6 +55,7 @@ class CostModel:
     dead_pool_haircut: float = 0.0
 
     def __post_init__(self) -> None:
+        _require_finite(self)
         if self.fee_bps < 0:
             raise ValueError("fee_bps cannot be negative")
         if self.network_fee_usd < 0:

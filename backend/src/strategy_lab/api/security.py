@@ -24,7 +24,9 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 
 __all__ = [
     "LIMITS",
+    "MAX_BODY_BYTES",
     "SECURITY_HEADERS",
+    "BodySizeMiddleware",
     "RateLimitMiddleware",
     "RateLimiter",
     "SecurityHeadersMiddleware",
@@ -41,12 +43,21 @@ LIMITS: tuple[tuple[str, int, int], ...] = (
     ("POST /api/auth/verify", 20, 60),
     ("POST /api/anchor/prepare", 10, 60),
     ("POST /api/anchor/confirm", 10, 60),
-    ("GET /api/anchor/verify", 10, 60),
+    ("GET /api/anchor/verify/{signature}", 10, 60),
     ("GET /api/runs/{id}/reproduce", 10, 60),
+    ("GET /api/paper/sessions/{id}/verify", 10, 60),
+    ("POST /api/paper/sessions/{id}/verify", 10, 60),
+    ("GET /api/pools/{id}/candles", 60, 60),
     ("POST /api/paper/sessions/{id}/verify", 10, 60),
     ("WRITE", 30, 60),
     ("DEFAULT", 300, 60),
 )
+
+# A strategy document is a few kilobytes. 256 KB is generous for one and far
+# below what it takes to hold a worker, so anything larger is refused before it is
+# parsed.
+MAX_BODY_BYTES = 256 * 1024
+
 
 SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
@@ -88,7 +99,14 @@ class RateLimiter:
         self._hits.clear()
 
 
-def _rule(method: str, path: str) -> tuple[int, int]:
+def _rule(method: str, path: str) -> tuple[str, int, int]:
+    """The template that matched, and its budget.
+
+    The template is returned so the counter can key on it: keying on the concrete
+    path gives every run id or session id its own bucket, which turns a limit on
+    an expensive recompute into a limit per object and hands an attacker the
+    whole corpus from the public list routes.
+    """
     for pattern, limit, window in LIMITS:
         if pattern in {"WRITE", "DEFAULT"}:
             continue
@@ -96,24 +114,30 @@ def _rule(method: str, path: str) -> tuple[int, int]:
         if method != wanted_method:
             continue
         if _matches(wanted_path, path):
-            return limit, window
+            return pattern, limit, window
     if method not in {"GET", "HEAD", "OPTIONS"}:
         for pattern, limit, window in LIMITS:
             if pattern == "WRITE":
-                return limit, window
+                return pattern, limit, window
     for pattern, limit, window in LIMITS:
         if pattern == "DEFAULT":
-            return limit, window
-    return 300, 60
+            return pattern, limit, window
+    return "DEFAULT", 300, 60
 
 
 def _matches(pattern: str, path: str) -> bool:
-    """A path template matches when its literal segments do and its slots do not care."""
+    """An exact segment match, with `{slot}` matching any one segment.
+
+    Exact length on purpose: a prefix match would let a path with a variable
+    segment fall into its parent's bucket, so `POST /api/paper/sessions/{id}/verify`
+    would share a counter with `POST /api/paper/sessions` and the tighter limit on
+    the recompute would never apply.
+    """
     wanted = pattern.strip("/").split("/")
     actual = path.strip("/").split("/")
-    if len(actual) < len(wanted):
+    if len(actual) != len(wanted):
         return False
-    for want, got in zip(wanted, actual, strict=False):
+    for want, got in zip(wanted, actual, strict=True):
         if want.startswith("{") and want.endswith("}"):
             continue
         if want != got:
@@ -140,9 +164,9 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         if not request.url.path.startswith("/api/"):
             return await call_next(request)
-        limit, window = _rule(request.method, request.url.path)
+        template, limit, window = _rule(request.method, request.url.path)
         identity = client_key(request, trust_proxy=self._trust_proxy)
-        key = f"{identity}:{request.method}:{request.url.path}"
+        key = f"{identity}:{template}"
         allowed, retry_after = self._limiter.hit(key, limit=limit, window_seconds=window)
         if not allowed:
             return _too_many(retry_after)
@@ -174,6 +198,35 @@ def hsts_header(*, secure: bool) -> dict[str, str]:
     if not secure:
         return {}
     return {"Strict-Transport-Security": "max-age=31536000; includeSubDomains"}
+
+
+class BodySizeMiddleware(BaseHTTPMiddleware):
+    """Refuse an oversized body before a parser has to look at it."""
+
+    def __init__(self, app: object, *, limit: int = MAX_BODY_BYTES) -> None:
+        super().__init__(app)  # type: ignore[arg-type]
+        self._limit = limit
+
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        header = request.headers.get("content-length")
+        if header is not None and header.isdigit() and int(header) > self._limit:
+            import json
+
+            body = {
+                "error": {
+                    "code": "payload_too_large",
+                    "message": (
+                        f"The request body is larger than {self._limit} bytes. A strategy "
+                        "document is a few kilobytes."
+                    ),
+                }
+            }
+            return Response(
+                content=json.dumps(body),
+                status_code=413,
+                media_type="application/json",
+            )
+        return await call_next(request)
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):

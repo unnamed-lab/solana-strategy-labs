@@ -45,6 +45,10 @@ class MemoTransaction:
     memo: str
     slot: int | None
     block_time: int | None
+    # The account that paid for the transaction, which is the one whose signature
+    # authorised it. An anchor is attributed to a wallet, so the caller has to
+    # prove it is that wallet.
+    payer: str | None = None
 
 
 class SolanaRpc:
@@ -109,6 +113,7 @@ class SolanaRpc:
             memo=memo,
             slot=_as_int(result.get("slot")),
             block_time=_as_int(result.get("blockTime")),
+            payer=_fee_payer(result),
         )
 
     async def _post(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -154,6 +159,20 @@ def _find_memo(result: dict[str, Any]) -> str | None:
             if found is not None:
                 return found
     return None
+
+
+def _fee_payer(result: dict[str, Any]) -> str | None:
+    """The first account key, which is the fee payer of a Solana transaction."""
+    transaction = result.get("transaction")
+    message = transaction.get("message") if isinstance(transaction, dict) else None
+    keys = message.get("accountKeys") if isinstance(message, dict) else None
+    if not isinstance(keys, list) or not keys:
+        return None
+    first = keys[0]
+    if isinstance(first, dict):
+        pubkey = first.get("pubkey")
+        return pubkey if isinstance(pubkey, str) else None
+    return first if isinstance(first, str) else None
 
 
 def _memo_in(instructions: object) -> str | None:

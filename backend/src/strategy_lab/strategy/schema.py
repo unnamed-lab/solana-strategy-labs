@@ -290,6 +290,41 @@ Sizing = Annotated[
 ]
 
 
+# A rule tree is a document a person writes, so it is small. The caps exist
+# because the tree is walked recursively during validation and again during
+# compilation: a thousand nested groups would reach Python's recursion limit and
+# surface as a 500 instead of a 422, and a thousand comparisons would multiply
+# the per-bar work of every run.
+MAX_CONDITION_DEPTH = 8
+MAX_CONDITION_MEMBERS = 64
+
+
+def _check_condition_shape(raw: object, *, depth: int = 1, path: str = "condition") -> None:
+    """Walk the raw document before the models do, so the refusal names the path."""
+    if depth > MAX_CONDITION_DEPTH:
+        raise ValueError(
+            f"{path} is nested more than {MAX_CONDITION_DEPTH} levels deep; flatten it"
+        )
+    if not isinstance(raw, dict):
+        return
+    for group in ("all", "any"):
+        members = raw.get(group)
+        if members is None:
+            continue
+        if not isinstance(members, (list, tuple)):
+            continue
+        if len(members) > MAX_CONDITION_MEMBERS:
+            raise ValueError(
+                f"{path}.{group} has {len(members)} members, more than "
+                f"{MAX_CONDITION_MEMBERS}; split it into named groups"
+            )
+        for index, member in enumerate(members):
+            _check_condition_shape(member, depth=depth + 1, path=f"{path}.{group}[{index}]")
+    negated = raw.get("not")
+    if isinstance(negated, dict):
+        _check_condition_shape(negated, depth=depth + 1, path=f"{path}.not")
+
+
 class Strategy(BaseModel):
     """A complete, versioned strategy document."""
 
@@ -304,6 +339,15 @@ class Strategy(BaseModel):
     exit: Condition | None = None
     stops: Stops = Field(default_factory=Stops)
     sizing: Sizing
+
+    @model_validator(mode="before")
+    @classmethod
+    def check_condition_bounds(cls, data: object) -> object:
+        if isinstance(data, dict):
+            for field in ("entry", "shortEntry", "exit"):
+                if field in data:
+                    _check_condition_shape(data[field], path=field)
+        return data
 
     @model_validator(mode="after")
     def check_semantics(self) -> Strategy:

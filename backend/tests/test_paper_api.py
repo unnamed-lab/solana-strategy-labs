@@ -19,7 +19,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from helpers import bar as helper_bar
-from helpers import simple_strategy, trending_bars
+from helpers import signed_in_client, simple_strategy, trending_bars
 from strategy_lab.config import Settings
 from strategy_lab.ingest.cache import CandleCache
 from strategy_lab.ingest.client import CoinGeckoClient
@@ -92,6 +92,8 @@ def body(**overrides: Any) -> dict[str, Any]:
 
 
 def create(client: TestClient, **overrides: Any) -> str:
+    """Sign in first: a session belongs to a wallet."""
+    signed_in_client(client)
     response = client.post("/api/paper/sessions", json=body(**overrides))
     assert response.status_code == 200, response.text
     session_id = response.json()["session_id"]
@@ -119,6 +121,8 @@ def seeded(settings: Settings) -> Iterator[Settings]:
 
 def test_create_returns_a_running_session(api_client: TestClient, seeded: Settings) -> None:
     # given
+    signed_in_client(api_client)
+
     # when
     response = api_client.post("/api/paper/sessions", json=body())
 
@@ -164,7 +168,8 @@ def test_the_document_reports_an_open_position_when_one_is_held(
 
 def test_a_pool_with_no_cached_bars_is_refused(api_client: TestClient, settings: Settings) -> None:
     # given
-    # nothing seeded
+    # nothing seeded, but a signed-in wallet
+    signed_in_client(api_client)
 
     # when
     response = api_client.post("/api/paper/sessions", json=body())
@@ -178,6 +183,7 @@ def test_both_a_universe_and_a_pool_list_is_refused(
     api_client: TestClient, seeded: Settings
 ) -> None:
     # given
+    signed_in_client(api_client)
     payload = body(pool_ids=[POOL])
 
     # when
@@ -388,6 +394,7 @@ def test_a_three_pool_session_survives_a_restart(
     for index, pool in enumerate(pools):
         seed(settings, pool=pool, bars=recent_bars())
         del index
+    signed_in_client(api_client)
     response = api_client.post(
         "/api/paper/sessions",
         json=body(pool_ids=pools, universe_id=None),
@@ -461,6 +468,7 @@ def test_a_gap_stays_a_gap(api_client: TestClient, settings: Settings) -> None:
     # given
     gapped = [bar for index, bar in enumerate(recent_bars()) if index not in {8, 9, 10, 11}]
     seed(settings, bars=gapped)
+    signed_in_client(api_client)
     response = api_client.post(
         "/api/paper/sessions",
         json=body(pool_ids=[POOL], universe_id=None),
@@ -474,3 +482,42 @@ def test_a_gap_stays_a_gap(api_client: TestClient, settings: Settings) -> None:
     # then
     assert _bar_count(settings, session_id) == len(gapped)
     assert report["verified"] is True
+
+
+def test_starting_a_session_needs_a_wallet(api_client: TestClient, seeded: Settings) -> None:
+    # given
+    # when
+    response = api_client.post("/api/paper/sessions", json=body())
+
+    # then
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "signed_out"
+
+
+def test_another_wallet_cannot_kill_a_session(api_client: TestClient, seeded: Settings) -> None:
+    """The kill switch is terminal, so it cannot be public."""
+    # given
+    session_id = create(api_client)
+    api_client.delete("/api/auth/session")
+    signed_in_client(api_client)
+
+    # when
+    response = api_client.post(f"/api/paper/sessions/{session_id}/kill")
+
+    # then
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "not_your_session"
+
+
+def test_a_wallet_cannot_start_two_live_sessions(api_client: TestClient, seeded: Settings) -> None:
+    # given
+    signed_in_client(api_client)
+    first = api_client.post("/api/paper/sessions", json=body()).json()["session_id"]
+
+    # when
+    response = api_client.post("/api/paper/sessions", json=body())
+
+    # then
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "session_exists"
+    assert first in response.json()["error"]["message"]

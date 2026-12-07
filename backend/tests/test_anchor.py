@@ -13,27 +13,24 @@ from typing import Any
 
 import httpx
 import pytest
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from fastapi.testclient import TestClient
 
+from helpers import keypair, signed_in_client
 from strategy_lab.anchor import MEMO_PROGRAM_ID, MemoError, build_memo, parse_memo
 from strategy_lab.config import Settings
 from strategy_lab.store import connect
-from test_auth import encode_address, sign
 
 RPC_URL = "https://rpc.example.test"
 SIGNATURE = "5" * 88
+# Captured before any test monkeypatches the module attribute, so a test that
+# installs a transport twice still wraps the real client rather than the first
+# fake one.
+_REAL_ASYNC_CLIENT = httpx.AsyncClient
 
 
-def keypair() -> tuple[Ed25519PrivateKey, str]:
-    private = Ed25519PrivateKey.generate()
-    return private, encode_address(
-        private.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
-    )
-
-
-def rpc_responder(monkeypatch: pytest.MonkeyPatch, memo: str | None) -> list[dict[str, Any]]:
+def rpc_responder(
+    monkeypatch: pytest.MonkeyPatch, memo: str | None, *, payer: str
+) -> list[dict[str, Any]]:
     """Answer getTransaction with one memo instruction, and record the calls."""
     calls: list[dict[str, Any]] = []
     instruction = (
@@ -54,35 +51,23 @@ def rpc_responder(monkeypatch: pytest.MonkeyPatch, memo: str | None) -> list[dic
                     "slot": 123,
                     "blockTime": 1_700_000_000,
                     "meta": {"err": None},
-                    "transaction": {"message": {"instructions": [instruction]}},
+                    "transaction": {
+                        "message": {
+                            "accountKeys": [{"pubkey": payer, "signer": True}],
+                            "instructions": [instruction],
+                        }
+                    },
                 },
             },
         )
 
     transport = httpx.MockTransport(handler)
-    real_client = httpx.AsyncClient
 
     def patched(*args: Any, **kwargs: Any) -> httpx.AsyncClient:
-        kwargs["transport"] = transport
-        return real_client(*args, **kwargs)
+        return _REAL_ASYNC_CLIENT(*args, transport=transport, **kwargs)
 
     monkeypatch.setattr("strategy_lab.ingest.rpc.httpx.AsyncClient", patched)
     return calls
-
-
-def signed_in_client(client: TestClient) -> str:
-    private, address = keypair()
-    issued = client.post("/api/auth/nonce", json={"address": address}).json()
-    response = client.post(
-        "/api/auth/verify",
-        json={
-            "address": address,
-            "signature": sign(private, str(issued["message"])),
-            "message": issued["message"],
-        },
-    )
-    assert response.status_code == 200, response.text
-    return address
 
 
 # The memo itself ----------------------------------------------------------
@@ -176,11 +161,11 @@ def test_confirm_stores_a_matching_transaction(
     api_client: TestClient, seeded_run: str, settings_for_rpc: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # given
-    signed_in_client(api_client)
+    address = signed_in_client(api_client)
     prepared = api_client.post(
         "/api/anchor/prepare", json={"run_id": seeded_run, "cluster": "devnet"}
     ).json()
-    calls = rpc_responder(monkeypatch, str(prepared["memo"]))
+    calls = rpc_responder(monkeypatch, str(prepared["memo"]), payer=address)
 
     # when
     response = api_client.post(
@@ -201,7 +186,7 @@ def test_confirm_refuses_a_transaction_with_another_memo(
     # given
     signed_in_client(api_client)
     other = build_memo(run_id="run_ffffffffffffffff", result_hash="b" * 64)
-    rpc_responder(monkeypatch, other)
+    rpc_responder(monkeypatch, other, payer=signed_in_client(api_client))
 
     # when
     response = api_client.post(
@@ -219,7 +204,7 @@ def test_confirm_refuses_a_transaction_without_a_memo(
 ) -> None:
     # given
     signed_in_client(api_client)
-    rpc_responder(monkeypatch, None)
+    rpc_responder(monkeypatch, None, payer=signed_in_client(api_client))
 
     # when
     response = api_client.post(
@@ -235,11 +220,11 @@ def test_verify_is_public_and_recomputes_the_run(
     api_client: TestClient, seeded_run: str, settings_for_rpc: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # given
-    signed_in_client(api_client)
+    address = signed_in_client(api_client)
     prepared = api_client.post(
         "/api/anchor/prepare", json={"run_id": seeded_run, "cluster": "devnet"}
     ).json()
-    rpc_responder(monkeypatch, str(prepared["memo"]))
+    rpc_responder(monkeypatch, str(prepared["memo"]), payer=address)
     api_client.post(
         "/api/anchor/confirm",
         json={"run_id": seeded_run, "signature": SIGNATURE, "cluster": "devnet"},
@@ -265,11 +250,11 @@ def test_verify_reports_a_tampered_result_as_a_mismatch(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # given
-    signed_in_client(api_client)
+    address = signed_in_client(api_client)
     prepared = api_client.post(
         "/api/anchor/prepare", json={"run_id": seeded_run, "cluster": "devnet"}
     ).json()
-    rpc_responder(monkeypatch, str(prepared["memo"]))
+    rpc_responder(monkeypatch, str(prepared["memo"]), payer=address)
     connection = connect(settings.db_file, check_same_thread=False)
     try:
         row = connection.execute(
@@ -301,10 +286,9 @@ def test_verify_says_no_when_the_chain_has_nothing(
         return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": None})
 
     transport = httpx.MockTransport(handler)
-    real_client = httpx.AsyncClient
     monkeypatch.setattr(
         "strategy_lab.ingest.rpc.httpx.AsyncClient",
-        lambda *a, **k: real_client(*a, transport=transport, **k),
+        lambda *a, **k: _REAL_ASYNC_CLIENT(*a, transport=transport, **k),
     )
 
     # when
@@ -326,3 +310,57 @@ def test_a_cluster_the_deployment_is_not_configured_for_is_refused(
     # then
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "cluster_not_configured"
+
+
+def test_confirm_refuses_a_transaction_paid_by_another_wallet(
+    api_client: TestClient, seeded_run: str, settings_for_rpc: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An anchor is attributed to the wallet that sent it, so the payer must match."""
+    # given
+    signed_in_client(api_client)
+    prepared = api_client.post(
+        "/api/anchor/prepare", json={"run_id": seeded_run, "cluster": "devnet"}
+    ).json()
+    _stranger, stranger = keypair()
+    rpc_responder(monkeypatch, str(prepared["memo"]), payer=stranger)
+
+    # when
+    response = api_client.post(
+        "/api/anchor/confirm",
+        json={"run_id": seeded_run, "signature": SIGNATURE, "cluster": "devnet"},
+    )
+
+    # then
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "not_your_transaction"
+
+
+def test_a_run_is_anchored_once_per_cluster(
+    api_client: TestClient, seeded_run: str, settings_for_rpc: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A second caller cannot take the attribution or rewrite the timestamp."""
+    # given
+    first = signed_in_client(api_client)
+    prepared = api_client.post(
+        "/api/anchor/prepare", json={"run_id": seeded_run, "cluster": "devnet"}
+    ).json()
+    rpc_responder(monkeypatch, str(prepared["memo"]), payer=first)
+    first_confirm = api_client.post(
+        "/api/anchor/confirm",
+        json={"run_id": seeded_run, "signature": SIGNATURE, "cluster": "devnet"},
+    )
+    assert first_confirm.status_code == 200, first_confirm.text
+
+    api_client.delete("/api/auth/session")
+    second = signed_in_client(api_client)
+    rpc_responder(monkeypatch, str(prepared["memo"]), payer=second)
+
+    # when
+    response = api_client.post(
+        "/api/anchor/confirm",
+        json={"run_id": seeded_run, "signature": SIGNATURE, "cluster": "devnet"},
+    )
+
+    # then
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "already_anchored"

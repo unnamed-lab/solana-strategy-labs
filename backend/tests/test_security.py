@@ -8,6 +8,8 @@ window: a second worker would double them, and the runbook says one service.
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -109,18 +111,20 @@ def test_the_expensive_routes_are_the_tightest() -> None:
     verify_limit = _rule("GET", "/api/anchor/verify/abc")
 
     # then
-    assert run_limit[0] == 6
-    assert paper_limit[0] == 6
-    assert verify_limit[0] == 10
-    assert read_limit[0] > run_limit[0]
+    assert run_limit[1] == 6
+    assert paper_limit[1] == 6
+    assert verify_limit[1] == 10
+    assert read_limit[1] > run_limit[1]
+    assert run_limit[0] == "POST /api/runs"
 
 
 def test_a_write_with_no_specific_rule_still_has_one() -> None:
     # given
     # when
-    limit, window = _rule("POST", "/api/something/new")
+    template, limit, window = _rule("POST", "/api/something/new")
 
     # then
+    assert template == "WRITE"
     assert (limit, window) == (30, 60)
 
 
@@ -239,3 +243,156 @@ def test_the_client_key_ignores_a_forwarded_header_unless_told(
 def seeded() -> None:
     """The rate-limit tests do not need data; the route refuses the pool anyway."""
     return None
+
+
+def test_a_rotating_id_does_not_get_a_fresh_bucket() -> None:
+    """The counter keys on the template, so ids cannot buy extra recomputes."""
+    # given
+    first = _rule("GET", "/api/runs/run_aaaaaaaaaaaaaaaa/reproduce")
+    second = _rule("GET", "/api/runs/run_bbbbbbbbbbbbbbbb/reproduce")
+
+    # when
+    third = _rule("POST", "/api/paper/sessions/paper_cccccccccccccccc/verify")
+
+    # then
+    assert first == second
+    assert first[0] == "GET /api/runs/{id}/reproduce"
+    assert third[1] == 10
+
+
+def test_an_oversized_body_is_refused_before_it_is_parsed(api_client: TestClient) -> None:
+    # given
+    huge = {"strategy": "x" * (300 * 1024)}
+
+    # when
+    response = api_client.post("/api/runs", json=huge)
+
+    # then
+    assert response.status_code == 413
+    assert response.json()["error"]["code"] == "payload_too_large"
+
+
+def test_a_run_cannot_name_more_than_ten_pools(api_client: TestClient) -> None:
+    # given
+    body = {
+        "strategy": {
+            "name": "too many pools",
+            "baseTimeframe": "15m",
+            "entry": {"left": {"price": "close"}, "op": ">", "right": 90.0},
+            "exit": {"left": {"price": "close"}, "op": ">", "right": 1000.0},
+            "stops": {"maxHoldBars": 100},
+            "sizing": {"type": "fixedUsd", "usd": 1010.0},
+        },
+        "pool_ids": [f"pool-{index}" for index in range(11)],
+    }
+
+    # when
+    response = api_client.post("/api/runs", json=body)
+
+    # then
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+
+
+def test_an_infinite_threshold_is_refused() -> None:
+    # given
+    from strategy_lab.engine.costs import CostModel
+
+    # when
+    with pytest.raises(ValueError, match="finite"):
+        CostModel(fee_bps=float("inf"))
+
+    # then
+    assert CostModel().fee_bps == 30.0
+
+
+def test_an_infinite_risk_limit_is_refused() -> None:
+    # given
+    from strategy_lab.risk.config import RiskConfig
+
+    # when
+    with pytest.raises(ValueError, match="finite"):
+        RiskConfig(daily_loss_limit_pct=float("nan"))
+
+    # then
+    assert RiskConfig().daily_loss_limit_pct == 1.5
+
+
+def test_a_costs_document_with_an_infinite_fee_is_a_422(api_client: TestClient) -> None:
+    # given
+    # A client that sends raw text can put the non-standard `Infinity` literal on
+    # the wire, and Python's json parser accepts it. That is the request to refuse.
+    raw = (
+        '{"strategy": {"name": "inf", "baseTimeframe": "15m",'
+        ' "entry": {"left": {"price": "close"}, "op": ">", "right": 90.0},'
+        ' "exit": {"left": {"price": "close"}, "op": ">", "right": 1000.0},'
+        ' "stops": {"maxHoldBars": 100}, "sizing": {"type": "fixedUsd", "usd": 1010.0}},'
+        ' "pool_ids": ["pool-1"], "costs": {"fee_bps": Infinity}}'
+    )
+
+    # when
+    response = api_client.post(
+        "/api/runs", content=raw, headers={"content-type": "application/json"}
+    )
+
+    # then
+    assert response.status_code == 422
+    assert response.json()["error"]["field_errors"][0]["path"] == "costs"
+
+
+def test_a_deeply_nested_rule_tree_is_refused(api_client: TestClient) -> None:
+    # given
+    condition: dict[str, object] = {"left": {"price": "close"}, "op": ">", "right": 90.0}
+    for _ in range(12):
+        condition = {"all": [condition]}
+    body = {
+        "strategy": {
+            "name": "deep",
+            "baseTimeframe": "15m",
+            "entry": condition,
+            "exit": {"left": {"price": "close"}, "op": ">", "right": 1000.0},
+            "stops": {"maxHoldBars": 100},
+            "sizing": {"type": "fixedUsd", "usd": 1010.0},
+        },
+        "pool_ids": ["pool-1"],
+    }
+
+    # when
+    response = api_client.post("/api/runs", json=body)
+
+    # then
+    assert response.status_code == 422
+    # the model refuses at `strategy`, and the message names the path inside it
+    assert any("entry" in error["message"] for error in response.json()["error"]["field_errors"])
+
+
+def test_a_read_only_connection_does_not_create_the_database(tmp_path: Any) -> None:
+    # given
+    from strategy_lab.store import connect
+
+    missing = tmp_path / "absent.sqlite"
+
+    # when
+    with pytest.raises(FileNotFoundError):
+        connect(missing, read_only=True)
+
+    # then
+    assert not missing.exists()
+
+
+def test_a_read_only_connection_refuses_a_write(api_client: TestClient, settings: Any) -> None:
+    # given
+    import sqlite3
+
+    from strategy_lab.store import connect
+
+    # create the database the way the service does at boot, then reopen it read-only
+    connect(settings.db_file).close()
+    connection = connect(settings.db_file, read_only=True)
+
+    # when
+    with pytest.raises(sqlite3.OperationalError):
+        connection.execute("CREATE TABLE nope (id INTEGER)")
+
+    # then
+    connection.close()

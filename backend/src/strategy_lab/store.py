@@ -157,6 +157,7 @@ CREATE TABLE IF NOT EXISTS auth_sessions (
 
 CREATE TABLE IF NOT EXISTS paper_sessions (
   id               TEXT PRIMARY KEY,
+  owner            TEXT,
   status           TEXT NOT NULL,
   config_json      TEXT NOT NULL,
   strategy_name    TEXT NOT NULL,
@@ -235,6 +236,22 @@ CREATE TABLE IF NOT EXISTS paper_replay (
 """
 
 
+def _migrate(connection: sqlite3.Connection) -> None:
+    """Add columns to tables that already exist.
+
+    `CREATE TABLE IF NOT EXISTS` cannot widen a table that is already there, so a
+    column added after the first deployment needs its own statement. Literal SQL
+    on purpose: a migration that takes a table name from a variable is a migration
+    that can be pointed at the wrong table.
+    """
+    columns = {
+        str(row["name"])
+        for row in connection.execute("SELECT name FROM pragma_table_info('paper_sessions')")
+    }
+    if "owner" not in columns:
+        connection.execute("ALTER TABLE paper_sessions ADD COLUMN owner TEXT")
+
+
 def connect(
     path: Path | str,
     *,
@@ -253,12 +270,24 @@ def connect(
     if read_only and isinstance(path, Path) and not path.exists():
         raise FileNotFoundError(f"No database at {path}")
 
-    connection = sqlite3.connect(path, isolation_level=None, check_same_thread=check_same_thread)
+    # A read-only connection really is read-only: no schema script, no pragma that
+    # writes, and SQLite refuses an insert. The health probe uses it so a liveness
+    # check cannot create or migrate the database it is checking.
+    connection = sqlite3.connect(
+        f"file:{path}?mode=ro" if read_only else str(path),
+        uri=read_only,
+        isolation_level=None,
+        check_same_thread=check_same_thread,
+    )
     connection.row_factory = sqlite3.Row
+    if read_only:
+        connection.execute("PRAGMA busy_timeout = 5000")
+        return connection
     connection.execute("PRAGMA journal_mode = WAL")
     connection.execute("PRAGMA foreign_keys = ON")
     connection.execute("PRAGMA busy_timeout = 5000")
     connection.executescript(SCHEMA_SQL)
+    _migrate(connection)
     connection.execute(
         "INSERT INTO schema_meta (key, value) VALUES ('version', ?) "
         "ON CONFLICT (key) DO UPDATE SET value = excluded.value",

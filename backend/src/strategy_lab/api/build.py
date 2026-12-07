@@ -78,7 +78,7 @@ def risk_config_for(request: AccountRequest) -> RiskConfig:
     document = _overlay(risk_config_document(RiskConfig()), request.risk, "risk")
     try:
         base = risk_config_from_document(document)
-    except ManifestError as exc:
+    except (ManifestError, ValueError, TypeError) as exc:
         raise ApiError(
             422,
             "validation_error",
@@ -157,7 +157,7 @@ def costs_for(request: AccountRequest) -> CostModel:
     document = _overlay(cost_model_document(CostModel()), request.costs, "costs")
     try:
         return cost_model_from_document(document)
-    except ManifestError as exc:
+    except (ManifestError, ValueError, TypeError) as exc:
         raise ApiError(
             422,
             "validation_error",

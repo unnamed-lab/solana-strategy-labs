@@ -79,3 +79,58 @@ def make_manifest(**overrides: Any) -> Manifest:
     }
     fields.update(overrides)
     return build_manifest(**fields)
+
+
+# --- wallet helpers --------------------------------------------------------
+# Shared by the auth, anchor and paper tests so a change to how a signature is
+# encoded cannot leave one of them testing yesterday's format.
+
+_B58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+
+def encode_address(raw: bytes) -> str:
+    """Base58, so a test address looks like one a wallet would produce."""
+    number = int.from_bytes(raw, "big")
+    digits = ""
+    while number:
+        number, remainder = divmod(number, 58)
+        digits = _B58_ALPHABET[remainder] + digits
+    padding = len(raw) - len(raw.lstrip(b"\x00"))
+    return "1" * padding + (digits or "")
+
+
+def keypair() -> tuple[Any, str]:
+    """A fresh ed25519 keypair and its Solana address."""
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
+    private = Ed25519PrivateKey.generate()
+    public = private.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+    return private, encode_address(public)
+
+
+def sign(private: Any, message: str) -> str:
+    """Base64, which is what the API documents and what a wallet hands back."""
+    import base64
+
+    return base64.b64encode(private.sign(message.encode("utf-8"))).decode("ascii")
+
+
+def signed_in_client(client: Any) -> str:
+    """Sign in through the real routes and return the address.
+
+    Every write that belongs to a wallet goes through this, so the tests exercise
+    the nonce, the signature and the cookie rather than a fabricated session.
+    """
+    private, address = keypair()
+    issued = client.post("/api/auth/nonce", json={"address": address}).json()
+    response = client.post(
+        "/api/auth/verify",
+        json={
+            "address": address,
+            "signature": sign(private, str(issued["message"])),
+            "message": issued["message"],
+        },
+    )
+    assert response.status_code == 200, response.text
+    return address
