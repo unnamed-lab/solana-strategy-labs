@@ -55,6 +55,7 @@ class RiskRule(StrEnum):
     DRAWDOWN_LADDER = "drawdownLadder"
     DRAWDOWN_HALT = "drawdownHalt"
     MAINTENANCE_MARGIN = "maintenanceMargin"
+    KILL_SWITCH = "killSwitch"
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,6 +127,10 @@ class RiskMonitor:
         pool_id: str | None = None,
     ) -> RiskState:
         """Anchor the windows, then apply each control in the rulebook's order."""
+        if self._state is RiskState.KILLED:
+            # The kill switch is terminal for the session: nothing re-arms it and
+            # no later bar may overwrite it with a softer state.
+            return self._state
         self._roll(ts=ts, equity_usd=equity_usd)
 
         if self._state not in {RiskState.WEEK_HALTED, RiskState.DRAWDOWN_HALTED}:
@@ -134,6 +139,26 @@ class RiskMonitor:
             self._weekly(ts=ts, equity_usd=equity_usd, pool_id=pool_id)
         self._ladder(ts=ts, equity_usd=equity_usd, high_water_usd=high_water_usd, pool_id=pool_id)
         return self._state
+
+    def kill(self, *, ts: int, pool_id: str | None = None) -> None:
+        """The emergency stop fired. Terminal, and it logs why the position left."""
+        if self._state is RiskState.KILLED:
+            return
+        self._state = RiskState.KILLED
+        self._emit(
+            ts=ts,
+            rule=RiskRule.KILL_SWITCH,
+            severity=Severity.HALT,
+            observed=None,
+            limit=None,
+            action="flattenedPositions",
+            detail=(
+                "the session was killed by the operator; every open position closed at "
+                "the first open after the stop and no entry is taken again"
+            ),
+            pool_id=pool_id,
+            state_after=self._state,
+        )
 
     def liquidation(
         self,

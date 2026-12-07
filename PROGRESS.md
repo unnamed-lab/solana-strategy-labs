@@ -155,6 +155,26 @@ The second account model landed after that. `MarketMode.MARGIN` is a synthetic m
 
 - Risk halts (7 Dec): `risk/events.py` carries the state machine and the log. Four controls are evaluated at each completed bar's close: the daily loss limit against the first bar at or after 00:00 UTC, the weekly limit against the first bar of a UTC week, the ladder's steps down from the high-water mark, and the liquidation check. A halt blocks new entries and records each refused signal as a `skippedHalted` intent; stops and exits keep running and nothing is force-closed (decisions 159 to 162). Events are stored in the `risk_events` table in the same transaction as the run, served by `GET /api/runs/{id}/risk-events` with the state the run ended in, and compared by `reproduce`, which reports a changed log rather than passing on the hash alone (163). `ENGINE_VERSION` is 0.8.0. The demo portfolio re-ran under it with identical numbers and no halt, which is the capacity finding rather than a gap (166). 15 new tests pin each threshold, both resets, the never-clearing drawdown halt, the refused entries, the store round trip and the replay check.
 
+## Task list, 7 to 9 Dec
+
+The plan is `docs/phase-m6-m8-plan.md`. One line per slice, ticked in the same
+commit as the code, so this file stays the resume point.
+
+- [x] M6a kill switch: `kill_at_ts` flattens at the next open, `KILLED` event, tests
+- [ ] M6b paper tables and session store
+- [ ] M6c bar sync and the fold
+- [ ] M6d paper routes and `pnpm worker`
+- [ ] M6e restart, duplicate and replay-parity tests
+- [ ] M7a SIWS nonce, verify and session cookie
+- [ ] M7b saved strategies per address
+- [ ] M7c anchor prepare, confirm and verify
+- [ ] M7d one devnet and one mainnet anchor recorded
+- [ ] M8a rate limits and security headers
+- [ ] M8b Dockerfile, runbook, deploy
+- [ ] M8c review passes and fixes
+
+- Kill switch (7 Dec, M6a): `BacktestConfig.kill_at_ts` is the paper session's emergency stop and lives in the engine, not around it. At the first bar at or after the timestamp every open position closes at that bar's open through the normal exit cost, the trade carries `riskHalt`, the monitor records one `killSwitch` event and the state is `KILLED` for the rest of the fold. A pool with no bar at the kill bar leaves on its own next bar, so a kill never invents a price, and an entry staged at the previous close is dropped rather than filled. Default `None` and not part of `result_hash`, so a stored run replayed without it keeps its hash. Seven tests pin the open price, the terminal state, the blocked entries, the portfolio case and the late-kill no-op.
+
 ## In progress
 
 - Nothing mid-edit. The tree is clean apart from the next task.

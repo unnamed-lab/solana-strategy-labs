@@ -90,10 +90,18 @@ class BacktestConfig:
     initial_equity_usd: float = 10_000.0
     costs: CostModel = field(default_factory=CostModel)
     risk: RiskConfig = field(default_factory=RiskConfig)
+    # The paper session's emergency stop. At the first bar at or after this
+    # timestamp every open position closes at that bar's open with the normal
+    # exit cost, the account becomes KILLED, and no entry is taken again. It is
+    # an input to the fold and not to `result_hash`, so a stored run replayed
+    # without it keeps its hash.
+    kill_at_ts: int | None = None
 
     def __post_init__(self) -> None:
         if self.initial_equity_usd <= 0:
             raise ValueError("initial equity must be positive")
+        if self.kill_at_ts is not None and self.kill_at_ts <= 0:
+            raise ValueError("kill_at_ts must be a positive epoch second")
 
 
 @dataclass(frozen=True, slots=True)
@@ -1178,6 +1186,67 @@ def _liquidation_check(
     return released
 
 
+def _kill_check(
+    runtimes: Sequence[_PoolRuntime],
+    *,
+    active: dict[str, tuple[Candle, int]],
+    settings: BacktestConfig,
+    trades: list[Trade],
+) -> float:
+    """Close every open position at the open of the kill bar.
+
+    The emergency stop is not a warning: the position leaves at the first price
+    available after the order, which is the next bar's open, and it pays the same
+    slippage and fee as any other exit. A pool with no bar at this timestamp is
+    closed on its own next bar, so a kill can never invent a price.
+    """
+    released = 0.0
+    for runtime in sorted(runtimes, key=lambda item: item.pool_id):
+        position = runtime.state.position
+        if position is None:
+            continue
+        item = active.get(runtime.pool_id)
+        if item is None:
+            continue
+        bar, index = item
+        if runtime.state.pending_exit_intent is not None:
+            runtime.ledger.unfilled(
+                runtime.state.pending_exit_intent,
+                reason=TerminalReason.UNFILLED_NO_BAR,
+                detail="the session was killed before the exit could fill",
+            )
+            runtime.state.pending_exit_intent = None
+        intent_id = runtime.ledger.propose(
+            kind=IntentKind.EXIT,
+            ts=bar.ts,
+            index=index,
+            desired_notional_usd=position.quantity * bar.o,
+            detail="the session's emergency stop fired",
+        )
+        trade, cash_delta = _close(
+            position,
+            pool_id=runtime.pool_id,
+            bar=bar,
+            index=index,
+            reference_price=bar.o,
+            reason=ExitReason.RISK_HALT,
+            costs=settings.costs,
+            stop_price=_effective_stop(runtime.state),
+        )
+        trades.append(trade)
+        _record_exit(
+            runtime.ledger,
+            intent_id,
+            position,
+            trade,
+            detail="flattened at the open after the kill switch",
+        )
+        _clear(runtime.state)
+        runtime.state.pending_exit = None
+        released += cash_delta
+    return released
+
+
 def run_compiled(
     compiled: CompiledStrategy,
     *,
@@ -1199,13 +1268,26 @@ def run_compiled(
 
     for index, bar in enumerate(bars):
         held_at_open = runtime.state.position is not None
+        killed_here = settings.kill_at_ts is not None and bar.ts >= settings.kill_at_ts
 
         account.cash += _fill_pending_exit(
             runtime, bar=bar, index=index, settings=settings, trades=trades
         )
+        if killed_here:
+            account.cash += _kill_check(
+                [runtime],
+                active={pool_id: (bar, index)},
+                settings=settings,
+                trades=trades,
+            )
+            monitor.kill(ts=bar.ts, pool_id=pool_id)
 
         staged: _StagedEntry | None = None
-        if runtime.state.pending_entry is not None and runtime.state.position is None:
+        if (
+            not killed_here
+            and runtime.state.pending_entry is not None
+            and runtime.state.position is None
+        ):
             staged = _stage_entry(
                 runtime,
                 bar=bar,
@@ -1391,15 +1473,30 @@ def run_portfolio(
     for ts, active in timeline:
         in_market_at_open = any(runtime.state.position is not None for runtime in runtimes)
 
+        killed_here = settings.kill_at_ts is not None and ts >= settings.kill_at_ts
+
         for runtime, bar, index in active:
             account.cash += _fill_pending_exit(
                 runtime, bar=bar, index=index, settings=settings, trades=trades
             )
+        if killed_here:
+            account.cash += _kill_check(
+                runtimes,
+                active={runtime.pool_id: (bar, index) for runtime, bar, index in active},
+                settings=settings,
+                trades=trades,
+            )
+            # one account-level event, because the kill is not about one pool
+            monitor.kill(ts=ts)
 
         equity_before = account.cash + _marked_positions(runtimes)
         staged: list[tuple[_PoolRuntime, Candle, _StagedEntry]] = []
         for runtime, bar, index in active:
-            if runtime.state.pending_entry is not None and runtime.state.position is None:
+            if (
+                not killed_here
+                and runtime.state.pending_entry is not None
+                and runtime.state.position is None
+            ):
                 item = _stage_entry(
                     runtime,
                     bar=bar,
