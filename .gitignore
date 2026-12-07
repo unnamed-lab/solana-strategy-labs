@@ -38,7 +38,7 @@ data/
 .playwright-mcp/
 test-results/
 playwright-report/
-screenshots/**/*.png
+screenshots/
 !docs/**/*.png
 
 # OS
