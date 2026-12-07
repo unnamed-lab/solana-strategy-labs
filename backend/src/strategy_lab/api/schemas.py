@@ -48,14 +48,29 @@ class AccountRequest(Protocol):
 
     A run and a paper session ask the same questions about the account, so they
     share the code that answers them instead of growing two copies that drift.
+
+    The members are read-only properties because both request models are frozen.
+    Declaring them as settable variables makes mypy refuse a frozen pydantic model
+    as an implementation, which is what the newer mypy in CI reports.
     """
 
-    strategy: Strategy
-    direction: Direction
-    leverage: float
-    margin_mode: MarginMode
-    risk: dict[str, Any] | None
-    costs: dict[str, Any] | None
+    @property
+    def strategy(self) -> Strategy: ...
+
+    @property
+    def direction(self) -> Direction: ...
+
+    @property
+    def leverage(self) -> float: ...
+
+    @property
+    def margin_mode(self) -> MarginMode: ...
+
+    @property
+    def risk(self) -> dict[str, Any] | None: ...
+
+    @property
+    def costs(self) -> dict[str, Any] | None: ...
 
 
 class SplitRequest(BaseModel):
