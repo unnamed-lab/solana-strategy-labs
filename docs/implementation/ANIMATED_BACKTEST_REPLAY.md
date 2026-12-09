@@ -1,8 +1,58 @@
 # Animated Backtest Replay: audit and implementation plan
 
-7 Dec 2026. Replay milestone 1. This document records an implementation plan,
-not a shipped replay feature. Milestones below are prefixed **R** to distinguish
-them from the existing project and architecture milestones.
+Initial audit: 7 Dec 2026. Implementation and verification update: 9 Dec 2026.
+Milestones below are prefixed **R** to distinguish them from the existing project
+and architecture milestones. The original audit is preserved below; current
+implementation evidence and remaining acceptance gaps are recorded here.
+
+## Implementation status, 9 Dec
+
+R1 to R6 are implemented and included in local integration commit `50d71d5`.
+R7 remains open for the complete repository gate and remaining accessibility and
+private-session browser checks. This is not an exact visual-match sign-off.
+
+- Existing Python execution paths emit optional observations into an immutable,
+  independently hashed sidecar. Stored outcome hashes and engine version are not
+  changed by playback. Cache-only delivery checks owner or explicit demo access.
+- `/runs/[id]/replay` starts paused. One lightweight-charts instance receives
+  reached candles, indicators and events. Transport, equity, positions, timeline,
+  rule evidence and account figures use recorded frames, not a second evaluator.
+- Supplied comp geometry drives the eight-card strip, chart, 300px context rail
+  and lower equity/timeline row. Example comp figures are never substituted for
+  engine evidence. Phone controls stack rather than copying desktop coordinates.
+- Private sessions use a server-derived non-credential binding, same-origin HEAD
+  revalidation, expiry/poll/focus handling and a shared gate for keyboard and
+  pointer playback actions. Canonical chunk bytes are checked by SHA-256 and size.
+- Unavailable live descriptors preserve null trace metadata and explicit reasons.
+  Ready descriptors still refuse missing evidence. No extra dependency was added.
+
+Verification actually run:
+
+| Check | Result |
+| --- | --- |
+| Backend replay suites | 253 tests passed |
+| Web replay suites, including TSX presentation | 399 tests passed |
+| Production Next.js build and TypeScript | Passed |
+| Full web ESLint | Passed |
+| Local Playwright/Chrome `qa:replay` | Passed at 1672, 1440, 1024, 820, 768, 390 and 320px; no recorded console/network errors |
+| Rapid seek regression | 48 seeks plus chart inspection passed before the later session-gate integration |
+| Impeccable changed-file detector | No findings at the recorded pass |
+| Full backend run | 1,086 passed; one history-provider assertion failed, then its corrected test passed separately |
+| Full web run | Lab first-paint timeout remains under the default five-second budget; isolated file passes all 33 tests with a 15-second budget |
+
+Browser evidence: `web/screenshots/qa-replay/`, including `results.json`, start,
+trade, completed and responsive captures. These are local QA artefacts, not
+fabricated examples or a deployed-browser pass. Playwright MCP, axe and a native
+screen reader were not available. Full WCAG AA conformance is not claimed.
+Private-session keyboard revocation is unit/code reviewed but still needs a
+live authenticated browser scenario. Loading/network-error/stale-session variants
+have unit coverage, not a complete visual-state matrix. No live provider calls
+were made for this replay verification.
+
+Limits remain explicit: the browser retains full snapshots and refuses traces
+above 10,000 frames, 100,000 events, 32 MiB, 120 chunks or one MiB per chunk.
+This is a bounded refusal, not a checkpoint/LRU implementation or truncation.
+The recorded 384-frame browser seek is not proof of a 10,000-frame latency budget.
 
 ## Short implementation plan
 
@@ -16,8 +66,9 @@ them from the existing project and architecture milestones.
 7. **R7:** prove final parity, no future leakage, long-run performance and accessible
    operation. No live trading or data fetching enters playback.
 
-The exact proposed files/interfaces are in section 4; current gaps and baseline
-failures are in sections 2 and 7. R2 has not started.
+The original proposed files/interfaces are in section 4; historical audit gaps
+and baseline failures are in sections 2 and 7. See the status above for current
+evidence rather than treating the original future-tense plan as current state.
 
 ## 1. Direction and scope
 

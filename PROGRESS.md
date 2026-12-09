@@ -259,6 +259,36 @@ commit as the code, so this file stays the resume point.
 
 ## Animated Backtest Replay, 7 Dec
 
+### Current replay handoff, 9 Dec
+
+- R1 to R6 implementation is included in local integration commit `50d71d5`
+  (`feat(charts): unify chart workspaces with recorded replay`), created by the
+  parallel chart lane. It combines replay and shared Markets/history/strategy
+  dependencies rather than the originally requested separate replay slices.
+  No history was rewritten by this lane and no push was made by this lane.
+- Latest focused verification: 399 web replay tests pass, 253 backend replay
+  tests pass, full web ESLint and the production Next.js build pass. Browser
+  acceptance passed at 1672/1440/1024/820/768/390/320, including keyboard stepping,
+  expansion focus return, reduced motion, filters and four synthetic scenarios.
+  Evidence is in `web/screenshots/qa-replay/`; the exact status and limitations
+  are in `docs/implementation/ANIMATED_BACKTEST_REPLAY.md`.
+- Independent reviews found the live unavailable-descriptor mismatch and the
+  keyboard action session-gate bypass. Both are fixed in the integrated code.
+  Ready evidence remains strict. Browser private-session revocation still needs
+  an authenticated scenario; no MCP, axe or screen-reader pass is claimed.
+- R7 is not complete. Root `pnpm check` recorded 1,086 backend passes and one
+  history-provider assertion failure. That test now correctly expects `unknown`
+  for unverified synthetic cache rows and passes in isolation. Full web default
+  tests still time out importing the expanded Lab first-paint surface. The
+  isolated 33-test file passes with a 15-second test budget; the default gate
+  was not weakened. No clean root-check result is claimed.
+- Next: finish the default full-suite gate, authenticated replay lifecycle
+  browser checks, accessibility tooling/manual review and long-trace measurement.
+  Keep other lanes' changes intact. Do not present the reference as pixel-exact
+  or mark R7 complete based on fixture screenshots alone.
+
+The following entries preserve the original R1 audit baseline, not current state.
+
 - R1 audit and implementation plan complete in
   `docs/implementation/ANIMATED_BACKTEST_REPLAY.md`, with the exact file/interface
   map, seven-step roadmap, recorded-versus-reconstructed trace policy and tests.

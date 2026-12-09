@@ -2,6 +2,27 @@
 
 Prioritised, file-specific implementation plan following Milestone 0. Each milestone is scoped to be independently testable without breaking existing passing checks.
 
+## Animated Backtest Replay, requested 7 Dec
+
+This is a separate seven-step feature track, prefixed R1 to R7 so it does not
+renumber the architecture milestones below. The audit and exact file/interface
+plan are in [ANIMATED_BACKTEST_REPLAY.md](ANIMATED_BACKTEST_REPLAY.md).
+
+- [x] R1: read-only engine/data/chart/reference audit and reviewed implementation plan.
+- [x] R2: additive trace contract and authoritative engine observation, immutable sidecar.
+- [x] R3: deterministic playback/controller and indexed seek.
+- [x] R4: progressive chart and cursor-bounded recorded indicators/annotations.
+- [x] R5: account metrics, positions, timeline, explanations and accessible data view.
+- [x] R6: run-bound links from Runs, Reports and completed Lab results.
+- [ ] R7: exact parity, long-run performance, browser/accessibility and safety gates.
+
+R2 to R6 are included in local integration commit `50d71d5`; it also includes
+shared Markets, history and saved-strategy dependencies. R7 remains open: the
+production build, ESLint and focused replay suites pass, but the default web run
+still hits five-second Lab first-paint timeouts and a full authenticated browser
+session/accessibility pass is outstanding. The isolated Lab file passes all 33
+tests with a 15-second budget. No push has been made.
+
 ## Milestone 0: Audit and planning (Complete)
 
 - Audited backend (`backend/src/strategy_lab`), frontend (`web/`), database schema (`store.py`), and quality gates.

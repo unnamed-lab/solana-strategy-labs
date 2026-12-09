@@ -358,7 +358,7 @@ def test_chart_metadata_reports_derived_source_and_exclusive_cursor(
         "oldest_ts": 3_600,
         "next_end": 3_600,
         "currency": "usd",
-        "provider": "coingecko",
+        "provider": "unknown",
     }
 
 

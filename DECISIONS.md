@@ -298,3 +298,7 @@ These are planned boundaries from the R1 audit, not claims of implemented replay
 ## Chart anatomy reference, 9 Dec
 
 211. Lab, Universe and Markets share the existing PriceChart renderer; replay retains its cursor-gated evidence renderer and transport while sharing OHLCV and pane-legend presentation. Volume sits beneath price on its own scale, selected oscillators are visible by default, and market studies remain explicitly visual-only and OHLC-only. No engine maths, provider requests or dependencies were added. The owner's numbered explanatory reference overlays are not shipped UI.
+
+212. Replay unavailable descriptors accept null recorder, origin, final metrics and effective-input metadata because absence is an honest backend state. Ready descriptors still require these fields; no placeholder evidence is generated to satisfy the web contract.
+213. Private replay authorisation gates controller actions rather than DOM clicks, so chart/equity keyboard navigation, the slider and pointer transport share the same revalidation path. Pause remains immediate. Polling, expiry and focus checks remain in place for already-running playback.
+214. Replay browser loading currently retains full snapshots and refuses beyond 10,000 frames, 100,000 events, 32 MiB, 120 chunks or one MiB per chunk. No LRU/checkpoint performance claim is made until implemented and measured. Exact stored results remain readable when replay is refused.
