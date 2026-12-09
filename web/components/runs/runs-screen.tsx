@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Alert02Icon,
@@ -43,7 +43,8 @@ import {
   Tabs,
   Toast,
 } from "@/components/ui/kit";
-import { Drawer } from "@/components/ui/overlay";
+import { Drawer, Dialog } from "@/components/ui/overlay";
+import { ReplayLink } from "@/components/replay/replay-link";
 import { TokenPair } from "@/components/ui/token-icon";
 import {
   formatPercent,
@@ -61,6 +62,7 @@ import {
   tradeReturnBuckets,
   type RunView,
 } from "@/lib/view/runs";
+import { BrowserApiError, postRun } from "@/lib/api/browser";
 import { PAGE_SIZE_KEY, usePreference } from "@/lib/prefs";
 import { useMediaQuery } from "@/lib/use-media-query";
 
@@ -254,6 +256,7 @@ function RunRail({
             </div>
 
             <div className="grid gap-2">
+              {run.status === "succeeded" ? <ReplayLink runId={run.id} /> : null}
               <GhostButton onClick={onCompare} className="w-full">
                 <HugeiconsIcon icon={ArrowDataTransferHorizontalIcon} size={15} />
                 Compare run
@@ -362,6 +365,285 @@ function RunRail({
   );
 }
 
+/* --------------------------------------------------------------- new run */
+
+const INPUT_CLASS =
+  "h-9 w-full rounded-[9px] border border-line bg-surface-2 px-3 text-[12.5px] tabular-nums text-ink hover:border-line-strong focus:border-accent-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-50";
+
+/**
+ * The run's own leverage can sit above the ceiling stored in its risk config
+ * when the config was edited after the run. The form starts inside the ceiling
+ * so the default always submits.
+ */
+function startingLeverage(run: RunView): string {
+  if (run.riskConfig.market_mode === "spot") return "1";
+  return String(Math.min(Math.max(run.leverage, 1), run.riskConfig.max_leverage));
+}
+
+function NewRunDialog({
+  runs,
+  mode,
+  open,
+  onClose,
+  onCreated,
+}: {
+  runs: RunView[];
+  mode: "fixtures" | "live";
+  open: boolean;
+  onClose: () => void;
+  onCreated: (runId: string, notice: string | null) => void;
+}) {
+  const strategyId = useId();
+  const poolFieldId = useId();
+  const capitalId = useId();
+  const leverageId = useId();
+  const labelId = useId();
+
+  /*
+   * Only a stored strategy document can be re-run. A run whose document cannot
+   * be parsed is left out rather than guessed at, and the dialog says why if
+   * that leaves nothing to choose.
+   */
+  const sources = useMemo(() => {
+    const byHash = new Map<string, RunView>();
+    for (const run of runs) {
+      if (run.strategyDocument !== null && !byHash.has(run.strategyHash)) {
+        byHash.set(run.strategyHash, run);
+      }
+    }
+    return [...byHash.values()];
+  }, [runs]);
+
+  const pools = useMemo(() => {
+    const byId = new Map<string, { value: string; label: string }>();
+    for (const run of runs) {
+      for (const option of run.poolOptions) {
+        if (!byId.has(option.value)) byId.set(option.value, option);
+      }
+    }
+    return [...byId.values()];
+  }, [runs]);
+
+  const first = sources[0] ?? null;
+  const [sourceHash, setSourceHash] = useState(first?.strategyHash ?? "");
+  const [poolId, setPoolId] = useState(first?.poolOptions[0]?.value ?? "");
+  const [capital, setCapital] = useState(String(first?.initialEquity ?? 10_000));
+  const [leverage, setLeverage] = useState(first === null ? "1" : startingLeverage(first));
+  const [label, setLabel] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const source = sources.find((run) => run.strategyHash === sourceHash) ?? first;
+  const spot = source?.riskConfig.market_mode === "spot";
+  const maxLeverage = source?.riskConfig.max_leverage ?? 1;
+
+  function chooseSource(hash: string) {
+    const next = sources.find((run) => run.strategyHash === hash);
+    if (next === undefined) return;
+    setSourceHash(hash);
+    setPoolId(next.poolOptions[0]?.value ?? "");
+    setCapital(String(next.initialEquity));
+    setLeverage(startingLeverage(next));
+    setError(null);
+  }
+
+  async function submit() {
+    if (source === null || source.strategyDocument === null) {
+      setError("This run has no readable strategy document, so it cannot be re-run.");
+      return;
+    }
+    if (!pools.some((option) => option.value === poolId)) {
+      setError("Choose a pool from a stored run before creating a new run.");
+      return;
+    }
+
+    const capitalValue = Number(capital);
+    if (!Number.isFinite(capitalValue) || capitalValue <= 0) {
+      setError("Starting capital must be a positive number.");
+      return;
+    }
+
+    const leverageValue = spot ? 1 : Number(leverage);
+    if (
+      !Number.isInteger(leverageValue) ||
+      leverageValue < 1 ||
+      leverageValue > maxLeverage
+    ) {
+      setError(`Leverage must be a whole number from 1 to ${maxLeverage}, the stored ceiling.`);
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await postRun({
+        strategy: source.strategyDocument,
+        direction:
+          source.direction === "short" || source.direction === "both"
+            ? source.direction
+            : "long",
+        leverage: leverageValue,
+        margin_mode: "cross",
+        pool_ids: [poolId],
+        initial_equity_usd: capitalValue,
+        risk: source.riskConfig,
+        costs: source.costModel,
+        ...(label.trim() === "" ? {} : { label: label.trim().slice(0, 120) }),
+      });
+      onCreated(created.run.run_id, created.notice);
+    } catch (caught) {
+      setError(
+        caught instanceof BrowserApiError
+          ? caught.message
+          : "The run could not be created. Nothing was stored.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="New run"
+      description="Re-run a stored strategy on a pool from your history. The engine owns every number; this form only describes the account."
+      footer={
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-[10.5px] leading-4 text-faint">
+            {mode === "fixtures" ? "Fixtures mode" : "Simulation only"}
+          </p>
+          <div className="flex items-center gap-2">
+            <GhostButton onClick={onClose}>Cancel</GhostButton>
+            <PrimaryButton
+              onClick={() => void submit()}
+              disabled={busy || source === null || pools.length === 0}
+            >
+              {busy ? "Creating run..." : "Create run"}
+            </PrimaryButton>
+          </div>
+        </div>
+      }
+    >
+      {source === null ? (
+        <div className="space-y-3">
+          <p className="text-[12px] leading-5 text-muted">
+            No stored run has a readable strategy document, so there is nothing to re-run.
+            Build a setup in the Lab first.
+          </p>
+          <Link href="/lab" className="inline-flex">
+            <PrimaryButton>Open the Lab</PrimaryButton>
+          </Link>
+        </div>
+      ) : (
+        <div className="space-y-3.5">
+          <div>
+            <label htmlFor={strategyId} className="text-[11px] font-medium text-muted">
+              Strategy
+            </label>
+            <Select
+              id={strategyId}
+              value={sourceHash}
+              onChange={chooseSource}
+              className="mt-1"
+              options={sources.map((run) => ({
+                value: run.strategyHash,
+                label: `${run.strategyName} v${run.strategyVersion} · ${shortHash(run.strategyHash)}`,
+              }))}
+            />
+          </div>
+
+          <div>
+            <label htmlFor={poolFieldId} className="text-[11px] font-medium text-muted">
+              Pool
+            </label>
+            <Select
+              id={poolFieldId}
+              value={poolId}
+              onChange={setPoolId}
+              className="mt-1"
+              options={pools}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor={capitalId} className="text-[11px] font-medium text-muted">
+                Starting capital (USD)
+              </label>
+              <input
+                id={capitalId}
+                type="number"
+                inputMode="decimal"
+                min={1}
+                step={100}
+                value={capital}
+                onChange={(event) => setCapital(event.target.value)}
+                className={`${INPUT_CLASS} mt-1`}
+              />
+            </div>
+            <div>
+              <label htmlFor={leverageId} className="text-[11px] font-medium text-muted">
+                Leverage
+              </label>
+              <input
+                id={leverageId}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={maxLeverage}
+                step={1}
+                value={spot ? "1" : leverage}
+                disabled={spot}
+                onChange={(event) => setLeverage(event.target.value)}
+                className={`${INPUT_CLASS} mt-1`}
+              />
+              <p className="mt-1 text-[10px] leading-4 text-faint">
+                {spot
+                  ? "Spot account, long only, 1×."
+                  : `Capped at ${maxLeverage}× by the stored risk config.`}
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor={labelId} className="text-[11px] font-medium text-muted">
+              Label (optional)
+            </label>
+            <input
+              id={labelId}
+              type="text"
+              maxLength={120}
+              value={label}
+              placeholder="For the run list"
+              onChange={(event) => setLabel(event.target.value)}
+              className={`${INPUT_CLASS} mt-1`}
+            />
+          </div>
+
+          <p className="text-[11px] leading-4 text-muted">
+            The stored strategy, risk config and cost model travel unchanged. Only the
+            capital, leverage within the stored ceiling and the label differ.
+          </p>
+
+          {mode === "fixtures" ? (
+            <p className="rounded-[9px] border border-warn/25 bg-warn/5 px-3 py-2 text-[11px] leading-4 text-warn">
+              Fixtures mode cannot execute a new strategy. Creating a run loads the stored run
+              closest to this ticket, and the result says so.
+            </p>
+          ) : null}
+
+          {error === null ? null : (
+            <p role="alert" className="rounded-[9px] border border-neg/30 bg-neg/5 px-3 py-2 text-[11px] leading-4 text-neg">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
 /* ------------------------------------------------------------------- screen */
 
 export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" | "live" }) {
@@ -379,6 +661,7 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
   const [toast, setToast] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [newRunOpen, setNewRunOpen] = useState(false);
   const wide = useMediaQuery("(min-width: 1280px)");
 
   function selectRun(runId: string) {
@@ -462,12 +745,10 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
               value={tab}
               onChange={(value) => { setTab(value as Tab); setPage(1); }}
             />
-            <Link href="/lab">
-              <PrimaryButton>
-                <HugeiconsIcon icon={PlusSignIcon} size={15} strokeWidth={2} />
-                New run
-              </PrimaryButton>
-            </Link>
+            <PrimaryButton onClick={() => setNewRunOpen(true)}>
+              <HugeiconsIcon icon={PlusSignIcon} size={15} strokeWidth={2} />
+              New run
+            </PrimaryButton>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 3xl:grid-cols-8">
@@ -848,6 +1129,12 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
                                     },
                                   },
                                   {
+                                    label: "Historical replay",
+                                    disabled: run.status !== "succeeded",
+                                    hint: "Requires a completed run with a recorded trace.",
+                                    onSelect: () => router.push(`/runs/${encodeURIComponent(run.id)}/replay`),
+                                  },
+                                  {
                                     label: "Copy run ID",
                                     icon: Copy01Icon,
                                     onSelect: () => {
@@ -967,17 +1254,6 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
             </>
           )}
         </div>
-
-        <aside className="hidden max-w-[520px] xl:block">
-          <div className="sticky top-4">
-            <RunRail
-              run={selected}
-              onClose={() => setSelectedId(null)}
-              onCompare={() => setTab("comparison")}
-              onToast={setToast}
-            />
-          </div>
-        </aside>
       </div>
 
       <Drawer
@@ -999,6 +1275,20 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
           showClose={false}
         />
       </Drawer>
+
+      <NewRunDialog
+        runs={runs}
+        mode={mode}
+        open={newRunOpen}
+        onClose={() => setNewRunOpen(false)}
+        onCreated={(runId, notice) => {
+          setNewRunOpen(false);
+          setDrawerOpen(false);
+          setSelectedId(runId);
+          setToast(notice ?? `Run ${runId} created`);
+          router.refresh();
+        }}
+      />
 
       <Toast message={toast} onClose={() => setToast(null)} />
     </div>

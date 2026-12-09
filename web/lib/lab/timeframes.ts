@@ -6,19 +6,18 @@
  * boundaries, which is the same rule `resample.py` uses. So a 1h candle on
  * screen is the 1h candle the data describes, never a sketch of one.
  *
- * Only intervals the stored series can derive are offered. A calendar week or
+ * All supported intervals can be requested from the cache. A calendar week or
  * month is not offered at all: epoch-aligned buckets would start on a Thursday
  * and mislabel a month, and a mislabelled candle is worse than no candle.
  */
 
 export const CHART_TIMEFRAMES = [
+  "1m",
   "5m",
   "15m",
   "30m",
   "1h",
-  "2h",
   "4h",
-  "6h",
   "12h",
   "1d",
 ] as const;
@@ -28,25 +27,23 @@ export type ChartTimeframe = (typeof CHART_TIMEFRAMES)[number];
 export const DEFAULT_TIMEFRAME: ChartTimeframe = "15m";
 
 export const CHART_TIMEFRAME_SECONDS: Readonly<Record<ChartTimeframe, number>> = {
+  "1m": 60,
   "5m": 300,
   "15m": 900,
   "30m": 1_800,
   "1h": 3_600,
-  "2h": 7_200,
   "4h": 14_400,
-  "6h": 21_600,
   "12h": 43_200,
   "1d": 86_400,
 };
 
 export const CHART_TIMEFRAME_LABEL: Readonly<Record<ChartTimeframe, string>> = {
+  "1m": "1m",
   "5m": "5m",
   "15m": "15m",
   "30m": "30m",
   "1h": "1h",
-  "2h": "2h",
   "4h": "4h",
-  "6h": "6h",
   "12h": "12h",
   "1d": "1D",
 };
@@ -57,29 +54,26 @@ export const TIMEFRAME_GROUPS: ReadonlyArray<{
   group: TimeframeGroup;
   items: readonly ChartTimeframe[];
 }> = [
-  { group: "Minutes", items: ["5m", "15m", "30m"] },
-  { group: "Hours", items: ["1h", "2h", "4h", "6h", "12h"] },
+  { group: "Minutes", items: ["1m", "5m", "15m", "30m"] },
+  { group: "Hours", items: ["1h", "4h", "12h"] },
   { group: "Days", items: ["1d"] },
 ];
 
 /**
  * How many candles the chart should show when it lands on a timeframe.
  *
- * Fifteen minutes is the default screen, so it gets the fullest view at 45
- * bars. Coarser intervals taper by a few percent each step rather than falling
- * away: a daily chart at 34 bars still fills the pane, and no timeframe looks
- * sparse. The stored window behind the view is larger, so panning stays cheap.
+ * Start with enough context to inspect a setup, with extra stored bars behind
+ * the viewport for panning. A thin pool can still have fewer actual bars.
  */
 const TARGET_VISIBLE_BARS: Readonly<Record<ChartTimeframe, number>> = {
-  "5m": 46,
-  "15m": 45,
-  "30m": 44,
-  "1h": 42,
-  "2h": 41,
-  "4h": 40,
-  "6h": 38,
-  "12h": 36,
-  "1d": 34,
+  "1m": 240,
+  "5m": 240,
+  "15m": 240,
+  "30m": 240,
+  "1h": 240,
+  "4h": 240,
+  "12h": 240,
+  "1d": 240,
 };
 
 /** Hard ceiling on a single window, so a thin pool cannot ask for a huge read. */

@@ -169,13 +169,14 @@ export function buildRequest(
   presets: readonly RiskPreset[],
   poolId: string,
   label?: string,
+  strategyOverride?: Strategy,
 ): CreateRunRequest {
   const spot = state.market === "spot";
   const leverage = spot ? 1 : clampLeverage(state.leverage);
   const preset = pickPreset(presets, state);
 
   return {
-    strategy: buildStrategy(state),
+    strategy: strategyOverride ?? buildStrategy(state),
     direction: spot ? "long" : state.direction,
     ...(label === undefined || label.trim() === "" ? {} : { label: label.trim().slice(0, 120) }),
     leverage,

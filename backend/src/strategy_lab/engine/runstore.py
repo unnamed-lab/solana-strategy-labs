@@ -11,9 +11,13 @@ import json
 import sqlite3
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from strategy_lab.engine.manifest import Manifest
+from strategy_lab.engine.replaystore import ReplayStore, prepare_artifact
+
+if TYPE_CHECKING:
+    from strategy_lab.engine.replay_inputs import ReplayInputs
 
 __all__ = ["RunExists", "RunRow", "RunStore", "StoredRun"]
 
@@ -68,6 +72,9 @@ class RunStore:
         owner: str | None = None,
         label: str | None = None,
         risk_events: Sequence[Mapping[str, Any]] = (),
+        replay_trace: dict[str, Any] | None = None,
+        replay_source: ReplayInputs | None = None,
+        replay_unavailable_reason: str | None = None,
     ) -> None:
         """Write a finished run, its trades, its equity and its risk log at once.
 
@@ -77,6 +84,21 @@ class RunStore:
         route. It is written in the same transaction: a run whose halts were lost
         would replay as a different run.
         """
+        artifact = (
+            prepare_artifact(
+                run_id,
+                manifest,
+                result,
+                risk_events,
+                trace=replay_trace,
+                inputs=replay_source,
+                unavailable_reason=replay_unavailable_reason,
+            )
+            if replay_trace is not None
+            or replay_source is not None
+            or replay_unavailable_reason is not None
+            else None
+        )
         try:
             self._db.execute("BEGIN")
             self._db.execute(
@@ -124,7 +146,7 @@ class RunStore:
                     (
                         run_id,
                         seq,
-                        json.dumps(dict(event), sort_keys=True, ensure_ascii=True),
+                        json.dumps(dict(event), sort_keys=True, ensure_ascii=True, allow_nan=False),
                     ),
                 )
             for seq, intent in enumerate(result.get("intents", [])):
@@ -139,6 +161,8 @@ class RunStore:
                         json.dumps(intent, sort_keys=True, ensure_ascii=True),
                     ),
                 )
+            if artifact is not None:
+                ReplayStore(self._db).save(run_id, artifact)
             self._db.execute("COMMIT")
         except sqlite3.IntegrityError as exc:
             self._rollback()
@@ -218,7 +242,14 @@ class RunStore:
         ).fetchall()
         return [(str(row["id"]), str(row["result_hash"]), int(row["started_at"])) for row in rows]
 
-    def list_rows(self, *, limit: int = 50, offset: int = 0) -> list[RunRow]:
+    def list_rows(
+        self,
+        *,
+        limit: int = 50,
+        offset: int = 0,
+        owner_filter: str | None = None,
+        public_run_ids: Sequence[str] = (),
+    ) -> list[RunRow]:
         """Newest first, with just the numbers a run summary shows."""
         rows = self._db.execute(
             """
@@ -243,10 +274,12 @@ class RunStore:
                     LIMIT 1
                 ) AS anchor_signature
             FROM runs r
+            WHERE r.owner IS NULL OR r.owner = ?
+                OR r.id IN (SELECT value FROM json_each(?))
             ORDER BY r.started_at DESC, r.id
             LIMIT ? OFFSET ?
             """,
-            (limit, offset),
+            (owner_filter, json.dumps(list(public_run_ids)), limit, offset),
         ).fetchall()
         return [
             RunRow(

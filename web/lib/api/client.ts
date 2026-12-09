@@ -3,7 +3,10 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { cookies } from "next/headers";
 import type { z } from "zod";
+import { completeCandleRows } from "@/lib/lab/candles";
+import { secondsOfTimeframeLabel } from "@/lib/lab/timeframes";
 
 import {
   AnchorConfirmResponseSchema,
@@ -24,6 +27,9 @@ import {
   PaperVerifyResponseSchema,
   PoolsDocumentSchema,
   ReproduceResponseSchema,
+  ReplayDescriptorSchema,
+  ReplayFramesResponseSchema,
+  StrategySchema,
   RiskEventsDocumentSchema,
   RiskPresetsDocumentSchema,
   RunDetailResponseSchema,
@@ -40,6 +46,8 @@ import {
   type RunEnvelope,
   type RunSummary,
   type UniverseDocument,
+  type ReplayDescriptor,
+  type ReplayFramesResponse,
 } from "@/lib/contract";
 
 /**
@@ -49,7 +57,8 @@ import {
  * never sees the API host. Route handlers under `app/api/*` call these
  * functions; components call the route handlers.
  *
- * In fixtures mode (the default) every call reads a file from `web/fixtures`
+ * Live cached backend data is the default. Only explicit API_MODE=fixtures
+ * reads files from `web/fixtures`
  * and validates it against the same schema the live API must satisfy, so a
  * contract drift fails a test instead of reaching the screen.
  */
@@ -75,10 +84,15 @@ export class FixtureUnavailableError extends ApiClientError {
   }
 }
 
-const MODE: ApiMode =
-  (process.env.API_MODE ?? process.env.NEXT_PUBLIC_API_MODE ?? "fixtures") === "live"
-    ? "live"
-    : "fixtures";
+function configuredMode(): ApiMode {
+  const mode = process.env.API_MODE ?? "live";
+  if (mode !== "live" && mode !== "fixtures") {
+    throw new Error("API_MODE must be live or fixtures. No data source was selected.");
+  }
+  return mode;
+}
+
+const MODE = configuredMode();
 
 const API_BASE_URL = process.env.API_BASE_URL ?? "http://127.0.0.1:8000";
 const FIXTURES_DIR = process.env.FIXTURES_DIR ?? path.join(process.cwd(), "fixtures");
@@ -89,7 +103,17 @@ const FIXTURE_RUNS = {
   "run-dead-pool": "run-dead-pool.json",
   "run-liquidation": "run-liquidation.json",
   "run-short": "run-short.json",
+  "run-replay-spot": "replay/v1/run-replay-spot/run.json",
+  "run-replay-margin": "replay/v1/run-replay-margin/run.json",
+  "run-replay-short": "replay/v1/run-replay-short/run.json",
+  "run-replay-liquidation": "replay/v1/run-replay-liquidation/run.json",
 } as const;
+
+const REPLAY_FIXTURE_IDS = ["run-replay-spot", "run-replay-margin", "run-replay-short", "run-replay-liquidation"] as const;
+
+export function isReplayFixtureId(id: string): boolean {
+  return REPLAY_FIXTURE_IDS.some((known) => known === id);
+}
 
 type FixtureRunId = keyof typeof FIXTURE_RUNS;
 
@@ -140,11 +164,16 @@ async function apiFetch<Schema extends z.ZodType>(
   if (init?.body) {
     headers["content-type"] = "application/json";
   }
+  const forwardedHeaders = new Headers(init?.headers);
+  if ((route === "/api/runs" || route.startsWith("/api/runs/")) && !forwardedHeaders.has("cookie")) {
+    const session = (await cookies()).get("sslab_session");
+    if (session !== undefined) headers.cookie = `sslab_session=${encodeURIComponent(session.value)}`;
+  }
   try {
     response = await fetch(`${API_BASE_URL}${route}`, {
       ...init,
       cache: "no-store",
-      headers: { ...headers, ...(init?.headers as Record<string, string> | undefined) },
+      headers: { ...headers, ...Object.fromEntries(forwardedHeaders) },
     });
   } catch (error) {
     throw new ApiClientError(
@@ -206,7 +235,56 @@ export async function listRuns(): Promise<RunSummary[]> {
   if (MODE === "live") {
     return (await apiFetch("/api/runs", RunsListSchema)).runs;
   }
-  return (await readFixture("runs-list.json", RunsListSchema)).runs;
+  const original = (await readFixture("runs-list.json", RunsListSchema)).runs;
+  const replay = await readFixture("replay/v1/runs-list.json", RunsListSchema);
+  return [...replay.runs, ...original];
+}
+
+export async function getReplayDescriptor(runId: string, cookie?: string): Promise<ReplayDescriptor> {
+  if (MODE === "live") {
+    return apiFetch(`/api/runs/${encodeURIComponent(runId)}/replay/v1`, ReplayDescriptorSchema, {
+      headers: cookie === undefined ? {} : { cookie },
+    });
+  }
+  if (isReplayFixtureId(runId)) {
+    return readFixture(`replay/v1/${runId}/descriptor.json`, ReplayDescriptorSchema);
+  }
+  const run = await getRun(runId);
+  return ReplayDescriptorSchema.parse({
+    schema: "replay/v1", run_id: runId, status: "unavailable", reason: "notRecorded",
+    artifact_hash: null, manifest_hash: null, result_hash: run.result.result_hash,
+    engine_version: run.result.engine_version, recorder_version: "none", trace_origin: "notRecorded",
+    data_origin: "unknown", base_timeframe: run.result.base_timeframe,
+    initial_equity_usd: run.result.initial_equity_usd, frame_count: 0, event_count: 0,
+    pools: run.manifest.allocation.pool_ids.map((pool_id) => ({ pool_id })), chunks: [],
+    code_commit: null, code_dirty: null,
+    candle_hashes: run.manifest.candle_hashes, source_binding: null,
+    indicators: [], trace_metadata: {},
+    strategy: StrategySchema.parse(JSON.parse(run.manifest.strategy)),
+    risk_config: run.manifest.risk_config, cost_model: run.manifest.cost_model,
+    final_metrics: run.result.metrics,
+    effective_input: {
+      window_start: run.manifest.window_start,
+      window_end: run.manifest.window_end,
+      candle_count: null,
+      pools: [],
+    },
+  });
+}
+
+export async function getReplayFrames(runId: string, artifactHash: string, start: number, cookie?: string): Promise<ReplayFramesResponse> {
+  if (MODE === "live") {
+    const params = new URLSearchParams({ artifact_hash: artifactHash, start: String(start), limit: "256" });
+    return apiFetch(`/api/runs/${encodeURIComponent(runId)}/replay/v1/frames?${params}`, ReplayFramesResponseSchema, {
+      headers: cookie === undefined ? {} : { cookie },
+    });
+  }
+  if (!isReplayFixtureId(runId)) throw new FixtureUnavailableError("This historical run has no recorded replay trace.");
+  const descriptor = await getReplayDescriptor(runId);
+  if (descriptor.artifact_hash !== artifactHash) throw new ApiClientError("The replay identity changed. Reload this run.", 409, "traceMismatch");
+  const chunk = descriptor.chunks.find((item) => item.start_frame === start);
+  if (chunk === undefined) throw new ApiClientError("That replay range is not available.", 422, "invalid_replay_range");
+  return readFixture(`replay/v1/${runId}/chunk-${chunk.index}.json`, ReplayFramesResponseSchema);
 }
 
 export async function getRun(runId: string): Promise<RunEnvelope> {
@@ -249,6 +327,9 @@ export async function getRunRiskEvents(runId: string) {
   if (MODE === "live") {
     return apiFetch(`/api/runs/${encodeURIComponent(runId)}/risk-events`, RiskEventsDocumentSchema);
   }
+  if (isReplayFixtureId(runId)) {
+    return readFixture(`replay/v1/${runId}/risk-events.json`, RiskEventsDocumentSchema);
+  }
   const document = await readFixture("risk-events.json", RiskEventsDocumentSchema);
   if (document.run_id !== runId) {
     return { fixture: document.fixture, _proposed: document._proposed, run_id: runId, session_id: null, events: [] };
@@ -256,11 +337,15 @@ export async function getRunRiskEvents(runId: string) {
   return document;
 }
 
-export async function createRun(request: CreateRunRequest) {
+export async function createRun(
+  request: CreateRunRequest,
+  headers: Record<string, string> = {},
+): Promise<z.infer<typeof CreateRunResponseSchema>> {
   if (MODE === "live") {
     return apiFetch("/api/runs", CreateRunResponseSchema, {
       method: "POST",
       body: JSON.stringify(request),
+      headers,
     });
   }
   // Fixtures mode cannot execute an arbitrary strategy. It returns the closest
@@ -399,7 +484,7 @@ export interface CandleQuery {
  */
 export async function getCandles(poolId: string, query: CandleQuery = {}) {
   if (MODE === "live") {
-    const params = new URLSearchParams();
+    const params = new URLSearchParams({ include_metadata: "true" });
     if (query.timeframe !== undefined) params.set("timeframe", query.timeframe);
     if (query.start !== undefined) params.set("start", String(query.start));
     if (query.end !== undefined) params.set("end", String(query.end));
@@ -412,16 +497,21 @@ export async function getCandles(poolId: string, query: CandleQuery = {}) {
   if (series.pool_id !== poolId) {
     throw new FixtureUnavailableError(`no candle fixture for pool ${poolId}`);
   }
-  if (query.timeframe && query.timeframe !== series.timeframe) {
-    throw new FixtureUnavailableError(`the candle fixture is ${series.timeframe} only`);
-  }
-
   let rows = series.candles;
+  if (query.timeframe && query.timeframe !== series.timeframe) {
+    const base = secondsOfTimeframeLabel(series.timeframe);
+    const target = secondsOfTimeframeLabel(query.timeframe);
+    if (base === null || target === null || target < base || target % base !== 0) {
+      throw new FixtureUnavailableError(`the candle fixture cannot produce ${query.timeframe} bars`);
+    }
+    rows = completeCandleRows(rows, target, base);
+  }
   if (query.start !== undefined) rows = rows.filter((row) => row.ts >= query.start!);
   if (query.end !== undefined) rows = rows.filter((row) => row.ts < query.end!);
+  const hasMore = query.limit !== undefined && rows.length > query.limit;
   if (query.limit !== undefined) rows = rows.slice(-Math.max(1, query.limit));
 
-  return { ...series, candles: rows };
+  return { ...series, timeframe: query.timeframe ?? series.timeframe, candles: rows, has_more: hasMore };
 }
 
 export async function getIndicators() {

@@ -43,6 +43,7 @@ import {
   Toast,
 } from "@/components/ui/kit";
 import { Dialog } from "@/components/ui/overlay";
+import { ReplayLink } from "@/components/replay/replay-link";
 import { TokenPair } from "@/components/ui/token-icon";
 import {
   formatDate,
@@ -665,6 +666,11 @@ export function ReportsScreen({
                                     router.push("/runs");
                                   },
                                 },
+                                {
+                                  label: "Historical replay",
+                                  disabled: run.status !== "succeeded",
+                                  onSelect: () => router.push(`/runs/${encodeURIComponent(run.id)}/replay`),
+                                },
                               ]}
                             />
                           </td>
@@ -1046,6 +1052,7 @@ export function ReportsScreen({
                   result {shortHash(selected.resultHash, 20)}
                 </p>
                 <p className="text-[10px] text-faint">created {formatDate(selected.createdAt)}</p>
+                <div className="mt-3"><ReplayLink runId={selected.id} /></div>
                 <div className="mt-2 flex items-center gap-2">
                   {selected.anchored ? (
                     <Pill tone="accent">

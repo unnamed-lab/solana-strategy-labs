@@ -26,8 +26,10 @@ from strategy_lab import __version__
 from strategy_lab.api.anchor import router as anchor_router
 from strategy_lab.api.auth import router as auth_router
 from strategy_lab.api.errors import ApiError, api_error_handler, validation_error_handler
+from strategy_lab.api.markets import router as markets_router
 from strategy_lab.api.paper import router as paper_router
 from strategy_lab.api.reference import router as reference_router
+from strategy_lab.api.replay import router as replay_router
 from strategy_lab.api.runs import router as runs_router
 from strategy_lab.api.security import (
     BodySizeMiddleware,
@@ -35,6 +37,7 @@ from strategy_lab.api.security import (
     RateLimitMiddleware,
     SecurityHeadersMiddleware,
 )
+from strategy_lab.api.strategies import router as strategies_router
 from strategy_lab.config import get_settings
 from strategy_lab.store import connect
 
@@ -72,8 +75,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins(),
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "DELETE"],
-    allow_headers=["content-type"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_headers=["content-type", "x-strategy-csrf"],
 )
 
 _limiter = RateLimiter()
@@ -92,7 +95,10 @@ app.add_exception_handler(ApiError, api_error_handler)
 app.add_exception_handler(RequestValidationError, validation_error_handler)
 
 app.include_router(reference_router)
+app.include_router(markets_router)
 app.include_router(runs_router)
+app.include_router(replay_router)
 app.include_router(paper_router)
 app.include_router(auth_router)
 app.include_router(anchor_router)
+app.include_router(strategies_router)

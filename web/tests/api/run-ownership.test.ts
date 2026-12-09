@@ -1,0 +1,78 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const session = vi.hoisted(() => ({ value: "synthetic-owner-one" as string | undefined }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => name === "sslab_session" && session.value !== undefined
+      ? { value: session.value }
+      : undefined,
+  }),
+}));
+
+beforeEach(() => {
+  vi.resetModules();
+  vi.stubEnv("API_MODE", "live");
+  session.value = "synthetic-owner-one";
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe("run ownership forwarding", { timeout: 30_000 }, () => {
+  it("forwards the current server session for every run read and reproduction", async () => {
+    // #given an owner request and a backend refusal to avoid synthetic success data
+    const request = vi.fn<typeof fetch>().mockImplementation(async () => Response.json(
+      { error: { code: "not_found", message: "No accessible run was found." } }, { status: 404 },
+    ));
+    vi.stubGlobal("fetch", request);
+    const client = await import("@/lib/api/client");
+    const operations = [
+      () => client.listRuns(),
+      () => client.getRun("private-run"),
+      () => client.getRunTrades("private-run"),
+      () => client.getRunEquity("private-run"),
+      () => client.getRunIntents("private-run"),
+      () => client.getRunRiskEvents("private-run"),
+      () => client.exportRun("private-run", "json"),
+      () => client.reproduceRun("private-run"),
+    ];
+    // #when all run requests are made
+    for (const operation of operations) await expect(operation()).rejects.toBeInstanceOf(client.ApiClientError);
+    // #then credentials remain backend-only and every request is uncacheable
+    expect(request.mock.calls.map(([, init]) => ({
+      cookie: new Headers(init?.headers).get("cookie"), cache: init?.cache,
+    }))).toEqual(operations.map(() => ({ cookie: "sslab_session=synthetic-owner-one", cache: "no-store" })));
+  });
+
+  it("reads cookies per request and never reuses a previous owners cookie", async () => {
+    // #given a session that changes between requests
+    const request = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({ runs: [] }));
+    vi.stubGlobal("fetch", request);
+    const client = await import("@/lib/api/client");
+    // #when the owner changes and then signs out
+    await client.listRuns();
+    session.value = "synthetic-owner-two";
+    await client.listRuns();
+    session.value = undefined;
+    await client.listRuns();
+    // #then no module-level credentials survive either transition
+    expect(request.mock.calls.map(([, init]) => new Headers(init?.headers).get("cookie")))
+      .toEqual(["sslab_session=synthetic-owner-one", "sslab_session=synthetic-owner-two", null]);
+  });
+
+  it("preserves an explicitly supplied replay cookie over implicit request cookies", async () => {
+    // #given a replay call whose caller supplied its verified session
+    const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json(
+      { error: { code: "not_found", message: "No accessible run was found." } }, { status: 404 },
+    ));
+    vi.stubGlobal("fetch", request);
+    const client = await import("@/lib/api/client");
+    // #when the descriptor is requested
+    await expect(client.getReplayDescriptor("private-run", "sslab_session=explicit"))
+      .rejects.toBeInstanceOf(client.ApiClientError);
+    // #then the supplied cookie is not overwritten
+    expect(new Headers(request.mock.calls[0]?.[1]?.headers).get("cookie"))
+      .toBe("sslab_session=explicit");
+  });
+});

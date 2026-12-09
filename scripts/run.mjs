@@ -78,6 +78,9 @@ switch (task) {
   case "test":
     run(python(), ["-m", "pytest", "backend/tests"]);
     break;
+  case "test:market-data":
+    run(python(), ["-m", "pytest", "-c", "backend/pyproject.toml", "backend/integration_tests", ...args]);
+    break;
   case "check":
     run(python(), ["-m", "ruff", "check", "backend"]);
     run(python(), ["-m", "ruff", "format", "--check", "backend"]);

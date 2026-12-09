@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getStrategySession } from "./strategies";
 
 import {
   ApiErrorSchema,
@@ -35,10 +36,19 @@ export const LabRunResponseSchema = z.strictObject({
 });
 export type LabRunResponse = z.infer<typeof LabRunResponseSchema>;
 
-export async function postRun(request: CreateRunRequest): Promise<LabRunResponse> {
+export async function postRun(request: CreateRunRequest, mode: "live" | "fixtures" = "live"): Promise<LabRunResponse> {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (mode === "live") {
+    try {
+      const session = await getStrategySession();
+      headers["x-strategy-csrf"] = session.csrf_token;
+    } catch {
+      throw new BrowserApiError("The session could not be refreshed. Retry before starting a run.", 503, "session_unavailable");
+    }
+  }
   const response = await fetch("/api/runs", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers,
     body: JSON.stringify(request),
   });
 

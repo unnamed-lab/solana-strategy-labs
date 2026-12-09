@@ -135,16 +135,17 @@ describe("timeframes", () => {
     expect(canDeriveTimeframe("1h", 900)).toBe(true);
   });
 
-  it("sizes the window so a daily view is not five candles wide", () => {
+  it("caps legacy finer-source windows while selected daily reads stay bounded", () => {
     // #given a 15m base series
     // #when a daily window is planned
     const daily = desiredWindowBars("1d", 900);
     const intraday = desiredWindowBars("15m", 900);
 
-    // #then the daily window holds enough base bars for the target candles
-    expect(daily).toBeGreaterThanOrEqual(targetVisibleBars("1d") * 96);
+    // #then the legacy plan is capped; selected-interval requests need no 96x expansion
+    expect(daily).toBe(Math.min(20_000, Math.ceil(targetVisibleBars("1d") * 96 * 1.3)));
     expect(daily).toBeLessThanOrEqual(20_000);
     expect(intraday).toBeGreaterThanOrEqual(240);
+    expect(desiredWindowBars("1d", 86_400)).toBe(intraday);
   });
 
   it("opens on the default interval when the base series supports it", () => {

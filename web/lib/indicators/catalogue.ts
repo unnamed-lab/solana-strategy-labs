@@ -12,6 +12,7 @@ import {
   sma,
   stochastic,
   volumeSma,
+  vwap,
   type Series,
 } from "./series";
 
@@ -35,6 +36,7 @@ export const INDICATOR_NAMES = [
   "stoch",
   "adx",
   "volSma",
+  "vwap",
   "returns",
   "bollinger_pos",
   "volume_spike",
@@ -206,6 +208,15 @@ export const INDICATOR_META: Readonly<Record<IndicatorName, IndicatorMeta>> = {
     format: "volume",
     drawable: true,
   },
+  vwap: {
+    name: "vwap",
+    displayName: "VWAP",
+    pane: "price",
+    outputs: [{ key: "value", style: "line" }],
+    params: [PERIOD],
+    format: "price",
+    drawable: true,
+  },
   returns: {
     name: "returns",
     displayName: "Return",
@@ -267,6 +278,7 @@ export const STUDY_INDICATORS: readonly IndicatorName[] = [
   "adx",
   "atr",
   "volSma",
+  "vwap",
   "returns",
   "bollinger_pos",
   "volume_spike",
@@ -350,6 +362,16 @@ export function computeIndicator(
     }
     case "volSma":
       return { value: volumeSma(volumesOf(bars), params.period ?? 20) };
+    case "vwap":
+      return {
+        value: vwap(
+          highsOf(bars),
+          lowsOf(bars),
+          closesOf(bars),
+          volumesOf(bars),
+          params.period ?? 20,
+        ),
+      };
     case "returns":
       return { value: returnsSeries(closesOf(bars), params.period ?? 1) };
     case "bollinger_pos": {

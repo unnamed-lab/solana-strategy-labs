@@ -20,7 +20,6 @@ import {
 } from "@/lib/format";
 import { PINNED_POOLS_KEY, parseStringList, usePreference } from "@/lib/prefs";
 
-import { Chip } from "@/components/ui/primitives";
 import { TokenPair } from "@/components/ui/token-icon";
 
 interface MarketBarProps {
@@ -161,7 +160,7 @@ export function MarketBar({
         }))}
       />
 
-      <Cell label="Instrument">
+      <Cell label="Pool market">
         <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] font-medium leading-5 text-ink">
           <TokenPair
             base={selected?.base_symbol}
@@ -170,10 +169,7 @@ export function MarketBar({
             quoteMint={selected?.quote_token}
             size={13}
           />
-          Perpetual
-          <Chip tone="neutral" className="px-1.5 py-0 text-[10px]">
-            modelled
-          </Chip>
+          Spot pool
         </p>
       </Cell>
 
@@ -204,15 +200,15 @@ export function MarketBar({
         </p>
       </Cell>
 
-      <Cell label="Funding (8h)">
+      <Cell label="Borrow rate (daily)">
         <p className="tnum mt-0.5 truncate text-[13px] font-medium leading-5 text-ink">
-          {funding === null ? "Modelled" : formatRate(funding.rate)}
+          {funding === null ? "Assumption" : formatRate(funding.rate)}
         </p>
         <p className="truncate text-[10px] leading-4 text-faint">
           {funding === null
             ? hasRun
-              ? "no accrual in this run"
-              : "rate returned with the run"
+              ? "synthetic margin account"
+              : "borrow assumption from the run"
             : `accrued every ${funding.intervalHours}h \u00b7 modelled`}
         </p>
       </Cell>

@@ -17,7 +17,8 @@
     "qa": "node scripts/qa-pages.mjs",
     "qa:chart": "node scripts/qa-chart.mjs",
     "qa:overlays": "node scripts/qa-overlays.mjs",
-    "qa:readability": "node scripts/qa-readability.mjs"
+    "qa:readability": "node scripts/qa-readability.mjs",
+    "qa:replay": "node scripts/qa-replay.mjs"
   },
   "dependencies": {
     "@hugeicons/core-free-icons": "^4.4.0",

@@ -113,6 +113,13 @@ export const CandleSeriesSchema = z.strictObject({
   pool_id: z.string().min(1),
   timeframe: z.string().min(1),
   candles: z.array(CandleRowSchema),
+  provider: z.enum(["coingecko", "unknown"]).optional(),
+  currency: z.literal("usd").optional(),
+  source_timeframe: z.string().min(1).nullable().optional(),
+  derived: z.boolean().optional(),
+  has_more: z.boolean().optional(),
+  oldest_ts: EpochSecondsSchema.nullable().optional(),
+  next_end: EpochSecondsSchema.nullable().optional(),
 });
 export type CandleSeries = z.infer<typeof CandleSeriesSchema>;
 

@@ -18,6 +18,7 @@ from typing import Annotated
 
 from fastapi import Depends
 
+from strategy_lab.api.errors import ApiError
 from strategy_lab.config import Settings, get_settings
 from strategy_lab.engine.runstore import RunStore
 from strategy_lab.ingest.cache import CandleCache
@@ -28,11 +29,13 @@ __all__ = [
     "CacheDep",
     "ConnectionDep",
     "PaperStoreDep",
+    "ReadConnectionDep",
     "SettingsDep",
     "StoreDep",
     "cache_dep",
     "connection_dep",
     "paper_store_dep",
+    "read_connection_dep",
     "settings_dep",
     "store_dep",
 ]
@@ -62,6 +65,29 @@ def cache_dep(
     return CandleCache(connection)
 
 
+def read_connection_dep(
+    settings: Annotated[Settings, Depends(settings_dep)],
+) -> Iterator[sqlite3.Connection]:
+    """No schema work, ingestion, directory creation or writes on replay reads.
+
+    The transaction binds ownership, the source digests and chunk reads to one
+    database snapshot. AuthStore.session is read-only too.
+    """
+    try:
+        connection = connect(settings.db_file, read_only=True, check_same_thread=False)
+    except (sqlite3.Error, FileNotFoundError) as exc:
+        raise ApiError(503, "replay_unavailable", "Replay storage is unavailable.") from exc
+    try:
+        connection.execute("BEGIN")
+        yield connection
+    except sqlite3.Error as exc:
+        raise ApiError(503, "replay_unavailable", "Replay storage is unavailable.") from exc
+    finally:
+        if connection.in_transaction:
+            connection.execute("ROLLBACK")
+        connection.close()
+
+
 def store_dep(
     connection: Annotated[sqlite3.Connection, Depends(connection_dep)],
 ) -> RunStore:
@@ -76,6 +102,7 @@ def paper_store_dep(
 
 SettingsDep = Annotated[Settings, Depends(settings_dep)]
 ConnectionDep = Annotated[sqlite3.Connection, Depends(connection_dep)]
+ReadConnectionDep = Annotated[sqlite3.Connection, Depends(read_connection_dep)]
 CacheDep = Annotated[CandleCache, Depends(cache_dep)]
 StoreDep = Annotated[RunStore, Depends(store_dep)]
 PaperStoreDep = Annotated[PaperStore, Depends(paper_store_dep)]

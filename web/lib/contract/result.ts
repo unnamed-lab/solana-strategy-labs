@@ -59,7 +59,11 @@ export const MetricsSchema = z.strictObject({
   worst_budget_excess_usd: NonNegativeNum.nullable(),
   turnover: NonNegativeNum,
   cost_contribution: Num.nullable(),
-  plan_vs_fill_fraction: FractionNum.nullable(),
+  /**
+   * Filled notional over planned notional. A ratio rather than a probability:
+   * fills are capped at the plan, but float division can land an ulp above 1.
+   */
+  plan_vs_fill_fraction: Num.min(0).max(1.000001).nullable(),
   expected_shortfall_usd: Num.nullable(),
   longest_losing_streak: z.number().int().nonnegative(),
   ambiguous_bars: z.number().int().nonnegative(),

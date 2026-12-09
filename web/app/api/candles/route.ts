@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
-import { FixtureUnavailableError, apiMode, getCandles } from "@/lib/api/client";
-import { TimeframeSchema } from "@/lib/contract";
+import { ApiClientError, FixtureUnavailableError, apiMode, getCandles } from "@/lib/api/client";
+import { isChartTimeframe } from "@/lib/lab/timeframes";
 
 /*
  * The candle series the price chart draws. The browser asks for one pool at a
@@ -16,7 +16,7 @@ import { TimeframeSchema } from "@/lib/contract";
 
 export const dynamic = "force-dynamic";
 
-const DEFAULT_LIMIT = 600;
+const DEFAULT_LIMIT = 400;
 const MAX_LIMIT = 5_000;
 
 export async function GET(request: Request) {
@@ -33,7 +33,7 @@ export async function GET(request: Request) {
     );
   }
 
-  if (timeframe !== null && !TimeframeSchema.safeParse(timeframe).success) {
+  if (timeframe !== null && !isChartTimeframe(timeframe)) {
     return NextResponse.json(
       { error: { code: "bad_request", message: "unknown timeframe" } },
       { status: 400 },
@@ -41,7 +41,7 @@ export async function GET(request: Request) {
   }
 
   const before = beforeRaw === null ? undefined : Number(beforeRaw);
-  if (before !== undefined && (!Number.isFinite(before) || before <= 0)) {
+  if (before !== undefined && (!Number.isSafeInteger(before) || before <= 0)) {
     return NextResponse.json(
       { error: { code: "bad_request", message: "before must be an epoch second" } },
       { status: 400 },
@@ -49,7 +49,7 @@ export async function GET(request: Request) {
   }
 
   const parsedLimit = limitRaw === null ? DEFAULT_LIMIT : Number(limitRaw);
-  if (!Number.isFinite(parsedLimit) || parsedLimit < 1) {
+  if (!Number.isSafeInteger(parsedLimit) || parsedLimit < 1) {
     return NextResponse.json(
       { error: { code: "bad_request", message: "limit must be a positive count" } },
       { status: 400 },
@@ -68,16 +68,28 @@ export async function GET(request: Request) {
       mode: apiMode(),
       series,
       notice: null,
-      has_more: series.candles.length >= limit,
+       has_more: series.has_more ?? series.candles.length >= limit,
       oldest_ts: oldest,
       limit,
     });
   } catch (error) {
-    if (error instanceof FixtureUnavailableError) {
+    const noData = error instanceof ApiClientError && error.status === 404 && error.code === "no_data";
+    if (
+      error instanceof FixtureUnavailableError ||
+      noData
+    ) {
+      // An empty historical page exhausts paging, not the pool's existing series.
+      const exhausted = noData && before !== undefined;
       return NextResponse.json({
         mode: apiMode(),
-        series: null,
-        notice: "No stored candle series exists for this pool, so there is no price action to draw.",
+        series: exhausted
+          ? { pool_id: pool, timeframe: timeframe ?? "15m", candles: [] }
+          : null,
+        notice: exhausted
+          ? null
+           : timeframe === null
+             ? "No stored candle series exists for this pool, so there is no price action to draw."
+             : `No stored ${timeframe} candles are available for this pool. Select another interval or ask the operator to seed finer history. Chart reads never fetch provider data.`,
         has_more: false,
         oldest_ts: null,
         limit,

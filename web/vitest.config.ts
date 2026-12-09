@@ -13,6 +13,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["tests/**/*.test.ts"],
+    env: { API_MODE: "fixtures" },
+    include: ["tests/**/*.test.{ts,tsx}"],
   },
 });

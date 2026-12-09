@@ -5,6 +5,7 @@ import type { UniverseDocument } from "@/lib/contract";
 import { formatNumber, shortHash } from "@/lib/format";
 
 import { Chip } from "@/components/ui/primitives";
+import { ReplayLink } from "@/components/replay/replay-link";
 
 import { EquityPanel } from "./equity-panel";
 import { ResultsTabs } from "./results-tabs";
@@ -50,6 +51,7 @@ export function Results({
   return (
     <article className="space-y-4">
       <RunAlerts data={data} />
+      <ReplayLink runId={run.run_id} />
 
       <div className="grid gap-4 min-[1280px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <ValidationPanel splits={result.splits} />

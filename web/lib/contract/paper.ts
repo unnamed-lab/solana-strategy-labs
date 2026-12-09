@@ -20,9 +20,7 @@ import {
 import { PositionSchema } from "./result";
 
 /**
- * A paper session. There is no backend for this yet, so every field is proposed
- * and the fixture is labelled. The shape is fixed now because the Paper screen
- * and the worker's contract should not be written twice.
+ * The live paper session and labelled synthetic fixtures share this contract.
  *
  * Two facts the screen must never hide: the feed is closed bars only, and the
  * funding line is modelled, not observed.
@@ -40,6 +38,8 @@ export const PaperReplaySchema = z.strictObject({
   bars: z.number().int().nonnegative(),
   trades: z.number().int().nonnegative(),
   first_difference: z.string().min(1).nullable(),
+  /** When the last replay ran. Absent until a replay has been requested. */
+  checked_at: EpochSecondsSchema.nullable().optional(),
 });
 export type PaperReplay = z.infer<typeof PaperReplaySchema>;
 

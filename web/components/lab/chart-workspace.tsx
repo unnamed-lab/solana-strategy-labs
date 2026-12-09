@@ -16,7 +16,6 @@ import type { LabRunResponse } from "@/lib/api/browser";
 import type { CandleSeries, PoolRow, Strategy } from "@/lib/contract";
 import {
   aggregateChartCandles,
-  canDeriveTimeframe,
   normaliseCandles,
   type ChartCandle,
   type ChartTimeframe,
@@ -58,6 +57,8 @@ const EquityChart = dynamic(() => import("./equity-chart").then((module) => modu
 
 export type ChartView = "price" | "equity";
 
+const QUICK_TIMEFRAMES: readonly ChartTimeframe[] = ["15m", "1h", "4h", "1d"];
+
 interface ChartWorkspaceProps {
   run: LabRunResponse | null;
   view: ChartView;
@@ -78,6 +79,7 @@ interface ChartWorkspaceProps {
   loadingOlder: boolean;
   olderError: string | null;
   onLoadOlder: () => void;
+  onRetryCandles: () => void;
 }
 
 function Segmented({
@@ -88,7 +90,7 @@ function Segmented({
   onChange: (value: ChartView) => void;
 }) {
   const options: Array<{ value: ChartView; label: string; icon: typeof ChartLineIcon }> = [
-    { value: "price", label: "Price action", icon: ChartCandlestickIcon },
+    { value: "price", label: "Candlestick", icon: ChartCandlestickIcon },
     { value: "equity", label: "Equity curve", icon: ChartLineIcon },
   ];
 
@@ -107,8 +109,8 @@ function Segmented({
             aria-pressed={active}
             onClick={() => onChange(option.value)}
             className={[
-              "inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-colors",
-              active ? "bg-surface-3 text-ink" : "text-muted hover:text-ink",
+              "inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+              active ? "bg-accent text-accent-ink" : "text-muted hover:bg-surface-3 hover:text-ink",
             ].join(" ")}
           >
             <HugeiconsIcon icon={option.icon} size={15} strokeWidth={1.8} aria-hidden />
@@ -140,8 +142,10 @@ export function ChartWorkspace({
   loadingOlder,
   olderError,
   onLoadOlder,
+  onRetryCandles,
 }: ChartWorkspaceProps) {
   const [expanded, setExpanded] = useState(false);
+  const [viewRevision, setViewRevision] = useState(0);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [densityRaw, setDensityRaw] = usePreference(OHLCV_DENSITY_KEY, "compact");
   const density: OhlcvDensity = densityRaw === "expanded" ? "expanded" : "compact";
@@ -178,7 +182,7 @@ export function ChartWorkspace({
     };
   }, [menu]);
 
-  const bucketSeconds = bucketOf(timeframe, baseSeconds);
+  const bucketSeconds = CHART_TIMEFRAME_SECONDS[timeframe];
 
   const baseCandles = useMemo<ChartCandle[]>(
     () => (candles === null ? [] : normaliseCandles(candles.candles).candles),
@@ -262,10 +266,7 @@ export function ChartWorkspace({
   }, [run, pool]);
 
   const precision = series.length === 0 ? 4 : precisionOf(series[series.length - 1]?.c ?? 1);
-  const timeframeOptions = TIMEFRAME_GROUPS.map((group) => ({
-    ...group,
-    items: group.items.filter((item) => canDeriveTimeframe(item, baseSeconds)),
-  })).filter((group) => group.items.length > 0);
+  const timeframeOptions = TIMEFRAME_GROUPS;
 
   function toggleGroup(id: string) {
     setHidden((current) => {
@@ -289,21 +290,54 @@ export function ChartWorkspace({
 
   const body = (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line px-3 py-2 max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11 sm:px-4 sm:py-2.5">
         <Segmented value={view} onChange={onViewChange} />
 
-        <div ref={controlsRef} className="flex flex-wrap items-center gap-1.5">
+        <div ref={controlsRef} className="flex min-w-0 flex-wrap items-center justify-end gap-1 sm:gap-1.5">
           {view === "price" ? (
             <>
+              <button
+                type="button"
+                aria-pressed={showEvents}
+                onClick={() => onShowEventsChange(!showEvents)}
+                className={[
+                  "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+                  showEvents
+                    ? "border-line-strong bg-surface-3 text-ink"
+                    : "border-line bg-surface-2 text-muted hover:text-ink",
+                ].join(" ")}
+              >
+                <span aria-hidden className="size-1.5 rounded-full bg-accent" />
+                Trades
+              </button>
+
+              <div className="relative hidden items-center gap-1 min-[720px]:flex" role="group" aria-label="Quick chart timeframe">
+                {QUICK_TIMEFRAMES.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    aria-pressed={item === timeframe}
+                    onClick={() => onTimeframeChange(item)}
+                    className={[
+                      "min-h-9 min-w-10 rounded-full px-2 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+                      item === timeframe ? "bg-accent text-accent-ink" : "text-muted hover:bg-surface-3 hover:text-ink",
+                    ].join(" ")}
+                  >
+                    {CHART_TIMEFRAME_LABEL[item]}
+                  </button>
+                ))}
+              </div>
+
               <div className="relative">
                 <button
                   type="button"
-                  aria-label="Chart timeframe"
+                  aria-label="More chart timeframes"
                   aria-expanded={menu === "timeframe"}
                   onClick={() => setMenu((current) => (current === "timeframe" ? "none" : "timeframe"))}
-                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 text-[11px] font-medium text-ink transition-colors hover:border-line-strong"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 text-[11px] font-medium text-ink transition-colors hover:border-line-strong focus-visible:outline-2 focus-visible:outline-accent"
                 >
-                  {CHART_TIMEFRAME_LABEL[timeframe]}
+                  <span className="min-[720px]:hidden">{CHART_TIMEFRAME_LABEL[timeframe]}</span>
+                  <span className="hidden min-[720px]:inline">More</span>
                   <HugeiconsIcon icon={ChevronDownIcon} size={12} strokeWidth={2} aria-hidden />
                 </button>
                 {menu === "timeframe" ? (
@@ -328,7 +362,7 @@ export function ChartWorkspace({
                                 setMenu("none");
                               }}
                               className={[
-                                "min-h-7 rounded-full px-2 text-[11px] font-medium transition-colors",
+                                "min-h-11 min-w-11 rounded-full px-2 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent",
                                 item === timeframe
                                   ? "bg-surface-3 text-ink"
                                   : "text-muted hover:bg-surface hover:text-ink",
@@ -341,27 +375,12 @@ export function ChartWorkspace({
                       </div>
                     ))}
                     <p className="border-t border-line px-1.5 pt-2 text-[10px] leading-4 text-faint">
-                      Folded from the stored {secondsLabel(baseSeconds)} bars on epoch boundaries. Nothing is
-                      interpolated.
+                      Reads stored history at the selected interval. Missing finer bars stay unavailable.
+                      No provider calls or interpolated prices.
                     </p>
                   </div>
                 ) : null}
               </div>
-
-              <button
-                type="button"
-                aria-pressed={showEvents}
-                onClick={() => onShowEventsChange(!showEvents)}
-                className={[
-                  "inline-flex min-h-8 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition-colors",
-                  showEvents
-                    ? "border-line-strong bg-surface-3 text-ink"
-                    : "border-line bg-surface-2 text-muted hover:text-ink",
-                ].join(" ")}
-              >
-                <span aria-hidden className="size-1.5 rounded-full bg-accent" />
-                Trades
-              </button>
 
               {orderedTrades.length > 0 ? (
                 <div className="relative">
@@ -550,6 +569,8 @@ export function ChartWorkspace({
             </>
           ) : null}
 
+          <button type="button" onClick={() => setViewRevision((current) => current + 1)}
+            className="min-h-11 rounded-input border border-line px-2.5 text-[11px] text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-accent">Reset view</button>
           <button
             type="button"
             onClick={() => setExpanded((current) => !current)}
@@ -563,6 +584,21 @@ export function ChartWorkspace({
       </div>
 
       <div className="px-3 pb-2 pt-3">
+        {view === "price" && candles !== null && candleStatus === "ready" ? (
+          <div className="mb-2 space-y-1 px-1">
+          <p className="break-words text-[11px] leading-4 text-muted" aria-label="Candle source">
+            {candles.fixture !== undefined ? "Synthetic fixture" : candles.provider === "coingecko" ? "Stored CoinGecko history" : "Local cache, origin unverified"} · {candles.timeframe}
+            {candles.source_timeframe == null ? null : candles.derived ? ` · derived from ${candles.source_timeframe}` : ` · native ${candles.source_timeframe}`}
+            {candles.candles.at(-1) === undefined ? null : ` · latest close ${formatShortTimestamp((candles.candles.at(-1)?.ts ?? 0) + baseSeconds)} UTC`}
+            {candles.provenance === undefined ? null : ` · ${candles.provenance}`}
+          </p>
+          {candles.candles.length < 150 ? (
+            <p role="status" className="text-[11px] leading-5 text-warn">
+              Only {candles.candles.length} stored {candles.timeframe} {candles.candles.length === 1 ? "candle is" : "candles are"} available. This is limited history, not a chart failure. Choose another cached pool or interval for more price action. Indicators stay unavailable until their warm-up is met.
+            </p>
+          ) : null}
+          </div>
+        ) : null}
         {view === "price" ? (
           <PriceBody
             candles={candles}
@@ -577,7 +613,7 @@ export function ChartWorkspace({
             run={run}
             showEvents={showEvents}
             precision={precision}
-            frameKey={`${pool?.pool_id ?? "none"}:${timeframe}`}
+            frameKey={`${pool?.pool_id ?? "none"}:${timeframe}:${viewRevision}`}
             bucketSeconds={bucketSeconds}
             timeframeLabel={CHART_TIMEFRAME_LABEL[timeframe]}
             density={density}
@@ -587,6 +623,7 @@ export function ChartWorkspace({
             loadingOlder={loadingOlder}
             olderError={olderError}
             onLoadOlder={onLoadOlder}
+            onRetryCandles={onRetryCandles}
             expanded={expanded}
             onShowEquity={() => onViewChange("equity")}
           />
@@ -655,6 +692,7 @@ function PriceBody({
   loadingOlder,
   olderError,
   onLoadOlder,
+  onRetryCandles,
   expanded,
   onShowEquity,
 }: {
@@ -680,6 +718,7 @@ function PriceBody({
   loadingOlder: boolean;
   olderError: string | null;
   onLoadOlder: () => void;
+  onRetryCandles: () => void;
   expanded: boolean;
   onShowEquity: () => void;
 }) {
@@ -688,8 +727,8 @@ function PriceBody({
       <div
         className={
           expanded
-            ? "h-[calc(100vh-260px)] w-full animate-pulse rounded-panel bg-surface-2"
-            : "h-[340px] w-full animate-pulse rounded-panel bg-surface-2"
+             ? "h-[calc(100vh-260px)] w-full motion-safe:animate-pulse rounded-panel bg-surface-2"
+             : "h-[340px] w-full motion-safe:animate-pulse rounded-panel bg-surface-2"
         }
         aria-busy="true"
       >
@@ -698,11 +737,19 @@ function PriceBody({
     );
   }
 
+  if (candleStatus === "error") {
+    return (
+      <EmptyState title="Stored history could not be read"
+        body={candleNotice ?? "The backend is unavailable. Retry to read stored history; no provider request is made."}
+        action={<Button variant="secondary" onClick={onRetryCandles}>Retry history</Button>} />
+    );
+  }
+
   if (candles === null || series.length === 0) {
     const label = pool === null ? "this pool" : `${pool.base_symbol ?? "?"}/${pool.quote_symbol ?? "?"}`;
     return (
       <EmptyState
-        title={`No candle series stored for ${label}`}
+        title={`No ${timeframeLabel} candles stored for ${label}`}
         body={
           candleNotice ??
           "The stored runs cover a different pool, and this screen will not draw prices it does not have."
@@ -759,17 +806,6 @@ function EmptyState({
       {action === undefined ? null : <div className="mt-4">{action}</div>}
     </div>
   );
-}
-
-function bucketOf(timeframe: ChartTimeframe, baseSeconds: number): number {
-  return Math.max(CHART_TIMEFRAME_SECONDS[timeframe], baseSeconds);
-}
-
-function secondsLabel(seconds: number): string {
-  if (seconds % 86_400 === 0) return `${seconds / 86_400}d`;
-  if (seconds % 3_600 === 0) return `${seconds / 3_600}h`;
-  if (seconds % 60 === 0) return `${seconds / 60}m`;
-  return `${seconds}s`;
 }
 
 function precisionOf(price: number): number {

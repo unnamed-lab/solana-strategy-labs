@@ -1,4 +1,4 @@
-import type { ChartCandle } from "./candles";
+import type { PriceCandle } from "@/lib/charts/presentation";
 import { formatFixed } from "@/lib/format";
 
 /**
@@ -18,7 +18,7 @@ export interface CandleReadout {
   high: number;
   low: number;
   close: number;
-  volume: number;
+  volume: number | null;
   /** Close minus open. */
   change: number;
   /** Change as a fraction of the open, or null when the open is zero. */
@@ -26,7 +26,7 @@ export interface CandleReadout {
   up: boolean;
 }
 
-export function readCandle(candle: ChartCandle | null | undefined): CandleReadout | null {
+export function readCandle(candle: PriceCandle | null | undefined): CandleReadout | null {
   if (candle === null || candle === undefined) return null;
   if (!Number.isFinite(candle.o) || !Number.isFinite(candle.c)) return null;
 

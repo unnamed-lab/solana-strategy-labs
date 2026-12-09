@@ -18,7 +18,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from itertools import pairwise
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from strategy_lab.engine.allocate import AllocationConfig
 from strategy_lab.engine.costs import CostModel
@@ -31,6 +31,7 @@ from strategy_lab.engine.loop import (
     run_portfolio,
 )
 from strategy_lab.engine.manifest import Manifest, build_manifest, hash_document
+from strategy_lab.engine.replay_inputs import DataOrigin, admission_reason, capture_inputs
 from strategy_lab.engine.report import result_payload
 from strategy_lab.engine.runstore import RunStore
 from strategy_lab.engine.sensitivity import (
@@ -45,6 +46,9 @@ from strategy_lab.ingest.models import Candle, Timeframe
 from strategy_lab.risk.config import RiskConfig
 from strategy_lab.risk.events import RiskEvent
 from strategy_lab.strategy.schema import Strategy
+
+if TYPE_CHECKING:
+    from strategy_lab.engine.replay import ReplayRecorder
 
 __all__ = ["RunOutcome", "candle_quality", "portfolio_run", "single_pool_run"]
 
@@ -99,6 +103,8 @@ def single_pool_run(
     code_state: tuple[str | None, bool] | None = None,
     clock: Callable[[], int] | None = None,
     nonce: str | None = None,
+    record_replay: bool = True,
+    data_origin: DataOrigin = "unknown",
 ) -> RunOutcome:
     """Run one pool over the bars given, record the outcome, return it."""
     if not candles:
@@ -123,9 +129,15 @@ def single_pool_run(
             config=replace(config, costs=replayed_costs),
         )
 
+    def recorded_replay(recorder: ReplayRecorder) -> BacktestResult:
+        return run_backtest(strategy, bars, pool_id=pool_id, config=config, recorder=recorder)
+
     return _record(
         strategy=strategy,
         replay=replay,
+        recorded_replay=recorded_replay,
+        record_replay=record_replay,
+        data_origin=data_origin,
         store=store,
         pools=[PoolSpec(pool_id=pool_id, candles=tuple(bars))],
         bars_by_pool={pool_id: bars},
@@ -166,6 +178,8 @@ def portfolio_run(
     code_state: tuple[str | None, bool] | None = None,
     clock: Callable[[], int] | None = None,
     nonce: str | None = None,
+    record_replay: bool = True,
+    data_origin: DataOrigin = "unknown",
 ) -> RunOutcome:
     """Run several pools on one timeline and one cash account."""
     specs = tuple(pools)
@@ -190,10 +204,18 @@ def portfolio_run(
             allocation=allocation_config,
         )
 
+    def recorded_replay(recorder: ReplayRecorder) -> BacktestResult:
+        return run_portfolio(
+            strategy, specs, config=config, allocation=allocation_config, recorder=recorder
+        )
+
     pool_ids = sorted(spec.pool_id for spec in specs)
     return _record(
         strategy=strategy,
         replay=replay,
+        recorded_replay=recorded_replay,
+        record_replay=record_replay,
+        data_origin=data_origin,
         store=store,
         pools=list(specs),
         bars_by_pool={spec.pool_id: list(spec.candles) for spec in specs},
@@ -223,6 +245,9 @@ def _record(
     *,
     strategy: Strategy,
     replay: Callable[[CostModel], BacktestResult],
+    recorded_replay: Callable[[ReplayRecorder], BacktestResult],
+    record_replay: bool,
+    data_origin: DataOrigin,
     store: RunStore,
     pools: Sequence[PoolSpec],
     bars_by_pool: dict[str, list[Candle]],
@@ -248,7 +273,10 @@ def _record(
     window_end = max(ends) if ends else None
 
     started_at = now()
-    result = replay(costs)
+    recorder, replay_reason = _replay_recorder(record_replay, bars_by_pool)
+    result = recorded_replay(recorder) if recorder is not None else replay(costs)
+    if recorder is not None:
+        replay_reason = recorder.unavailable_reason
     finished_at = now()
 
     rows = cost_sensitivity(replay, costs, multipliers)
@@ -298,6 +326,13 @@ def _record(
         owner=owner,
         label=label,
         risk_events=[event.document(run_id=run_id) for event in events],
+        replay_trace=recorder.document() if recorder is not None and recorder.collecting else None,
+        replay_source=(
+            capture_inputs(manifest, bars_by_pool, data_origin=data_origin)
+            if recorder is not None and recorder.collecting
+            else None
+        ),
+        replay_unavailable_reason=replay_reason,
     )
     return RunOutcome(
         run_id=run_id,
@@ -308,6 +343,19 @@ def _record(
         sensitivity=rows,
         risk_events=events,
     )
+
+
+def _replay_recorder(
+    enabled: bool, bars_by_pool: dict[str, list[Candle]]
+) -> tuple[ReplayRecorder | None, str | None]:
+    if not enabled:
+        return None, "notRecorded"
+    reason = admission_reason(bars_by_pool)
+    if reason is not None:
+        return None, reason
+    from strategy_lab.engine.replay import ReplayRecorder
+
+    return ReplayRecorder(), None
 
 
 def _run_id(manifest_hash: str, nonce: str | None) -> str:

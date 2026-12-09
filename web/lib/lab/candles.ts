@@ -46,6 +46,33 @@ export interface NormalisedCandles {
 
 const DAY_SECONDS = 86_400;
 
+/** Fixture presentation only: incomplete/gapped buckets never become full bars. */
+export function completeCandleRows(rows: readonly CandleRow[], targetSeconds: number, baseSeconds: number): CandleRow[] {
+  if (baseSeconds <= 0 || targetSeconds < baseSeconds || targetSeconds % baseSeconds !== 0) return [];
+  const count = targetSeconds / baseSeconds;
+  const buckets = new Map<number, CandleRow[]>();
+  const sorted = mergeCandleRows([], rows).candles;
+  for (const row of sorted) {
+    const bucket = Math.floor(row.ts / targetSeconds) * targetSeconds;
+    const group = buckets.get(bucket) ?? [];
+    group.push(row);
+    buckets.set(bucket, group);
+  }
+  const result: CandleRow[] = [];
+  for (const [ts, group] of buckets) {
+    if (group.length !== count || group.some((row, index) => row.ts !== ts + index * baseSeconds || !isConsistentCandle(row))) continue;
+    const first = group[0];
+    const last = group.at(-1);
+    if (first === undefined || last === undefined) continue;
+    result.push({
+      ts, o: first.o, h: Math.max(...group.map((row) => row.h)),
+      l: Math.min(...group.map((row) => row.l)), c: last.c,
+      v: group.reduce((sum, row) => sum + row.v, 0), flags: group.reduce((flags, row) => flags | row.flags, 0),
+    });
+  }
+  return result;
+}
+
 function finitePositive(value: number): boolean {
   return Number.isFinite(value) && value > 0;
 }
@@ -227,4 +254,16 @@ export function mergeCandleRows(
     byTime.set(row.ts, row);
   }
   return { candles: [...byTime.values()].sort((a, b) => a.ts - b.ts), added };
+}
+
+/** Keep the same bars and fractional zoom after candles are prepended. */
+export function historyLogicalRange(
+  previous: readonly Pick<ChartCandle, "ts">[],
+  next: readonly Pick<ChartCandle, "ts">[],
+  range: { from: number; to: number },
+): { from: number; to: number } | null {
+  const anchor = previous[0];
+  if (anchor === undefined) return null;
+  const offset = next.findIndex((row) => row.ts === anchor.ts);
+  return offset < 0 ? null : { from: range.from + offset, to: range.to + offset };
 }

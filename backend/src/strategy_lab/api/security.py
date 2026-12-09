@@ -48,6 +48,8 @@ LIMITS: tuple[tuple[str, int, int], ...] = (
     ("GET /api/paper/sessions/{id}/verify", 10, 60),
     ("POST /api/paper/sessions/{id}/verify", 10, 60),
     ("GET /api/pools/{id}/candles", 60, 60),
+    ("GET /api/runs/{id}/replay/v1", 60, 60),
+    ("GET /api/runs/{id}/replay/v1/frames", 120, 60),
     ("POST /api/paper/sessions/{id}/verify", 10, 60),
     ("WRITE", 30, 60),
     ("DEFAULT", 300, 60),
@@ -166,6 +168,12 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
         template, limit, window = _rule(request.method, request.url.path)
         identity = client_key(request, trust_proxy=self._trust_proxy)
+        if request.method in {"GET", "HEAD"}:
+            allowed, retry_after = self._limiter.hit(
+                f"{identity}:READ_GLOBAL", limit=300, window_seconds=60
+            )
+            if not allowed:
+                return _too_many(retry_after)
         key = f"{identity}:{template}"
         allowed, retry_after = self._limiter.hit(key, limit=limit, window_seconds=window)
         if not allowed:

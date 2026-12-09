@@ -6,6 +6,7 @@
     "setup": "node scripts/run.mjs setup",
     "check": "node scripts/run.mjs check",
     "test": "node scripts/run.mjs test",
+    "test:market-data": "node scripts/run.mjs test:market-data",
     "lint": "node scripts/run.mjs lint",
     "typecheck": "node scripts/run.mjs typecheck",
     "dev": "node scripts/run.mjs dev",

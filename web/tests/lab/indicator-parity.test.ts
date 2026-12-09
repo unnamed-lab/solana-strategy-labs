@@ -53,6 +53,7 @@ describe("indicator parity with the Python registry", () => {
       "stoch",
       "adx",
       "volSma",
+      "vwap",
       "returns",
       "bollinger_pos",
       "volume_spike",

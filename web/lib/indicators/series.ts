@@ -377,3 +377,33 @@ export function returnsSeries(values: readonly number[], period = 1): Series {
   }
   return out;
 }
+
+/** Rolling Volume-Weighted Average Price over typical price (H + L + C) / 3. */
+export function vwap(
+  highs: readonly number[],
+  lows: readonly number[],
+  closes: readonly number[],
+  volumes: readonly number[],
+  period = 20,
+): Series {
+  requirePeriod(period);
+  requireSameLength(highs, lows, closes, volumes);
+  const out: Series = new Array<number | null>(closes.length).fill(null);
+  if (closes.length < period) return out;
+
+  for (let index = period - 1; index < closes.length; index += 1) {
+    let pvSum = 0;
+    let volSum = 0;
+    for (let offset = index - period + 1; offset <= index; offset += 1) {
+      const typical =
+        ((highs[offset] as number) + (lows[offset] as number) + (closes[offset] as number)) / 3;
+      const vol = volumes[offset] as number;
+      pvSum += typical * vol;
+      volSum += vol;
+    }
+    if (volSum > 0) {
+      out[index] = pvSum / volSum;
+    }
+  }
+  return out;
+}

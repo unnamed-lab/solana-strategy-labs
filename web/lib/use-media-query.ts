@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 /**
  * A viewport test that starts false on the server and settles on the client.
@@ -9,17 +9,12 @@ import { useEffect, useState } from "react";
  * width, so there is no hydration mismatch to fix.
  */
 export function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(false);
-
-  useEffect(() => {
+  const subscribe = useCallback((notify: () => void) => {
     const list = window.matchMedia(query);
-    setMatches(list.matches);
-    function onChange(event: MediaQueryListEvent) {
-      setMatches(event.matches);
-    }
-    list.addEventListener("change", onChange);
-    return () => list.removeEventListener("change", onChange);
+    list.addEventListener("change", notify);
+    return () => list.removeEventListener("change", notify);
   }, [query]);
+  const getSnapshot = useCallback(() => window.matchMedia(query).matches, [query]);
 
-  return matches;
+  return useSyncExternalStore(subscribe, getSnapshot, () => false);
 }

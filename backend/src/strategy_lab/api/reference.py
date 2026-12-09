@@ -4,23 +4,33 @@ Everything here is a read of the cache and of the registries the engine itself
 reads, so a screen and a run cannot disagree about what an indicator parameter
 means or which pools a universe holds.
 
-Every document that describes data says where it came from in `provenance`,
-instead of the synthetic-fixture marker the web contract currently requires. The
-candles are real CoinGecko bars, and a field that called them synthetic would be a
-lie the schema forced.
+Candle documents claim a provider only when each returned source bar has matching
+ingestion evidence. Legacy cache rows and offline fixtures are not provider proof.
 """
 
 from __future__ import annotations
 
+import sqlite3
 import time
-from typing import Annotated, Any, cast
+from collections.abc import Iterator
+from typing import Annotated, Any, Literal, cast
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
 from strategy_lab.api.deps import CacheDep, SettingsDep
 from strategy_lab.api.errors import ApiError
 from strategy_lab.engine.loop import ENGINE_VERSION
 from strategy_lab.engine.manifest import risk_config_document
+from strategy_lab.ingest.cache import CandleCache
+from strategy_lab.ingest.history import (
+    CHART_TIMEFRAMES,
+    CLOSE_GRACE_SECONDS,
+    MAX_HISTORY_LIMIT,
+    MAX_SOURCE_ROWS,
+    MAX_TIMESTAMP,
+    HistoryScanLimit,
+    MarketHistory,
+)
 from strategy_lab.ingest.models import PoolMeta
 from strategy_lab.ingest.universes import (
     ActivitySplit,
@@ -40,6 +50,69 @@ router = APIRouter(prefix="/api", tags=["reference"])
 
 DEFAULT_TIMEFRAME = Timeframe.M15
 ACTIVE_WITHIN_DAYS = 7
+
+
+def _market_connection(settings: SettingsDep) -> Iterator[sqlite3.Connection]:
+    try:
+        connection = connect(settings.db_file, read_only=True, check_same_thread=False)
+    except (sqlite3.Error, OSError) as exc:
+        raise ApiError(503, "market_data_unavailable", "Market data cache is unavailable.") from exc
+    try:
+        connection.execute("BEGIN")
+        yield connection
+    except sqlite3.Error as exc:
+        raise ApiError(503, "market_data_unavailable", "Market data cache is unavailable.") from exc
+    finally:
+        if connection.in_transaction:
+            connection.execute("ROLLBACK")
+        connection.close()
+
+
+MarketConnectionDep = Annotated[sqlite3.Connection, Depends(_market_connection)]
+
+
+@router.get("/providers/status")
+def provider_status(settings: SettingsDep) -> dict[str, Any]:
+    """Configuration and local capabilities, never a paid connectivity probe."""
+    available = False
+    populated = False
+    try:
+        connection = connect(settings.db_file, read_only=True)
+        try:
+            populated = connection.execute("SELECT 1 FROM candles LIMIT 1").fetchone() is not None
+            available = True
+        finally:
+            connection.close()
+    except (sqlite3.Error, OSError):
+        pass
+    return {
+        "provider": "coingecko",
+        "configured": settings.has_api_key,
+        "configured_plan": settings.coingecko_plan,
+        "connectivity": "not_checked",
+        "connectivity_verified": False,
+        "provenance": "CoinGecko pool OHLCV via the local cache; no provider request made",
+        "cache": {
+            "available": available,
+            "has_candles": populated,
+            "status": "available" if available else "unavailable",
+        },
+        "capabilities": {
+            "network": "solana",
+            "currency": "usd",
+            "token_side": "base",
+            "public_reads": "cache_only",
+            "closed_bars_only": True,
+            "close_grace_seconds": CLOSE_GRACE_SECONDS,
+            "native_timeframes": [tf.value for tf in Timeframe],
+            "chart_timeframes": list(CHART_TIMEFRAMES),
+            "chart_only_timeframes": ["30m"],
+            "max_candles_per_page": MAX_HISTORY_LIMIT,
+            "max_source_rows_per_page": MAX_SOURCE_ROWS,
+            "websocket": False,
+            "discovery": "operator_only; megafilter requires Analyst or above",
+        },
+    }
 
 
 @router.get("/health")
@@ -221,59 +294,89 @@ def _universe_body(cache: CacheDep, universe: Universe) -> dict[str, Any]:
 
 @router.get("/pools")
 def list_pools(
-    cache: CacheDep,
+    connection: MarketConnectionDep,
+    timeframe: Annotated[str, Query(pattern="^(1m|5m|15m|1h|4h|12h|1d)$")] = "15m",
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    dex: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
+    status: Annotated[Literal["alive", "dead", "unknown"] | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 500,
+    offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
+    include_metadata: bool = False,
+) -> dict[str, Any]:
+    """Search the local Solana catalogue, never the provider's live index."""
+    tf = _timeframe(timeframe)
+    rows, total = _pool_page(
+        connection, tf, q=q, dex=dex, status=status, limit=limit, offset=offset
+    )
+    body: dict[str, Any] = {
+        "provenance": f"the pools and candles tables, last bar at {tf.value}",
+        "pools": rows,
+    }
+    if include_metadata:
+        body.update(total=total, limit=limit, offset=offset, has_more=offset + len(rows) < total)
+    return body
+
+
+@router.get("/pools/{pool_id}")
+def get_pool(
+    pool_id: str,
+    connection: MarketConnectionDep,
     timeframe: Annotated[str, Query(pattern="^(1m|5m|15m|1h|4h|12h|1d)$")] = "15m",
 ) -> dict[str, Any]:
-    """Every pool the cache knows, with its last bar and whether it still trades."""
-    tf = _timeframe(timeframe)
-    now = int(time.time())
-    metas = cache.iter_pools()
-    last = cache.last_bar_ts(tf)
-    split = split_by_activity(
-        {meta.pool_id: last.get(meta.pool_id) for meta in metas},
-        now=now,
-        active_within_days=ACTIVE_WITHIN_DAYS,
-    )
-    status = _status_by_pool(split)
-    pools = [
-        {
-            **_pool_row(meta),
-            "last_bar_ts": last.get(meta.pool_id),
-            "status": status.get(meta.pool_id, "unknown"),
-            "died_at": last.get(meta.pool_id) if status.get(meta.pool_id) == "dead" else None,
-        }
-        for meta in metas
-    ]
+    """One cached pool in the same envelope and row shape as /pools."""
+    bare = _bare_pool_id(pool_id)
+    rows, _ = _pool_page(connection, _timeframe(timeframe), pool_id=bare, limit=1)
+    if not rows:
+        raise ApiError(404, "not_found", "Pool is not in the local catalogue. Seed it first.")
     return {
-        "provenance": f"the pools and candles tables, last bar at {tf.value}",
-        "pools": pools,
+        "provenance": f"the pools and candles tables, last bar at {timeframe}",
+        "pools": rows,
     }
 
 
 @router.get("/pools/{pool_id}/candles")
 def get_candles(
     pool_id: str,
-    cache: CacheDep,
-    timeframe: Annotated[str, Query(pattern="^(1m|5m|15m|1h|4h|12h|1d)$")] = "15m",
-    start: Annotated[int | None, Query(ge=0)] = None,
-    end: Annotated[int | None, Query(ge=0)] = None,
+    connection: MarketConnectionDep,
+    timeframe: Annotated[str, Query(pattern="^(1m|5m|15m|30m|1h|4h|12h|1d)$")] = "15m",
+    start: Annotated[int | None, Query(ge=0, le=MAX_TIMESTAMP)] = None,
+    end: Annotated[int | None, Query(ge=0, le=MAX_TIMESTAMP)] = None,
     limit: Annotated[int, Query(ge=1, le=5_000)] = 5_000,
+    include_metadata: bool = False,
 ) -> dict[str, Any]:
-    """Closed bars only, oldest first. The last `limit` when there are more."""
-    tf = _timeframe(timeframe)
-    bare = pool_id[len("solana_") :] if pool_id.startswith("solana_") else pool_id
-    candles = cache.read_candles(bare, tf, start=start, end=end)
-    if not candles:
+    """Closed bars, oldest first. Pass end=oldest_ts for the preceding page."""
+    bare = _bare_pool_id(pool_id)
+    try:
+        page = MarketHistory(connection).page(
+            bare, timeframe, start=start, end=end, limit=limit, now=int(time.time())
+        )
+    except HistoryScanLimit as exc:
+        raise ApiError(422, "history_scan_limit", str(exc)) from exc
+    except ValueError as exc:
+        raise ApiError(
+            422, "validation_error", str(exc), [{"path": "start", "message": str(exc)}]
+        ) from exc
+    if not page.candles:
         raise ApiError(
             404,
             "no_data",
-            f"No cached {tf.value} bars for {bare}. Seed the pool before charting it.",
+            f"No complete cached {timeframe} bars in this window. "
+            "Seed the pool before charting it.",
         )
-    window = candles[-limit:]
-    return {
-        "provenance": "CoinGecko pool OHLCV, closed bars only, gaps kept as gaps",
+    source = (
+        f"derived from cached {page.source_timeframe}, complete epoch-aligned buckets only"
+        if page.derived
+        else f"cached native {timeframe}"
+    )
+    origin = {
+        "coingecko": "CoinGecko pool OHLCV in USD",
+        "fixture": "Offline fixture pool OHLCV, not verified provider data",
+        "unknown": "Local pool OHLCV with unverified source",
+    }[page.source]
+    body: dict[str, Any] = {
+        "provenance": f"{origin}, {source}, closed bars only, gaps kept as gaps",
         "pool_id": bare,
-        "timeframe": tf.value,
+        "timeframe": timeframe,
         "candles": [
             {
                 "ts": candle.ts,
@@ -284,9 +387,108 @@ def get_candles(
                 "v": candle.v,
                 "flags": candle.flags,
             }
-            for candle in window
+            for candle in page.candles
         ],
     }
+    if include_metadata:
+        body.update(
+            provider=page.provider,
+            currency="usd",
+            source_timeframe=page.source_timeframe,
+            derived=page.derived,
+            has_more=page.has_more,
+            oldest_ts=page.oldest_ts,
+            next_end=page.oldest_ts if page.has_more else None,
+        )
+    return body
+
+
+def _bare_pool_id(pool_id: str) -> str:
+    return pool_id[len("solana_") :] if pool_id.startswith("solana_") else pool_id
+
+
+_POOL_SEARCH_SQL = """
+WITH matched AS (
+    SELECT p.pool_id, (
+        SELECT MAX(c.ts) FROM candles c
+        WHERE c.pool_id = p.pool_id AND c.tf = :timeframe AND c.ts <= :settled_ts
+    ) AS last_ts
+    FROM pools p
+    WHERE p.network = 'solana'
+      AND (:pool_id IS NULL OR p.pool_id = :pool_id)
+      AND (:dex IS NULL OR p.dex = :dex COLLATE NOCASE)
+      AND (:exact IS NULL OR p.pool_id = :exact OR p.address = :exact)
+      AND (:query IS NULL OR instr(lower(
+          p.pool_id || ' ' || p.address || ' ' ||
+          COALESCE(p.base_token, '') || ' ' || COALESCE(p.quote_token, '') || ' ' ||
+          COALESCE(json_extract(p.meta_json, '$.name'), '') || ' ' ||
+          COALESCE(json_extract(p.meta_json, '$.base_symbol'), '') || ' ' ||
+          COALESCE(json_extract(p.meta_json, '$.quote_symbol'), '')
+      ), lower(:query)) > 0)
+), filtered AS (
+    SELECT * FROM matched
+    WHERE :status IS NULL
+       OR (:status = 'unknown' AND last_ts IS NULL)
+       OR (:status = 'alive' AND last_ts >= :threshold)
+       OR (:status = 'dead' AND last_ts < :threshold)
+), page AS (
+    SELECT * FROM filtered ORDER BY pool_id LIMIT :limit OFFSET :offset
+)
+SELECT page.pool_id, page.last_ts, counts.total
+FROM (SELECT COUNT(*) AS total FROM filtered) AS counts
+LEFT JOIN page ON 1 = 1
+ORDER BY page.pool_id
+"""
+
+
+def _pool_page(
+    connection: sqlite3.Connection,
+    timeframe: Timeframe,
+    *,
+    pool_id: str | None = None,
+    q: str | None = None,
+    dex: str | None = None,
+    status: str | None = None,
+    limit: int = 500,
+    offset: int = 0,
+) -> tuple[list[dict[str, Any]], int]:
+    now = int(time.time())
+    threshold = now - ACTIVE_WITHIN_DAYS * 86_400
+    search = q.strip() if q is not None else ""
+    exact = _bare_pool_id(search) if search.startswith("solana_") else None
+    params: dict[str, object] = {
+        "timeframe": timeframe.value,
+        "settled_ts": now - timeframe.seconds - CLOSE_GRACE_SECONDS,
+        "pool_id": pool_id,
+        "dex": dex,
+        "exact": exact,
+        "query": search if search and exact is None else None,
+        "status": status,
+        "threshold": threshold,
+        "limit": limit,
+        "offset": offset,
+    }
+    selected = connection.execute(_POOL_SEARCH_SQL, params).fetchall()
+    total = int(selected[0]["total"])
+    cache = CandleCache(connection)
+    rows = []
+    for row in selected:
+        if row["pool_id"] is None:
+            continue
+        meta = cache.get_pool(str(row["pool_id"]))
+        if meta is None:
+            continue
+        last = int(row["last_ts"]) if row["last_ts"] is not None else None
+        activity = "unknown" if last is None else "alive" if last >= threshold else "dead"
+        rows.append(
+            {
+                **_pool_row(meta),
+                "last_bar_ts": last,
+                "status": activity,
+                "died_at": last if activity == "dead" else None,
+            }
+        )
+    return rows, total
 
 
 def _timeframe(value: str) -> Timeframe:

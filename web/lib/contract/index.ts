@@ -8,3 +8,5 @@ export * from "./risk";
 export * from "./paper";
 export * from "./runs";
 export * from "./api";
+export * from "./replay";
+export * from "./saved-strategies";

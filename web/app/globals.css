@@ -45,6 +45,37 @@
   );
 }
 
+/* Scoped replay values match the owner's 1672px research-workspace reference.
+   Other six-page surfaces retain their existing palette and geometry. */
+.replay-workspace {
+  --surface: #021c12;
+  --surface-2: #06261a;
+  --surface-3: #0b3020;
+  --border: #163c2b;
+  --border-strong: #315846;
+  --muted: #b0c4b9;
+  --faint: #93ad9e;
+  --accent: #a7f542;
+  --indicator-1: #b47cf5;
+  --indicator-2: #e7e454;
+  --radius-card: 12px;
+  background: var(--bg);
+}
+
+.replay-workspace summary::-webkit-details-marker { display: none; }
+.replay-workspace .replay-header { min-height: 76px; }
+.replay-workspace input[type="range"] { accent-color: var(--accent); }
+
+@media (min-width: 90rem) {
+  .replay-metric-grid { grid-template-columns: 1.5fr 1.1fr repeat(6, minmax(0, 1fr)); }
+}
+
+@media (pointer: coarse) {
+  .replay-workspace summary,
+  .replay-workspace button,
+  .replay-workspace select { min-height: 44px; }
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-sidebar: var(--sidebar);
@@ -188,6 +219,32 @@ body::before {
 .scroll-slim::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* Markets inherits the established tokens; only its chart and control geometry
+   differ from the research workspace below it. */
+.markets-browser .market-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-input);
+  background: var(--surface-2);
+  padding: 8px 12px;
+  color: var(--text);
+  font-size: 0.75rem;
+}
+
+.markets-browser select.market-control { appearance: auto; }
+.markets-browser .market-control:disabled { opacity: 0.55; cursor: not-allowed; }
+.markets-browser button.market-control:not(:disabled):hover { background: var(--surface-3); }
+.markets-browser .market-search:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.markets-browser button, .markets-browser label { touch-action: manipulation; }
+.markets-browser [aria-label="Market instruments"] button { content-visibility: auto; contain-intrinsic-size: auto 64px; }
+.market-chart-space { height: 280px; }
+@media (min-width: 640px) { .market-chart-space { height: 360px; } }
 
 /*
  * The one orchestrated entrance: the chart arrives when a result lands.

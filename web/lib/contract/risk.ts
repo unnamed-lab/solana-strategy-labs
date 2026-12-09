@@ -13,9 +13,8 @@ import { RiskConfigDocumentSchema } from "./manifest";
 /**
  * The risk event log and the named presets.
  *
- * The `risk_events` table exists but nothing writes it yet, so this whole module
- * is proposed. The rulebook requires every decision that changes an outcome to
- * be visible: rule, observed value, limit, action. That is the shape below.
+ * Live runs carry their final halt state. Older fixtures may omit it, but every
+ * event still names the rule, observed value, limit and action.
  */
 
 export const RiskEventValueSchema = z.union([Num, z.string().min(1)]).nullable();
@@ -42,7 +41,10 @@ export const RiskEventsDocumentSchema = z.strictObject({
   provenance: z.string().min(1).optional(),
   _proposed: ProposedMarkerSchema.optional(),
   run_id: z.string().min(1).nullable(),
-  session_id: z.string().min(1).nullable(),
+  /** Legacy fixtures include this; live run documents omit it. */
+  session_id: z.string().min(1).nullable().optional(),
+  /** The state the run ended in. Null when the run predates the halt engine. */
+  state: RiskStateSchema.nullable().optional(),
   events: z.array(RiskEventSchema),
 });
 export type RiskEventsDocument = z.infer<typeof RiskEventsDocumentSchema>;

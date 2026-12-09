@@ -73,6 +73,42 @@ class ApiLedger:
             (int(self._now()), endpoint, params_hash, status, source),
         )
 
+    def reserve(
+        self,
+        *,
+        endpoint: str,
+        params_hash: str,
+        soft_limit: int,
+        hard_limit: int,
+        essential: bool,
+        allow_over_soft: bool = False,
+    ) -> int:
+        """Commit an attempt before dispatch, serialised across SQLite connections."""
+        if self._db.in_transaction:
+            raise RuntimeError("Budget reservations require their own committed transaction")
+        guard = BudgetGuard(self, soft_limit=soft_limit, hard_limit=hard_limit)
+        self._db.execute("BEGIN IMMEDIATE")
+        try:
+            guard.check(essential=essential, allow_over_soft=allow_over_soft)
+            cursor = self._db.execute(
+                "INSERT INTO api_ledger (ts, endpoint, params_hash, status, source) "
+                "VALUES (?, ?, ?, 'pending', 'rest')",
+                (int(self._now()), endpoint, params_hash),
+            )
+            reservation = cursor.lastrowid
+            assert reservation is not None
+            self._db.execute("COMMIT")
+        except BaseException:
+            self._db.execute("ROLLBACK")
+            raise
+        return reservation
+
+    def complete(self, reservation: int, *, status: str) -> None:
+        self._db.execute(
+            "UPDATE api_ledger SET status = ? WHERE id = ? AND status = 'pending'",
+            (status, reservation),
+        )
+
     def note(self, calls: int, reason: str) -> None:
         """Record calls spent outside the client, for example via the MCP server."""
         if calls <= 0:
@@ -86,6 +122,16 @@ class ApiLedger:
 
     def total_calls(self) -> int:
         rest_row = self._db.execute("SELECT COUNT(*) AS n FROM api_ledger").fetchone()
+        note_row = self._db.execute(
+            "SELECT COALESCE(SUM(calls), 0) AS n FROM budget_notes"
+        ).fetchone()
+        return int(rest_row["n"]) + int(note_row["n"])
+
+    def budget_calls(self) -> int:
+        """Paid attempts include pending reservations, but never fixture replays."""
+        rest_row = self._db.execute(
+            "SELECT COUNT(*) AS n FROM api_ledger WHERE source != 'fixture'"
+        ).fetchone()
         note_row = self._db.execute(
             "SELECT COALESCE(SUM(calls), 0) AS n FROM budget_notes"
         ).fetchone()
@@ -131,7 +177,7 @@ class BudgetGuard:
         self._hard = hard_limit
 
     def state(self) -> BudgetState:
-        spent = self._ledger.total_calls()
+        spent = self._ledger.budget_calls()
         if spent >= self._hard:
             level = BudgetLevel.HARD
         elif spent >= self._soft:
@@ -148,3 +194,20 @@ class BudgetGuard:
         if state.level is BudgetLevel.SOFT and not essential and not allow_over_soft:
             raise BudgetRefused(state, essential=essential)
         return state
+
+    def reserve(
+        self,
+        *,
+        endpoint: str,
+        params_hash: str,
+        essential: bool,
+        allow_over_soft: bool = False,
+    ) -> int:
+        return self._ledger.reserve(
+            endpoint=endpoint,
+            params_hash=params_hash,
+            soft_limit=self._soft,
+            hard_limit=self._hard,
+            essential=essential,
+            allow_over_soft=allow_over_soft,
+        )

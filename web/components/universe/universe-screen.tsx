@@ -240,7 +240,7 @@ function PoolRail({
                 onLoadOlder={() => {}}
                 initialBars={80}
                 compact
-                heightClass="h-[180px]"
+                heightClass="h-[240px]"
               />
             </div>
           </>

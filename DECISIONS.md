@@ -285,3 +285,16 @@ day it happens.
 
 205. `vwap` is a rolling window over the typical price, `(high + low + close) / 3`, weighted by volume, and it publishes `None` for any window whose total volume is zero. A cumulative session VWAP would need a session boundary the engine does not define for a 24/7 pool, and a zero-volume window has no weighted average at all, so returning zero or carrying the previous value forward would both be a fabricated price.
 206. No indicator gets an incremental state machine. The paper worker folds the full stored series on every tick (`paper/fold.py`), so a second, streaming implementation would compute the same numbers down a different code path: dead weight today, and the one place a chart and a result could quietly disagree tomorrow. The registry keeps `BATCH_ONLY` and refuses an `INCREMENTAL` spec that has no `update()`, so the claim cannot be made without the code. If a later cost budget forces streaming, the state machine lands with a bit-for-bit parity test against the batch output before any spec is switched over.
+
+## Animated Backtest Replay plan, 7 Dec
+
+These are planned boundaries from the R1 audit, not claims of implemented replay.
+
+207. Replay is a presentation of the existing full deterministic fold, with optional observation at its actual decision points, not a second engine or repeated prefix backtests; terminal prefix closes would otherwise change the recorded outcome.
+208. Replay evidence has its own versioned, immutable sidecar and integrity identity, outside legacy result/manifest hashes. Old source documents remain untouched. Recorded and verified reconstructed traces are distinct, and unsupported historical builds or missing/mismatched candles remain unavailable.
+209. A dedicated `/runs/[id]/replay` route keeps the existing shell and lightweight-charts. A persistent chart receives reached candles and recorded indicator/event evidence only, with no future fills, target guesses or final metrics in the active historical view.
+210. Replay GETs read existing bounded artifacts only and spend no data quota. Initial old-run preparation is operator-CLI-only; replay reads require ownership or a server-side public/demo allowlist. Source checksum verification, observed execution and sidecar capture use one consistent input snapshot.
+
+## Chart anatomy reference, 9 Dec
+
+211. Lab, Universe and Markets share the existing PriceChart renderer; replay retains its cursor-gated evidence renderer and transport while sharing OHLCV and pane-legend presentation. Volume sits beneath price on its own scale, selected oscillators are visible by default, and market studies remain explicitly visual-only and OHLC-only. No engine maths, provider requests or dependencies were added. The owner's numbered explanatory reference overlays are not shipped UI.

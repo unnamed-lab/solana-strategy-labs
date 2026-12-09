@@ -295,7 +295,7 @@ export function buildIndicatorGroups(args: {
     const outputs = computeIndicator(request.name, bars, request.params);
 
     const lines: ChartLine[] = [];
-    for (const output of meta.outputs) {
+    for (const [outputIndex, output] of meta.outputs.entries()) {
       const series = outputs[output.key];
       if (series === undefined) continue;
 
@@ -321,7 +321,7 @@ export function buildIndicatorGroups(args: {
       lines.push({
         id: `${groupId}:${output.key}`,
         label: output.suffix === undefined ? request.label : `${request.label} ${output.suffix}`,
-        color: colour,
+        color: meta.outputs.length > 1 ? colourFor(request.source, meta.pane, index + outputIndex) : colour,
         style: output.style,
         dashed: output.dashed ?? false,
         width: output.width ?? 1,

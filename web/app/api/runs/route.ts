@@ -9,6 +9,7 @@ import {
   getRunRiskEvents,
   listRuns,
 } from "@/lib/api/client";
+import { strategyProxyRefusal } from "@/lib/api/strategy-proxy";
 import { CreateRunRequestSchema, formatIssues, type FieldError } from "@/lib/contract";
 
 /*
@@ -36,6 +37,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const refusal = strategyProxyRefusal(request, true);
+  if (refusal !== null) return refusal;
   let body: unknown;
   try {
     body = await request.json();
@@ -54,7 +57,12 @@ export async function POST(request: Request) {
   }
 
   try {
-    const created = await createRun(parsed.data);
+    const headers: Record<string, string> = { origin: new URL(request.url).origin };
+    for (const name of ["cookie", "x-strategy-csrf", "sec-fetch-site"]) {
+      const value = request.headers.get(name);
+      if (value !== null) headers[name] = value;
+    }
+    const created = await createRun(parsed.data, headers);
     const [run, risk] = await Promise.all([getRun(created.run_id), getRunRiskEvents(created.run_id)]);
     const fixture = apiMode() === "fixtures";
 

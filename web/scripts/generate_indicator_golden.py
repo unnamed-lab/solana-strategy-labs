@@ -47,6 +47,7 @@ CASES: list[tuple[str, dict[str, Any]]] = [
     ("bbands", {"period": 20, "deviations": 2.0}),
     ("bollinger_pos", {"period": 20, "deviations": 2.0}),
     ("volSma", {"period": 20}),
+    ("vwap", {"period": 20}),
     ("volume_spike", {"period": 20}),
     ("returns", {"period": 3}),
     ("donchian", {"period": 20}),

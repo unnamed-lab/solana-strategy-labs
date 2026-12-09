@@ -103,6 +103,7 @@ export interface RunView {
   timeframe: string;
   poolId: string;
   poolLabel: string;
+  poolOptions: { value: string; label: string }[];
   baseSymbol: string | null;
   quoteSymbol: string | null;
   dex: string | null;
@@ -435,6 +436,11 @@ export function buildRunView({
     timeframe: result.base_timeframe,
     poolId: result.pool_id,
     poolLabel: pool?.name ?? `${result.pool_id.slice(0, 10)}\u2026`,
+    poolOptions: manifest.allocation.pool_ids.map((poolId) => {
+      const allocated = pools.get(poolId);
+      const label = allocated?.name ?? poolId;
+      return { value: poolId, label: allocated?.dex ? `${label} · ${allocated.dex}` : label };
+    }),
     baseSymbol: pool?.base_symbol ?? null,
     quoteSymbol: pool?.quote_symbol ?? null,
     dex: pool?.dex ?? null,

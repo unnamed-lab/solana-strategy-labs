@@ -257,3 +257,71 @@ commit as the code, so this file stays the resume point.
   tables and four-up KPI rows instead of clipped columns. `qa:readability`
   covers the legend, tooltip bounds and keyboard path.
 
+## Animated Backtest Replay, 7 Dec
+
+- R1 audit and implementation plan complete in
+  `docs/implementation/ANIMATED_BACKTEST_REPLAY.md`, with the exact file/interface
+  map, seven-step roadmap, recorded-versus-reconstructed trace policy and tests.
+  Approved Lab/Runs/Reports references and the existing design system were read.
+- Existing engine and lightweight-charts stay. Proposed `/runs/[id]/replay`
+  inherits the shell. Minimal optional observation records actual rules, fills,
+  stops/targets/trailing, account marks and risk evidence in a separately hashed,
+  immutable sidecar. No second execution engine or generic latest-candle replay.
+- Critical gaps: existing ledgers reuse proposal timestamps, no historical
+  target/trailing/rule trace exists, RunView is truncated, and the chart's current
+  marker/indicator helpers are not cursor-safe. Exact candles must be run-bound
+  and checksum-verified; missing legacy evidence stays unavailable.
+- Independent engine/code, provenance, chart, security, test-gap and accessibility
+  planning reviews are incorporated. Static findings about gapped pending entries,
+  missing-bar liquidation and split indices are documented, not silently fixed.
+- Baseline: backend 669 tests pass; web 183 pass and 8 live-only tests skip; both
+  typechecks, backend lint, production web build, secret/boundary scans pass.
+  Web lint fails at `web/lib/use-media-query.ts:16` with `set-state-in-effect`.
+  Root `pnpm check` fails at that same lint error; separate web tests/build pass.
+  No replay architecture or source changes,
+  runtime database reads or CoinGecko requests were made. No browser replay or
+  screen-reader pass is claimed. Earlier New Run/interaction WIP remains intact.
+  R1 documentation is uncommitted because the project forbids committing on a
+  red gate. Nothing was staged or pushed for replay.
+
+Next five actions for replay:
+1. Report the R1 plan to the user before architectural changes.
+2. Resolve the known lint blocker in its own verified interaction fix, without
+   mixing unrelated working-tree changes into replay.
+3. Pin pristine synthetic pre-instrumentation engine outputs and final metrics.
+4. R2: implement strict replay contracts, optional recorder and atomic sidecar
+   storage, with traced/untraced and frozen-baseline parity.
+5. Add bounded, authorised, cache-only reads and dedicated replay fixtures, then
+    proceed to the pure controller after R2 gates pass.
+
+## Shared candlestick reference, 9 Dec
+
+- Applied the owner's chart-anatomy reference to Lab, Universe previews, Markets
+  and replay, keeping existing tokens, source attribution and simulation scope.
+  Shared OHLCV and hover/keyboard tooltip, volume beneath price, visible selected
+  oscillators with labelled panes, distinct indicator output colours, and reset
+  view. Markets offers visual-only EMA/SMA/RSI/MACD studies. Missing volume remains
+  unavailable; replay timing and engine numbers are unchanged.
+- Detailed ownership, review resolution, checklist and evidence are in
+  `docs/implementation/CHART_REFERENCE_WORK.md`. Market chart ownership was
+  explicitly transferred by the owner after concurrent edits were detected.
+- Passed: web typecheck, full ESLint, production build, 473 targeted tests,
+  Impeccable detector, and local Playwright chart flows at six widths (1440 down
+  to 320), including Universe inspection and replay rewind. Browser responses
+  for Markets are explicitly staged synthetic QA; no live-data pass is claimed.
+- Blocked: the full web suite times out in eight Lab first-paint tests; root
+  `pnpm check` is not green. Whole-page Lab result overflow remains outside the
+  chart slice. No Playwright MCP, axe or native screen-reader pass was available.
+  Work remains uncommitted in accordance with the red-gate policy. No push.
+- Root check subsequently completed: backend lint, format and typecheck passed;
+  1,086 backend tests passed, one failed. The failure is
+  `backend/tests/test_market_history.py:341`: derived candle metadata returns
+  provider `unknown`, while the test expects `coingecko`. No backend files were
+  changed by the chart-reference task. Root stopped before its remaining gates.
+- Commit follow-up: the owner explicitly authorised a local commit of all
+  related chart, replay, Markets and history dependencies despite the disclosed
+  red gates. Include the saved-strategy support imported by shared Lab/API
+  modules; keep unrelated tweaks, scratch work, images and local data out. No
+  push is authorised. This supersedes the earlier decision to leave this slice
+  uncommitted, not the recorded verification failures.
+

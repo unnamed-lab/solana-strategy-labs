@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     coingecko_budget_hard: int = 350_000
     coingecko_max_rpm: int = 400
     coingecko_max_concurrency: int = 5
+    coingecko_request_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
+    coingecko_max_attempts: int = Field(default=5, ge=1, le=5)
+    twelvedata_api_key: SecretStr | None = None
 
     db_path: Path = Path("data/strategy-lab.sqlite")
     cache_dir: Path = Path(".cache")
@@ -60,6 +63,7 @@ class Settings(BaseSettings):
     # limit has to key on the forwarded address. Off by default: a header nobody
     # validates must not be able to forge a client identity.
     trust_proxy: bool = False
+    replay_public_run_ids: tuple[str, ...] = ()
 
     session_secret: SecretStr | None = None
     siws_domain: str = "localhost:3000"

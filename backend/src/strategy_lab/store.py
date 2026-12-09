@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -41,6 +41,17 @@ CREATE TABLE IF NOT EXISTS candles (
   v       REAL    NOT NULL,
   flags   INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (pool_id, tf, ts)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS candle_provenance (
+  pool_id     TEXT NOT NULL,
+  tf          TEXT NOT NULL,
+  ts          INTEGER NOT NULL,
+  source      TEXT NOT NULL CHECK (source IN ('coingecko', 'fixture')),
+  candle_hash TEXT NOT NULL CHECK (length(candle_hash) = 64),
+  observed_at INTEGER NOT NULL,
+  PRIMARY KEY (pool_id, tf, ts),
+  FOREIGN KEY (pool_id, tf, ts) REFERENCES candles(pool_id, tf, ts)
 ) WITHOUT ROWID;
 
 CREATE TABLE IF NOT EXISTS fetch_log (
@@ -129,6 +140,34 @@ CREATE TABLE IF NOT EXISTS intents (
 
 CREATE INDEX IF NOT EXISTS intents_by_intent ON intents (run_id, intent_id);
 
+CREATE TABLE IF NOT EXISTS replay_artifacts (
+  run_id          TEXT PRIMARY KEY REFERENCES runs(id),
+  artifact_hash   TEXT NOT NULL,
+  descriptor_json TEXT NOT NULL,
+  CHECK (length(CAST(descriptor_json AS BLOB)) <= 8388608)
+);
+
+CREATE TABLE IF NOT EXISTS replay_chunks (
+  run_id       TEXT NOT NULL REFERENCES replay_artifacts(run_id),
+  chunk_index  INTEGER NOT NULL,
+  start_frame  INTEGER NOT NULL,
+  end_frame    INTEGER NOT NULL,
+  payload_json TEXT NOT NULL,
+  PRIMARY KEY (run_id, chunk_index),
+  UNIQUE (run_id, start_frame),
+  CHECK (end_frame > start_frame AND end_frame - start_frame <= 256),
+  CHECK (length(CAST(payload_json AS BLOB)) <= 1048576)
+);
+
+CREATE TRIGGER IF NOT EXISTS replay_artifacts_no_update BEFORE UPDATE ON replay_artifacts
+BEGIN SELECT RAISE(ABORT, 'replay artifacts are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS replay_artifacts_no_delete BEFORE DELETE ON replay_artifacts
+BEGIN SELECT RAISE(ABORT, 'replay artifacts are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS replay_chunks_no_update BEFORE UPDATE ON replay_chunks
+BEGIN SELECT RAISE(ABORT, 'replay chunks are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS replay_chunks_no_delete BEFORE DELETE ON replay_chunks
+BEGIN SELECT RAISE(ABORT, 'replay chunks are immutable'); END;
+
 CREATE TABLE IF NOT EXISTS anchors (
   run_id      TEXT NOT NULL,
   cluster     TEXT NOT NULL,
@@ -153,8 +192,30 @@ CREATE TABLE IF NOT EXISTS auth_sessions (
   token_hash TEXT PRIMARY KEY,
   address    TEXT NOT NULL,
   created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  csrf_hash  TEXT
+);
+
+CREATE TABLE IF NOT EXISTS strategy_guest_sessions (
+  token_hash TEXT PRIMARY KEY,
+  csrf_hash  TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS saved_strategies (
+  id            TEXT PRIMARY KEY,
+  owner         TEXT NOT NULL,
+  document_json TEXT NOT NULL CHECK (length(CAST(document_json AS BLOB)) <= 262144),
+  strategy_hash TEXT NOT NULL,
+  revision      INTEGER NOT NULL CHECK (revision >= 1),
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL,
+  archived_at   INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS saved_strategies_owner_updated
+  ON saved_strategies (owner, updated_at DESC, id);
 
 CREATE TABLE IF NOT EXISTS paper_sessions (
   id               TEXT PRIMARY KEY,
@@ -258,6 +319,13 @@ def _migrate(connection: sqlite3.Connection) -> None:
     if "label" not in run_columns:
         connection.execute("ALTER TABLE runs ADD COLUMN label TEXT")
 
+    auth_columns = {
+        str(row["name"])
+        for row in connection.execute("SELECT name FROM pragma_table_info('auth_sessions')")
+    }
+    if "csrf_hash" not in auth_columns:
+        connection.execute("ALTER TABLE auth_sessions ADD COLUMN csrf_hash TEXT")
+
 
 def connect(
     path: Path | str,
@@ -272,16 +340,16 @@ def connect(
     two calls never overlap, so nothing is shared concurrently; one connection per
     request is what keeps that true.
     """
-    if isinstance(path, Path) and str(path) != ":memory:":
-        path.parent.mkdir(parents=True, exist_ok=True)
-    if read_only and isinstance(path, Path) and not path.exists():
-        raise FileNotFoundError(f"No database at {path}")
+    if read_only and not Path(path).is_file():
+        raise FileNotFoundError("The read-only database does not exist")
+    if not read_only and str(path) != ":memory:":
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
 
     # A read-only connection really is read-only: no schema script, no pragma that
     # writes, and SQLite refuses an insert. The health probe uses it so a liveness
     # check cannot create or migrate the database it is checking.
     connection = sqlite3.connect(
-        f"file:{path}?mode=ro" if read_only else str(path),
+        f"{Path(path).resolve().as_uri()}?mode=ro" if read_only else str(path),
         uri=read_only,
         isolation_level=None,
         check_same_thread=check_same_thread,

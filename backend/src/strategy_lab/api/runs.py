@@ -15,10 +15,12 @@ from __future__ import annotations
 
 import json
 import math
+import time
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Header, Query, Request
 
+from strategy_lab.api.auth import signed_in
 from strategy_lab.api.build import (
     allocation_for,
     costs_for,
@@ -26,9 +28,11 @@ from strategy_lab.api.build import (
     risk_config_for,
     split_for,
 )
-from strategy_lab.api.deps import CacheDep, StoreDep
+from strategy_lab.api.deps import CacheDep, ConnectionDep, SettingsDep, StoreDep
 from strategy_lab.api.errors import ApiError
 from strategy_lab.api.schemas import CreateRunRequest
+from strategy_lab.api.strategies import _mutation_guard
+from strategy_lab.engine.loop import PoolSpec
 from strategy_lab.engine.manifest import Manifest, risk_config_from_document
 from strategy_lab.engine.report import equity_csv_from_payload, trades_csv_from_payload
 from strategy_lab.engine.reproduce import reproduce_run
@@ -36,10 +40,25 @@ from strategy_lab.engine.runner import portfolio_run, single_pool_run
 from strategy_lab.engine.runstore import RunRow, StoredRun
 from strategy_lab.ingest.cache import CandleCache
 from strategy_lab.strategy.schema import Strategy
+from strategy_lab.timeframes import Timeframe
 
 __all__ = ["router"]
 
-router = APIRouter(prefix="/api/runs", tags=["runs"])
+
+def _authorise_run(request: Request, connection: ConnectionDep, settings: SettingsDep) -> None:
+    run_id = request.path_params.get("run_id")
+    if run_id is None:
+        return
+    row = connection.execute("SELECT owner FROM runs WHERE id = ?", (run_id,)).fetchone()
+    if row is None or (
+        row["owner"] is not None
+        and run_id not in settings.replay_public_run_ids
+        and row["owner"] != signed_in(request, connection)
+    ):
+        raise ApiError(404, "not_found", "No accessible run was found.")
+
+
+router = APIRouter(prefix="/api/runs", tags=["runs"], dependencies=[Depends(_authorise_run)])
 
 _STORED_TO_WIRE_STATUS = {
     "complete": "succeeded",
@@ -109,17 +128,32 @@ def _summary(row: RunRow, manifest: Manifest, universe_id: str | None) -> dict[s
 
 
 @router.post("")
-def create_run(request: CreateRunRequest, cache: CacheDep, store: StoreDep) -> dict[str, Any]:
+def create_run(
+    request: CreateRunRequest,
+    http_request: Request,
+    cache: CacheDep,
+    store: StoreDep,
+    connection: ConnectionDep,
+    settings: SettingsDep,
+    x_strategy_csrf: Annotated[str | None, Header(alias="X-Strategy-CSRF")] = None,
+) -> dict[str, Any]:
     """Run a strategy over cached bars and record it."""
+    owner = signed_in(http_request, connection)
+    if owner is not None:
+        _mutation_guard(http_request, connection, settings, x_strategy_csrf)
     risk = risk_config_for(request)
     costs = costs_for(request)
     split = split_for(request)
-    specs = resolve_pools(
-        universe_id=request.universe_id,
-        pool_ids=request.pool_ids,
-        timeframe=request.strategy.base_timeframe,
-        cache=cache,
-    )
+    try:
+        specs = resolve_pools(
+            universe_id=request.universe_id,
+            pool_ids=request.pool_ids,
+            timeframe=request.strategy.base_timeframe,
+            cache=cache,
+        )
+    except (ValueError, TypeError, OverflowError) as exc:
+        raise _invalid_cached_candles() from exc
+    _validate_cached_bars(specs, request.strategy.base_timeframe, connection, now=int(time.time()))
 
     try:
         if len(specs) == 1:
@@ -135,6 +169,7 @@ def create_run(request: CreateRunRequest, cache: CacheDep, store: StoreDep) -> d
                 allocation=allocation_for(),
                 split=split,
                 label=request.label,
+                owner=owner,
             )
         else:
             outcome = portfolio_run(
@@ -147,6 +182,7 @@ def create_run(request: CreateRunRequest, cache: CacheDep, store: StoreDep) -> d
                 allocation=allocation_for(),
                 split=split,
                 label=request.label,
+                owner=owner,
             )
     except ValueError as exc:
         raise ApiError(422, "run_refused", f"The engine refused this run: {exc}") from exc
@@ -154,14 +190,65 @@ def create_run(request: CreateRunRequest, cache: CacheDep, store: StoreDep) -> d
     return {"run_id": outcome.run_id, "status": "succeeded"}
 
 
+def _invalid_cached_candles() -> ApiError:
+    return ApiError(
+        422,
+        "invalid_cached_candles",
+        "The selected cache contains malformed or unsettled candles. "
+        "Check its data quality before running again.",
+        [{"path": "pool_ids", "message": "cached candles are not usable"}],
+    )
+
+
+def _validate_cached_bars(
+    specs: list[PoolSpec], timeframe: Timeframe, connection: ConnectionDep, *, now: int
+) -> None:
+    """Reject corrupt or unsettled cache rows before any engine output is stored."""
+    for spec in specs:
+        malformed = connection.execute(
+            "SELECT 1 FROM candles WHERE pool_id = ? AND tf = ? AND "
+            "(typeof(ts) != 'integer' OR typeof(flags) != 'integer' OR "
+            "typeof(o) NOT IN ('integer', 'real') OR typeof(h) NOT IN ('integer', 'real') OR "
+            "typeof(l) NOT IN ('integer', 'real') OR typeof(c) NOT IN ('integer', 'real') OR "
+            "typeof(v) NOT IN ('integer', 'real')) LIMIT 1",
+            (spec.pool_id, timeframe.value),
+        ).fetchone()
+        if malformed is not None:
+            raise _invalid_cached_candles()
+        previous: int | None = None
+        for bar in spec.candles:
+            valid = (
+                bar.ts >= 0
+                and bar.ts % timeframe.seconds == 0
+                and (previous is None or bar.ts > previous)
+                and bar.ts + timeframe.seconds + 15 <= now
+                and all(math.isfinite(value) for value in (bar.o, bar.h, bar.l, bar.c, bar.v))
+                and min(bar.o, bar.h, bar.l, bar.c) > 0
+                and bar.l <= min(bar.o, bar.c) <= max(bar.o, bar.c) <= bar.h
+                and bar.v >= 0
+                and bar.flags >= 0
+            )
+            if not valid:
+                raise _invalid_cached_candles()
+            previous = bar.ts
+
+
 @router.get("")
 def list_runs(
     store: StoreDep,
     cache: CacheDep,
+    request: Request,
+    connection: ConnectionDep,
+    settings: SettingsDep,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> dict[str, Any]:
-    rows = store.list_rows(limit=limit, offset=offset)
+    rows = store.list_rows(
+        limit=limit,
+        offset=offset,
+        owner_filter=signed_in(request, connection),
+        public_run_ids=settings.replay_public_run_ids,
+    )
     by_pools = cache.universe_id_by_pool_set()
     summaries = []
     for row in rows:

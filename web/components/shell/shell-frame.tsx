@@ -1,6 +1,7 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
+import { usePathname } from "next/navigation";
 
 import { SIDEBAR_COLLAPSED_KEY, usePreference } from "@/lib/prefs";
 
@@ -18,14 +19,15 @@ import { MobileNav, SIDEBAR_WIDTH, Sidebar } from "./sidebar";
 export function ShellFrame({ children }: { children: ReactNode }) {
   const [collapsedRaw, setCollapsedRaw] = usePreference(SIDEBAR_COLLAPSED_KEY, "0");
   const collapsed = collapsedRaw === "1";
-  const rail = collapsed ? SIDEBAR_WIDTH.collapsed : SIDEBAR_WIDTH.expanded;
+  const replay = /^\/runs\/[^/]+\/replay(?:\/|$)/.test(usePathname());
+  const rail = collapsed ? SIDEBAR_WIDTH.collapsed : replay ? 211 : SIDEBAR_WIDTH.expanded;
 
   return (
-    <div className="relative min-h-screen" style={{ "--rail": `${rail}px` } as CSSProperties}>
+    <div className={`relative min-h-screen ${replay ? "replay-workspace" : ""}`} style={{ "--rail": `${rail}px` } as CSSProperties}>
       <PreferencesBridge />
-      <Sidebar collapsed={collapsed} onToggle={() => setCollapsedRaw(collapsed ? "0" : "1")} />
+      <Sidebar collapsed={collapsed} replay={replay} onToggle={() => setCollapsedRaw(collapsed ? "0" : "1")} />
       <div className="transition-[padding-left] duration-200 ease-out motion-reduce:transition-none min-[1180px]:pl-[var(--rail)]">
-        <div className="relative mx-auto w-full max-w-[1800px] px-4 pb-24 pt-4 sm:px-6 min-[1180px]:pb-10">
+        <div className={`relative mx-auto w-full max-w-[1800px] px-4 pb-24 pt-4 ${replay ? "sm:px-4" : "sm:px-6"} min-[1180px]:pb-10`}>
           {children}
         </div>
       </div>

@@ -91,12 +91,14 @@ function Tip({ label, show }: { label: string; show: boolean }) {
 export function Sidebar({
   collapsed,
   onToggle,
+  replay = false,
 }: {
   collapsed: boolean;
   onToggle: () => void;
+  replay?: boolean;
 }) {
   const pathname = usePathname();
-  const width = collapsed ? SIDEBAR_WIDTH.collapsed : SIDEBAR_WIDTH.expanded;
+  const width = collapsed ? SIDEBAR_WIDTH.collapsed : replay ? 211 : SIDEBAR_WIDTH.expanded;
 
   return (
     <aside
