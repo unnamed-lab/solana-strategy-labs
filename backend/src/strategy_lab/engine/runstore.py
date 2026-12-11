@@ -10,11 +10,12 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any
 
 from strategy_lab.engine.manifest import Manifest
 from strategy_lab.engine.replaystore import ReplayStore, prepare_artifact
+from strategy_lab.ingest.models import Candle
 
 if TYPE_CHECKING:
     from strategy_lab.engine.replay_inputs import ReplayInputs
@@ -75,6 +76,7 @@ class RunStore:
         replay_trace: dict[str, Any] | None = None,
         replay_source: ReplayInputs | None = None,
         replay_unavailable_reason: str | None = None,
+        dataset_candles: Mapping[str, Sequence[Candle]] | None = None,
     ) -> None:
         """Write a finished run, its trades, its equity and its risk log at once.
 
@@ -125,6 +127,17 @@ class RunStore:
                     json.dumps(result, sort_keys=True, ensure_ascii=True, allow_nan=False),
                 ),
             )
+            for pool_id, bars in (dataset_candles or {}).items():
+                self._db.execute(
+                    "INSERT INTO run_dataset_candles (run_id, pool_id, tf, payload_json) "
+                    "VALUES (?, ?, ?, ?)",
+                    (
+                        run_id,
+                        pool_id,
+                        manifest.base_timeframe,
+                        json.dumps([asdict(bar) for bar in bars], sort_keys=True, allow_nan=False),
+                    ),
+                )
             for seq, trade in enumerate(result.get("trades", [])):
                 self._db.execute(
                     "INSERT INTO trades (run_id, seq, pool_id, payload_json) VALUES (?, ?, ?, ?)",
@@ -206,6 +219,15 @@ class RunStore:
             risk_events=events,
             label=None if row["label"] is None else str(row["label"]),
         )
+
+    def dataset_candles(self, run_id: str, pool_id: str) -> list[Candle] | None:
+        row = self._db.execute(
+            "SELECT payload_json FROM run_dataset_candles WHERE run_id = ? AND pool_id = ?",
+            (run_id, pool_id),
+        ).fetchone()
+        if row is None:
+            return None
+        return [Candle(**item) for item in json.loads(str(row["payload_json"]))]
 
     def recent(self, *, limit: int = 20) -> list[tuple[str, int, str, str | None]]:
         """Newest first, for `runs list` and the dashboard."""

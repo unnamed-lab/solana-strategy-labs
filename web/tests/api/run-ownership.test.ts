@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const session = vi.hoisted(() => ({ value: "synthetic-owner-one" as string | undefined }));
+const session = vi.hoisted(() => ({ value: "synthetic-owner-one" as string | undefined, guest: undefined as string | undefined }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
-    get: (name: string) => name === "sslab_session" && session.value !== undefined
-      ? { value: session.value }
-      : undefined,
+    get: (name: string) => {
+      const value = name === "sslab_session" ? session.value : name === "sslab_strategy_guest" ? session.guest : undefined;
+      return value === undefined ? undefined : { value };
+    },
   }),
 }));
 
@@ -13,6 +14,7 @@ beforeEach(() => {
   vi.resetModules();
   vi.stubEnv("API_MODE", "live");
   session.value = "synthetic-owner-one";
+  session.guest = undefined;
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -20,6 +22,19 @@ afterEach(() => {
 });
 
 describe("run ownership forwarding", { timeout: 30_000 }, () => {
+  it("forwards a guest identity for run reads without exposing it in the response", async () => {
+    // #given
+    session.value = undefined;
+    session.guest = "synthetic-guest";
+    const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json({runs: []}));
+    vi.stubGlobal("fetch", request);
+    const client = await import("@/lib/api/client");
+    // #when
+    await client.listRuns();
+    // #then
+    expect(new Headers(request.mock.calls[0]?.[1]?.headers).get("cookie"))
+      .toBe("sslab_strategy_guest=synthetic-guest");
+  });
   it("forwards the current server session for every run read and reproduction", async () => {
     // #given an owner request and a backend refusal to avoid synthetic success data
     const request = vi.fn<typeof fetch>().mockImplementation(async () => Response.json(

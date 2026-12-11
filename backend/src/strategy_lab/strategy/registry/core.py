@@ -20,15 +20,21 @@ from strategy_lab.strategy.indicators import (
     adx,
     atr,
     bollinger,
+    cmf,
     donchian,
     ema,
     macd,
+    mfi,
+    obv,
+    realised_vol,
     returns,
+    roc,
     rsi,
     sma,
     stochastic,
     volume_sma,
     vwap,
+    wma,
 )
 from strategy_lab.strategy.registry.base import (
     Category,
@@ -151,6 +157,10 @@ def _warmup_adx(params: Mapping[str, ParamValue]) -> int:
     return 2 * _int_param(params, "period") - 1
 
 
+def _warmup_one(_params: Mapping[str, ParamValue]) -> int:
+    return 1
+
+
 def _sma_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
     return _single(sma(_closes(bars), _int_param(params, "period")))
 
@@ -185,6 +195,48 @@ def _vwap_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dic
 
 def _returns_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
     return _single(returns(_closes(bars), _int_param(params, "period")))
+
+
+def _wma_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
+    return _single(wma(_closes(bars), _int_param(params, "period")))
+
+
+def _roc_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
+    return _single(roc(_closes(bars), _int_param(params, "period")))
+
+
+def _obv_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
+    return _single(obv(_closes(bars), _volumes(bars)))
+
+
+def _mfi_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
+    return _single(
+        mfi(
+            _highs(bars),
+            _lows(bars),
+            _closes(bars),
+            _volumes(bars),
+            _int_param(params, "period"),
+        )
+    )
+
+
+def _cmf_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
+    return _single(
+        cmf(
+            _highs(bars),
+            _lows(bars),
+            _closes(bars),
+            _volumes(bars),
+            _int_param(params, "period"),
+        )
+    )
+
+
+def _realised_vol_batch(
+    bars: Sequence[Candle], params: Mapping[str, ParamValue]
+) -> dict[str, Series]:
+    return _single(realised_vol(_closes(bars), _int_param(params, "period")))
 
 
 def _donchian_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
@@ -456,4 +508,50 @@ def register_core() -> None:
             inputs=(InputField.HIGH, InputField.LOW),
         ),
         Implementation(batch=_donchian_batch, warmup=_warmup_period),
+    )
+    register(
+        _spec("wma", "Weighted moving average", Category.TREND, params=(_PERIOD,)),
+        Implementation(batch=_wma_batch, warmup=_warmup_period),
+    )
+    register(
+        _spec("roc", "Rate of change, percent", Category.OSCILLATOR, params=(_PERIOD,)),
+        Implementation(batch=_roc_batch, warmup=_warmup_period),
+    )
+    register(
+        _spec(
+            "obv",
+            "On-balance volume",
+            Category.VOLUME,
+            inputs=(InputField.CLOSE, InputField.VOLUME),
+        ),
+        Implementation(batch=_obv_batch, warmup=_warmup_one),
+    )
+    register(
+        _spec(
+            "mfi",
+            "Money flow index",
+            Category.VOLUME,
+            params=(_PERIOD,),
+            inputs=(InputField.HIGH, InputField.LOW, InputField.CLOSE, InputField.VOLUME),
+        ),
+        Implementation(batch=_mfi_batch, warmup=_warmup_period),
+    )
+    register(
+        _spec(
+            "cmf",
+            "Chaikin money flow",
+            Category.VOLUME,
+            params=(_PERIOD,),
+            inputs=(InputField.HIGH, InputField.LOW, InputField.CLOSE, InputField.VOLUME),
+        ),
+        Implementation(batch=_cmf_batch, warmup=_warmup_period),
+    )
+    register(
+        _spec(
+            "realised_vol",
+            "Realised volatility of simple returns",
+            Category.VOLATILITY,
+            params=(_PERIOD,),
+        ),
+        Implementation(batch=_realised_vol_batch, warmup=_warmup_period),
     )

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DatasetDescriptionSchema } from "./dataset";
 
 import {
   AllocationPolicySchema,
@@ -103,6 +104,7 @@ export const CandleQualitySchema = z.strictObject({
 export type CandleQuality = z.infer<typeof CandleQualitySchema>;
 
 export const ValidationDocumentSchema = z.strictObject({
+  datasets: z.record(z.string(), DatasetDescriptionSchema).optional(),
   candles: z.record(z.string(), CandleQualitySchema),
   splits: z.strictObject({
     trainPct: PercentNum,

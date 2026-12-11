@@ -35,12 +35,14 @@ class CreateStrategyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
     document: dict[str, Any]
+    builder: dict[str, Any] | None = None
 
 
 class UpdateStrategyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
     document: dict[str, Any] | None = None
+    builder: dict[str, Any] | None = None
     archived: bool | None = None
     expected_revision: int = Field(ge=1)
 
@@ -203,7 +205,9 @@ def create_strategy(
     x_strategy_csrf: Annotated[str | None, Header(alias="X-Strategy-CSRF")] = None,
 ) -> dict[str, Any]:
     owner = _mutation_guard(request, connection, settings, x_strategy_csrf)
-    strategy = _store_call(lambda: SavedStrategyStore(connection).create(owner, body.document))
+    strategy = _store_call(
+        lambda: SavedStrategyStore(connection).create(owner, body.document, builder=body.builder)
+    )
     return {"strategy": strategy.model_dump(mode="json")}
 
 
@@ -236,6 +240,7 @@ def update_strategy(
             strategy_id,
             expected_revision=body.expected_revision,
             document=body.document,
+            builder=body.builder,
             archived=body.archived,
         )
     )

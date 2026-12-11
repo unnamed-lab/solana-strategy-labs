@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -115,6 +115,18 @@ CREATE TABLE IF NOT EXISTS trades (
   PRIMARY KEY (run_id, seq)
 );
 
+CREATE TABLE IF NOT EXISTS run_dataset_candles (
+  run_id TEXT NOT NULL REFERENCES runs(id),
+  pool_id TEXT NOT NULL,
+  tf TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  PRIMARY KEY (run_id, pool_id)
+);
+CREATE TRIGGER IF NOT EXISTS run_dataset_no_update BEFORE UPDATE ON run_dataset_candles
+BEGIN SELECT RAISE(ABORT, 'run datasets are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS run_dataset_no_delete BEFORE DELETE ON run_dataset_candles
+BEGIN SELECT RAISE(ABORT, 'run datasets are immutable'); END;
+
 CREATE TABLE IF NOT EXISTS equity_points (
   run_id TEXT    NOT NULL,
   ts     INTEGER NOT NULL,
@@ -211,7 +223,8 @@ CREATE TABLE IF NOT EXISTS saved_strategies (
   revision      INTEGER NOT NULL CHECK (revision >= 1),
   created_at    INTEGER NOT NULL,
   updated_at    INTEGER NOT NULL,
-  archived_at   INTEGER
+  archived_at   INTEGER,
+  builder_json  TEXT CHECK (builder_json IS NULL OR length(CAST(builder_json AS BLOB)) <= 32768)
 );
 
 CREATE INDEX IF NOT EXISTS saved_strategies_owner_updated
@@ -325,6 +338,16 @@ def _migrate(connection: sqlite3.Connection) -> None:
     }
     if "csrf_hash" not in auth_columns:
         connection.execute("ALTER TABLE auth_sessions ADD COLUMN csrf_hash TEXT")
+
+    saved_columns = {
+        str(row["name"])
+        for row in connection.execute("SELECT name FROM pragma_table_info('saved_strategies')")
+    }
+    if "builder_json" not in saved_columns:
+        connection.execute(
+            "ALTER TABLE saved_strategies ADD COLUMN builder_json TEXT "
+            "CHECK (builder_json IS NULL OR length(CAST(builder_json AS BLOB)) <= 32768)"
+        )
 
 
 def connect(

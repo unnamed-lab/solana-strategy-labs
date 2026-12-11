@@ -4,6 +4,58 @@ Updated 7 Dec 2026. A fresh session should be able to resume from this file alon
 
 ## State
 
+### AI strategy workflow slice, 11 Dec
+
+- User explicitly authorised a local checkpoint exception despite the red gate.
+  Two staged-only replay/access assertions failed and later database setups hit
+  disk-full errors. The repaired working-tree production build completed, with a
+  disk-full cache warning; root rerun hit unrelated price-action lint findings.
+  Commit only the staged Copilot/builder slice. No milestone acceptance or push.
+- Engine-derived AI specification with drift test, bounded JSON import/export,
+  registry validation, flat ALL/ANY builder rules, proposal diffs, explicit
+  apply/reject and session proposal undo/redo are implemented.
+- `/strategies/new` Copilot uses seven direct browser provider families. No AI
+  proxy, auto-save or auto-run. Optional AES-GCM IndexedDB credentials, explicit
+  destination approval, memory-only messages and inspectable opt-in context.
+- Focused tests: 114 passed; backend spec/persistence: 26 passed. Targeted lint/typecheck
+  passed. MCP browser proved import reject/apply/undo, mocked external requests
+  with no application writes, encrypted storage reload/delete, no console errors
+  and no overflow at six widths. Live provider testing with a privately supplied
+  replacement key was attempted: generation and connection probe returned no
+  readable response. Unauthenticated Xingchi preflight returned 403 without CORS
+  allow headers. Key/model validity and live generation are not established.
+  Explicit retry identified the underlying policy: Chat Completions is retired
+  (400, Responses required), and Responses refuses scripts/SDK/third-party chat
+  clients (403). No bypass attempted. This host is incompatible with the current
+  browser-direct Copilot unless the provider changes or grants permission.
+- Independent reviews found header error leakage, stale cached vault keys and
+  stale import proposals; fixed with regression coverage. A browser probe proved
+  synthetic credentials no longer appear in HTML value attributes.
+- Isolated AI E2E passed (Edge, copied cache, 3128/8128), including explicit save
+  and no AI content in backend payloads. Initial shared-server checks were blocked;
+  production-server E2E also passed privacy and cancellation/double-send. The
+  backtest leg correctly refused cached hourly history missing 11:00 to 14:00 UTC.
+  No coverage override, invented candle or provider fetch. Final root check failed
+  one clock-sensitive paper-feed test (1,277 passed); isolated rerun passed
+   unchanged. The next root check passed 1,278 backend and 791 web tests (eight
+   skips), typechecks, lint and scans, then failed at Turbopack package resolution.
+   A preview package-manager check had redirected 23 shared dependency junctions
+   outside the web root. Those local links are repaired without changing package
+   versions or build checks. The post-repair root rerun stopped on unrelated new
+   price_action lint findings (I001 in __init__.py:3, E501 in detector.py:154).
+   Those files were not changed/staged. Separate build verification is pending;
+   no commit or push yet. Final prompt-bound regression
+  is fixed/tested and independently reviewed; production rebuild passed. Full
+  web suite: 791 passed, eight skipped. Final browser audit: two passed, one
+  blocked, zero failed; safe history refusal is not a completed backtest/report.
+- Remaining: persistent version journal/fork/restore, completed-run context UIs,
+  experiment notes/branching, streaming/constrained JSON, storage/send race E2E and AA
+  audit. Existing revisions/session undo are not a historical version journal.
+- Next five: provide complete cached coverage for save/run/report; close the
+  clock-sensitive root gate without weakening feed rules; finish storage-race E2E;
+  finish accessibility/live provider checks with a privately entered rotated key;
+  commit only verified owned work. See `docs/ai-strategy/VERIFICATION.md`.
+
 ### Research and replay continuation, 11 Dec
 
 - Research-first Lab, verified cache-only pool eligibility and frozen completed

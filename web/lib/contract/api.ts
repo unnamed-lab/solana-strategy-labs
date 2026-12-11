@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DatasetWindowSchema } from "./dataset";
 
 import {
   DirectionSchema,
@@ -71,6 +72,7 @@ export const CreateRunRequestSchema = z
     costs: CostModelDocumentSchema.optional(),
     split: SplitRequestSchema.optional(),
     label: z.string().max(120).optional(),
+    dataset: DatasetWindowSchema.optional(),
   })
   .refine(
     (request) => (request.universe_id === undefined) !== (request.pool_ids === undefined),

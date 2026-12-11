@@ -18,7 +18,12 @@
     "qa:chart": "node scripts/qa-chart.mjs",
     "qa:overlays": "node scripts/qa-overlays.mjs",
     "qa:readability": "node scripts/qa-readability.mjs",
-    "qa:replay": "node scripts/qa-replay.mjs"
+    "qa:replay": "node scripts/qa-replay.mjs",
+    "test:e2e": "node scripts/e2e-run.mjs audit",
+    "test:e2e:build": "node scripts/e2e-build.mjs",
+    "test:e2e:demo": "node scripts/e2e-run.mjs demo",
+    "test:e2e:diagnostic": "node scripts/e2e-run.mjs diagnostic",
+    "test:e2e:report": "node scripts/e2e-run.mjs report"
   },
   "dependencies": {
     "@hugeicons/core-free-icons": "^4.4.0",

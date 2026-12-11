@@ -127,12 +127,18 @@ def reproduce_run(
         pool_id, separator, _ = key.rpartition(":")
         if not separator:
             return refuse(f"Malformed candle key in the manifest: {key}")
-        candles = cache.read_candles(
-            pool_id,
-            timeframe,
-            start=manifest.window_start,
-            end=manifest.window_end,
-        )
+        if manifest.validation.get("datasets") is not None:
+            frozen = store.dataset_candles(run_id, pool_id)
+            if frozen is None:
+                return refuse("The run's frozen dataset is missing. Nothing was recomputed.")
+            candles = frozen
+        else:
+            candles = cache.read_candles(
+                pool_id,
+                timeframe,
+                start=manifest.window_start,
+                end=manifest.window_end,
+            )
         actual_hash = candle_checksum(candles)
         if actual_hash != expected_hash:
             return refuse(
@@ -246,6 +252,8 @@ def _payload_divergence(stored: dict[str, Any], fresh: BacktestResult) -> str | 
     own, and a run written before they existed must still replay.
     """
     expected = result_payload(fresh)
+    if "net_pnl_usd" not in stored:
+        expected.pop("net_pnl_usd")
     actual = {
         key: value for key, value in stored.items() if key not in {"splits", "cost_sensitivity"}
     }

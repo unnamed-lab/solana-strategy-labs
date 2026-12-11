@@ -10,7 +10,7 @@ All specifications are `batch_only` for now. The paper worker needs
 incremental state machines, and until one exists for an indicator the
 registry says so rather than pretending the worker can stream it.
 
-16 indicators are registered:
+22 indicators are registered:
 
 | Name | Display name | Category | Inputs | Outputs | Parameters |
 | --- | --- | --- | --- | --- | --- |
@@ -18,18 +18,24 @@ registry says so rather than pretending the worker can stream it.
 | `atr` | Average true range | volatility | high, low, close | value | period |
 | `bbands` | Bollinger bands | volatility | close | upper, middle, lower | period, deviations |
 | `bollinger_pos` | Position inside the Bollinger bands | volatility | close | pos | period, deviations |
+| `cmf` | Chaikin money flow | volume | high, low, close, volume | value | period |
 | `donchian` | Donchian channel | trend | high, low | upper, lower | period |
 | `ema` | Exponential moving average | trend | close | value | period |
 | `ema_cross` | EMA pair state | trend | close | state | fast, slow |
 | `ema_slope` | EMA slope, percent per bar | trend | close | pct | period |
 | `macd` | Moving average convergence divergence | trend | close | line, signal, histogram | fast, slow, signal |
+| `mfi` | Money flow index | volume | high, low, close, volume | value | period |
+| `obv` | On-balance volume | volume | close, volume | value | none |
+| `realised_vol` | Realised volatility of simple returns | volatility | close | value | period |
 | `returns` | Simple return over n bars | context | close | value | period |
+| `roc` | Rate of change, percent | oscillator | close | value | period |
 | `rsi` | Relative strength index | oscillator | close | value | period |
 | `sma` | Simple moving average | trend | close | value | period |
 | `stoch` | Stochastic oscillator | oscillator | high, low, close | k, d | period, smoothing |
 | `volSma` | Volume simple moving average | volume | volume | value | period |
 | `volume_spike` | Volume relative to its own average | volume | volume | ratio | period |
 | `vwap` | Rolling volume-weighted average price | volume | high, low, close, volume | value | period |
+| `wma` | Weighted moving average | trend | close | value | period |
 
 ### `adx`: Average directional index with DI pair
 
@@ -94,6 +100,22 @@ registry says so rather than pretending the worker can stream it.
 | --- | --- | --- | --- | --- |
 | `period` | `int` | required | 1 to 1000 | Lookback in bars. |
 | `deviations` | `float` | default `2` | 0.1 to 10 | Band width in standard deviations. |
+
+- Causality audit: passed
+
+### `cmf`: Chaikin money flow
+
+- Version: `1.0.0`
+- Category: `volume`
+- Inputs: `high`, `low`, `close`, `volume`
+- Outputs: `value`
+- Streaming: `batch_only`
+- Origin: `core`
+- Warm-up at the probe parameters: 3 bar(s)
+
+| Parameter | Type | Requirement | Bounds | Purpose |
+| --- | --- | --- | --- | --- |
+| `period` | `int` | required | 1 to 1000 | Lookback in bars. |
 
 - Causality audit: passed
 
@@ -180,10 +202,71 @@ registry says so rather than pretending the worker can stream it.
 
 - Causality audit: passed
 
+### `mfi`: Money flow index
+
+- Version: `1.0.0`
+- Category: `volume`
+- Inputs: `high`, `low`, `close`, `volume`
+- Outputs: `value`
+- Streaming: `batch_only`
+- Origin: `core`
+- Warm-up at the probe parameters: 3 bar(s)
+
+| Parameter | Type | Requirement | Bounds | Purpose |
+| --- | --- | --- | --- | --- |
+| `period` | `int` | required | 1 to 1000 | Lookback in bars. |
+
+- Causality audit: passed
+
+### `obv`: On-balance volume
+
+- Version: `1.0.0`
+- Category: `volume`
+- Inputs: `close`, `volume`
+- Outputs: `value`
+- Streaming: `batch_only`
+- Origin: `core`
+- Warm-up at the probe parameters: 1 bar(s)
+- Parameters: none
+
+- Causality audit: passed
+
+### `realised_vol`: Realised volatility of simple returns
+
+- Version: `1.0.0`
+- Category: `volatility`
+- Inputs: `close`
+- Outputs: `value`
+- Streaming: `batch_only`
+- Origin: `core`
+- Warm-up at the probe parameters: 3 bar(s)
+
+| Parameter | Type | Requirement | Bounds | Purpose |
+| --- | --- | --- | --- | --- |
+| `period` | `int` | required | 1 to 1000 | Lookback in bars. |
+
+- Causality audit: passed
+
 ### `returns`: Simple return over n bars
 
 - Version: `1.0.0`
 - Category: `context`
+- Inputs: `close`
+- Outputs: `value`
+- Streaming: `batch_only`
+- Origin: `core`
+- Warm-up at the probe parameters: 3 bar(s)
+
+| Parameter | Type | Requirement | Bounds | Purpose |
+| --- | --- | --- | --- | --- |
+| `period` | `int` | required | 1 to 1000 | Lookback in bars. |
+
+- Causality audit: passed
+
+### `roc`: Rate of change, percent
+
+- Version: `1.0.0`
+- Category: `oscillator`
 - Inputs: `close`
 - Outputs: `value`
 - Streaming: `batch_only`
@@ -282,6 +365,22 @@ registry says so rather than pretending the worker can stream it.
 - Version: `1.0.0`
 - Category: `volume`
 - Inputs: `high`, `low`, `close`, `volume`
+- Outputs: `value`
+- Streaming: `batch_only`
+- Origin: `core`
+- Warm-up at the probe parameters: 3 bar(s)
+
+| Parameter | Type | Requirement | Bounds | Purpose |
+| --- | --- | --- | --- | --- |
+| `period` | `int` | required | 1 to 1000 | Lookback in bars. |
+
+- Causality audit: passed
+
+### `wma`: Weighted moving average
+
+- Version: `1.0.0`
+- Category: `trend`
+- Inputs: `close`
 - Outputs: `value`
 - Streaming: `batch_only`
 - Origin: `core`

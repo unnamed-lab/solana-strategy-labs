@@ -213,6 +213,8 @@ def resolve_pools(
     pool_ids: list[str] | None,
     timeframe: Timeframe,
     cache: CandleCache,
+    start: int | None = None,
+    end: int | None = None,
 ) -> list[PoolSpec]:
     """The pools a run or a session may use, in the order the caller declared them."""
     if (universe_id is None) == (pool_ids is None):
@@ -238,7 +240,7 @@ def resolve_pools(
     specs: list[PoolSpec] = []
     missing: list[str] = []
     for pool_id in ids:
-        candles = cache.read_candles(pool_id, timeframe)
+        candles = cache.read_candles(pool_id, timeframe, start=start, end=end)
         if not candles:
             missing.append(pool_id)
             continue

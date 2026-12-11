@@ -62,3 +62,19 @@ does; End inspects the latest reached candle. Rewinding still removes future dat
 Reference study: [Candlestick Chart](https://21st.dev/@isaiahbjork/components/candlestick-chart)
 for readout, keyboard inspection and volume hierarchy. No replacement chart
 engine, dependencies, attract mode or candle entrance animations were adopted.
+
+## Strategy import and Copilot, 11 December 2026
+
+Mode: Operate. The existing builder stays primary. A workspace section exposes
+native disclosures for JSON import/export and optional browser-only Copilot.
+Provider destination approval precedes sending; selected context and the exact
+specification prompt are inspectable. No chatbot-first navigation or new tokens.
+Schema-checked drafts are proposals, not completed research. Current/proposed
+field diffs and JSON remain visible until apply or reject. Apply changes only
+editor state; save and run remain explicit. Session undo/redo restores proposal
+snapshots, not persistent historical versions. Flat ALL/ANY logic is selectable.
+
+Reference comparison: [AI Input](https://21st.dev/@edwinvakayil/components/ai-input)
+for restrained composer hierarchy, compared with the assistant-interface and
+command-bar previews. Code retrieval was quota-locked, so no external component
+code, dependencies, assets or visual skin was copied. Native shared controls win.

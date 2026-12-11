@@ -300,6 +300,7 @@ export const RunResultSchema = z.strictObject({
   engine_version: z.string().min(1),
   base_timeframe: TimeframeSchema,
   initial_equity_usd: Num.gt(0),
+  net_pnl_usd: Num.optional(),
   result_hash: Sha256Schema,
   bars: z.number().int().nonnegative(),
   bars_in_market: z.number().int().nonnegative(),

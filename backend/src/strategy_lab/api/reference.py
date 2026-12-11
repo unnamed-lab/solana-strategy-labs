@@ -10,6 +10,7 @@ ingestion evidence. Legacy cache rows and offline fixtures are not provider proo
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 from collections.abc import Iterator
@@ -22,6 +23,7 @@ from strategy_lab.api.errors import ApiError
 from strategy_lab.engine.loop import ENGINE_VERSION
 from strategy_lab.engine.manifest import risk_config_document
 from strategy_lab.ingest.cache import CandleCache
+from strategy_lab.ingest.datasets import DatasetWindow, describe_dataset, month_window
 from strategy_lab.ingest.history import (
     CHART_TIMEFRAMES,
     CLOSE_GRACE_SECONDS,
@@ -41,6 +43,7 @@ from strategy_lab.ingest.universes import (
 from strategy_lab.risk.config import MarketMode, RiskConfig
 from strategy_lab.store import connect
 from strategy_lab.strategy.registry import get as get_indicator
+from strategy_lab.strategy.registry import implementation_for, resolve_params
 from strategy_lab.strategy.registry import names as indicator_names
 from strategy_lab.timeframes import Timeframe
 
@@ -302,11 +305,12 @@ def list_pools(
     limit: Annotated[int, Query(ge=1, le=500)] = 500,
     offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
     include_metadata: bool = False,
+    ranked: bool = False,
 ) -> dict[str, Any]:
     """Search the local Solana catalogue, never the provider's live index."""
     tf = _timeframe(timeframe)
     rows, total = _pool_page(
-        connection, tf, q=q, dex=dex, status=status, limit=limit, offset=offset
+        connection, tf, q=q, dex=dex, status=status, limit=limit, offset=offset, ranked=ranked
     )
     body: dict[str, Any] = {
         "provenance": f"the pools and candles tables, last bar at {tf.value}",
@@ -403,13 +407,94 @@ def get_candles(
     return body
 
 
+@router.get("/pools/{pool_id}/dataset")
+def get_dataset(
+    pool_id: str,
+    connection: MarketConnectionDep,
+    timeframe: Annotated[str, Query(pattern="^(15m|1h|4h|1d)$")] = "15m",
+    months: Annotated[int, Query()] = 2,
+    start: Annotated[int | None, Query(ge=0)] = None,
+    end: Annotated[int | None, Query(ge=0)] = None,
+    studies: Annotated[list[str] | None, Query(max_length=12)] = None,
+) -> dict[str, Any]:
+    """Preview an exact cached execution range. No provider requests are made."""
+    tf = _timeframe(timeframe)
+    try:
+        if (start is None) != (end is None):
+            raise ValueError("Supply both start and end, or a supported month period")
+        window = (
+            DatasetWindow(start=start, end=end)
+            if start is not None and end is not None
+            else month_window(months, tf, now=int(time.time()))
+        )
+        description, bars = describe_dataset(
+            connection, _bare_pool_id(pool_id), tf, window, now=int(time.time())
+        )
+    except ValueError as exc:
+        raise ApiError(422, "invalid_dataset", str(exc)) from exc
+    outputs = []
+    for request in studies or []:
+        try:
+            if len(request) > 1500:
+                raise ValueError("Indicator preview request is too large")
+            selection = json.loads(request)
+            name = selection["name"]
+            spec = get_indicator(name)
+            params = resolve_params(spec, selection["params"])
+            values = implementation_for(spec).batch(bars, params)
+            component = selection.get("component") or spec.outputs[0]
+            if component not in values:
+                raise ValueError("Unknown indicator output")
+            outputs.append(
+                {
+                    "id": request,
+                    "name": name,
+                    "period": params.get("period", 1),
+                    "component": component,
+                    "values": values[component],
+                }
+            )
+        except (
+            ValueError,
+            TypeError,
+            KeyError,
+            AttributeError,
+            OverflowError,
+            RecursionError,
+        ) as exc:
+            raise ApiError(
+                422, "invalid_indicator", "Choose valid registered indicator parameters and output."
+            ) from exc
+    return {
+        "dataset": description,
+        "indicators": outputs,
+        "candles": [
+            {
+                "ts": bar.ts,
+                "o": bar.o,
+                "h": bar.h,
+                "l": bar.l,
+                "c": bar.c,
+                "v": bar.v,
+                "flags": bar.flags,
+            }
+            for bar in bars
+        ],
+    }
+
+
 def _bare_pool_id(pool_id: str) -> str:
     return pool_id[len("solana_") :] if pool_id.startswith("solana_") else pool_id
 
 
 _POOL_SEARCH_SQL = """
 WITH matched AS (
-    SELECT p.pool_id, (
+    SELECT p.pool_id,
+      CASE WHEN upper(COALESCE(json_extract(p.meta_json, '$.base_symbol'), ''))
+        IN ('USDC','USDT','DAI','USDS','USD1','PYUSD','USDE','FDUSD','TUSD','FRAX','EURC')
+        THEN 1 ELSE 0 END AS stable_base,
+      COALESCE(json_extract(p.meta_json, '$.volume_h24_usd'), -1) AS rank_volume,
+      COALESCE(json_extract(p.meta_json, '$.reserve_usd'), -1) AS rank_liquidity, (
         SELECT MAX(c.ts) FROM candles c
         WHERE c.pool_id = p.pool_id AND c.tf = :timeframe AND c.ts <= :settled_ts
     ) AS last_ts
@@ -419,7 +504,8 @@ WITH matched AS (
       AND (:dex IS NULL OR p.dex = :dex COLLATE NOCASE)
       AND (:exact IS NULL OR p.pool_id = :exact OR p.address = :exact)
       AND (:query IS NULL OR instr(lower(
-          p.pool_id || ' ' || p.address || ' ' ||
+           p.pool_id || ' ' || p.address || ' ' ||
+           COALESCE(p.dex, '') || ' ' ||
           COALESCE(p.base_token, '') || ' ' || COALESCE(p.quote_token, '') || ' ' ||
           COALESCE(json_extract(p.meta_json, '$.name'), '') || ' ' ||
           COALESCE(json_extract(p.meta_json, '$.base_symbol'), '') || ' ' ||
@@ -432,12 +518,18 @@ WITH matched AS (
        OR (:status = 'alive' AND last_ts >= :threshold)
        OR (:status = 'dead' AND last_ts < :threshold)
 ), page AS (
-    SELECT * FROM filtered ORDER BY pool_id LIMIT :limit OFFSET :offset
+    SELECT * FROM filtered ORDER BY
+      CASE WHEN :ranked THEN stable_base ELSE 0 END,
+      CASE WHEN :ranked THEN rank_volume ELSE 0 END DESC,
+      CASE WHEN :ranked THEN rank_liquidity ELSE 0 END DESC,
+      pool_id LIMIT :limit OFFSET :offset
 )
 SELECT page.pool_id, page.last_ts, counts.total
 FROM (SELECT COUNT(*) AS total FROM filtered) AS counts
 LEFT JOIN page ON 1 = 1
-ORDER BY page.pool_id
+ORDER BY CASE WHEN :ranked THEN page.stable_base ELSE 0 END,
+  CASE WHEN :ranked THEN page.rank_volume ELSE 0 END DESC,
+  CASE WHEN :ranked THEN page.rank_liquidity ELSE 0 END DESC, page.pool_id
 """
 
 
@@ -451,6 +543,7 @@ def _pool_page(
     status: str | None = None,
     limit: int = 500,
     offset: int = 0,
+    ranked: bool = False,
 ) -> tuple[list[dict[str, Any]], int]:
     now = int(time.time())
     threshold = now - ACTIVE_WITHIN_DAYS * 86_400
@@ -467,6 +560,7 @@ def _pool_page(
         "threshold": threshold,
         "limit": limit,
         "offset": offset,
+        "ranked": ranked,
     }
     selected = connection.execute(_POOL_SEARCH_SQL, params).fetchall()
     total = int(selected[0]["total"])

@@ -13,6 +13,7 @@ prefers to poll. There is no job queue to restart, lose or half-fill.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import time
@@ -20,7 +21,6 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, Query, Request
 
-from strategy_lab.api.auth import signed_in
 from strategy_lab.api.build import (
     allocation_for,
     costs_for,
@@ -30,15 +30,18 @@ from strategy_lab.api.build import (
 )
 from strategy_lab.api.deps import CacheDep, ConnectionDep, SettingsDep, StoreDep
 from strategy_lab.api.errors import ApiError
+from strategy_lab.api.run_access import GUEST_COOKIE_NAME, run_identity
 from strategy_lab.api.schemas import CreateRunRequest
 from strategy_lab.api.strategies import _mutation_guard
 from strategy_lab.engine.loop import PoolSpec
 from strategy_lab.engine.manifest import Manifest, risk_config_from_document
+from strategy_lab.engine.replay_inputs import DataOrigin
 from strategy_lab.engine.report import equity_csv_from_payload, trades_csv_from_payload
 from strategy_lab.engine.reproduce import reproduce_run
 from strategy_lab.engine.runner import portfolio_run, single_pool_run
 from strategy_lab.engine.runstore import RunRow, StoredRun
 from strategy_lab.ingest.cache import CandleCache
+from strategy_lab.ingest.datasets import describe_dataset
 from strategy_lab.strategy.schema import Strategy
 from strategy_lab.timeframes import Timeframe
 
@@ -50,10 +53,11 @@ def _authorise_run(request: Request, connection: ConnectionDep, settings: Settin
     if run_id is None:
         return
     row = connection.execute("SELECT owner FROM runs WHERE id = ?", (run_id,)).fetchone()
+    identity = run_identity(request, connection)
     if row is None or (
         row["owner"] is not None
         and run_id not in settings.replay_public_run_ids
-        and row["owner"] != signed_in(request, connection)
+        and row["owner"] != (identity.owner if identity else None)
     ):
         raise ApiError(404, "not_found", "No accessible run was found.")
 
@@ -138,8 +142,9 @@ def create_run(
     x_strategy_csrf: Annotated[str | None, Header(alias="X-Strategy-CSRF")] = None,
 ) -> dict[str, Any]:
     """Run a strategy over cached bars and record it."""
-    owner = signed_in(http_request, connection)
-    if owner is not None:
+    identity = run_identity(http_request, connection)
+    owner = identity.owner if identity else None
+    if owner is not None or GUEST_COOKIE_NAME in http_request.cookies:
         _mutation_guard(http_request, connection, settings, x_strategy_csrf)
     risk = risk_config_for(request)
     costs = costs_for(request)
@@ -150,10 +155,85 @@ def create_run(
             pool_ids=request.pool_ids,
             timeframe=request.strategy.base_timeframe,
             cache=cache,
+            start=request.dataset.start if request.dataset else None,
+            end=request.dataset.end if request.dataset else None,
         )
     except (ValueError, TypeError, OverflowError) as exc:
         raise _invalid_cached_candles() from exc
     _validate_cached_bars(specs, request.strategy.base_timeframe, connection, now=int(time.time()))
+
+    datasets: dict[str, Any] | None = None
+    origin: DataOrigin = "unknown"
+    if request.dataset is not None:
+        datasets = {}
+        for spec in specs:
+            try:
+                description, snapshot = describe_dataset(
+                    connection,
+                    spec.pool_id,
+                    request.strategy.base_timeframe,
+                    request.dataset,
+                    now=int(time.time()),
+                )
+            except ValueError as exc:
+                raise ApiError(422, "invalid_dataset", str(exc)) from exc
+            if tuple(snapshot) != spec.candles:
+                raise ApiError(409, "dataset_changed", "History changed during validation. Retry.")
+            if description["provider"] != "coingecko":
+                raise ApiError(
+                    422, "unverified_history", "Load verified CoinGecko history before running."
+                )
+            if len(snapshot) < 60:
+                raise ApiError(
+                    422, "insufficient_history", "At least 60 validated candles are required."
+                )
+            from strategy_lab.strategy.compile import compile_strategy
+
+            compiled = compile_strategy(request.strategy, snapshot)
+            signals = [request.strategy.entry]
+            if request.strategy.short_entry is not None:
+                signals.append(request.strategy.short_entry)
+            if request.strategy.exit is not None:
+                signals.append(request.strategy.exit)
+            signals_ready = all(
+                any(
+                    compiled.evaluator.evaluate(signal, index) is not None
+                    for index in range(max(0, len(snapshot) - 1))
+                )
+                for signal in signals
+            )
+            if not signals_ready:
+                raise ApiError(
+                    422,
+                    "insufficient_warmup",
+                    "History does not warm up every signal rule with a following execution candle.",
+                )
+            if request.dataset.fingerprint is not None and (
+                len(specs) != 1 or description["fingerprint"] != request.dataset.fingerprint
+            ):
+                raise ApiError(
+                    409,
+                    "dataset_changed",
+                    "Dataset changed since preview. Reload it before running.",
+                )
+            if not description["coverage_complete"] and not request.dataset.allow_partial:
+                raise ApiError(
+                    422,
+                    "partial_history",
+                    "History is not fully cached. Seed it or explicitly accept partial history.",
+                )
+            if not request.dataset.allow_partial and (
+                description["actual_start"] != request.dataset.start
+                or description["actual_end"] != request.dataset.end
+            ):
+                raise ApiError(
+                    422,
+                    "insufficient_history_range",
+                    "Available candles do not span the requested period. Choose a supported range.",
+                )
+            datasets[spec.pool_id] = description
+        if all(item["provider"] == "coingecko" for item in datasets.values()):
+            origin = "coingecko"
 
     try:
         if len(specs) == 1:
@@ -170,6 +250,8 @@ def create_run(
                 split=split,
                 label=request.label,
                 owner=owner,
+                datasets=datasets,
+                data_origin=origin,
             )
         else:
             outcome = portfolio_run(
@@ -183,6 +265,8 @@ def create_run(
                 split=split,
                 label=request.label,
                 owner=owner,
+                datasets=datasets,
+                data_origin=origin,
             )
     except ValueError as exc:
         raise ApiError(422, "run_refused", f"The engine refused this run: {exc}") from exc
@@ -233,6 +317,34 @@ def _validate_cached_bars(
             previous = bar.ts
 
 
+@router.get("/{run_id}/dataset")
+def run_dataset(run_id: str, store: StoreDep) -> dict[str, Any]:
+    stored = _require(store, run_id)
+    descriptions = stored.manifest.validation.get("datasets")
+    if not isinstance(descriptions, dict) or len(descriptions) != 1:
+        raise ApiError(
+            404, "no_dataset", "This legacy or portfolio run has no single frozen dataset."
+        )
+    pool_id, description = next(iter(descriptions.items()))
+    bars = store.dataset_candles(run_id, pool_id)
+    if bars is None:
+        raise ApiError(409, "dataset_missing", "The frozen dataset is unavailable.")
+    from dataclasses import asdict
+
+    rows = [asdict(bar) for bar in bars]
+    digest = hashlib.sha256(
+        json.dumps(
+            rows,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode()
+    ).hexdigest()
+    if digest != description["content_hash"]:
+        raise ApiError(409, "dataset_changed", "The frozen dataset failed its integrity check.")
+    return {"dataset": description, "candles": rows, "indicators": []}
+
+
 @router.get("")
 def list_runs(
     store: StoreDep,
@@ -243,10 +355,11 @@ def list_runs(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> dict[str, Any]:
+    identity = run_identity(request, connection)
     rows = store.list_rows(
         limit=limit,
         offset=offset,
-        owner_filter=signed_in(request, connection),
+        owner_filter=identity.owner if identity else None,
         public_run_ids=settings.replay_public_run_ids,
     )
     by_pools = cache.universe_id_by_pool_set()

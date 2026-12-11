@@ -56,6 +56,7 @@ def result_payload(result: BacktestResult) -> dict[str, Any]:
         "engine_version": result.engine_version,
         "base_timeframe": result.base_timeframe.value,
         "initial_equity_usd": result.initial_equity_usd,
+        "net_pnl_usd": result.metrics.final_equity_usd - result.initial_equity_usd,
         "result_hash": result.result_hash(),
         "bars": result.bars,
         "bars_in_market": result.bars_in_market,

@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { cookies } from "next/headers";
 import type { z } from "zod";
+import { DatasetPreviewSchema } from "@/lib/contract/dataset";
 import { completeCandleRows } from "@/lib/lab/candles";
 import { secondsOfTimeframeLabel } from "@/lib/lab/timeframes";
 
@@ -166,8 +167,12 @@ async function apiFetch<Schema extends z.ZodType>(
   }
   const forwardedHeaders = new Headers(init?.headers);
   if ((route === "/api/runs" || route.startsWith("/api/runs/")) && !forwardedHeaders.has("cookie")) {
-    const session = (await cookies()).get("sslab_session");
-    if (session !== undefined) headers.cookie = `sslab_session=${encodeURIComponent(session.value)}`;
+    const jar = await cookies();
+    const values = ["sslab_session", "sslab_strategy_guest"].flatMap((name) => {
+      const value = jar.get(name)?.value;
+      return value === undefined ? [] : [`${name}=${encodeURIComponent(value)}`];
+    });
+    if (values.length) headers.cookie = values.join("; ");
   }
   try {
     response = await fetch(`${API_BASE_URL}${route}`, {
@@ -460,9 +465,12 @@ export async function listUniverses() {
   };
 }
 
-export async function getPools() {
+export async function getPools(query?: { q?: string; ranked?: boolean }) {
   if (MODE === "live") {
-    return apiFetch("/api/pools", PoolsDocumentSchema);
+    const params = new URLSearchParams();
+    if (query?.q) params.set("q", query.q);
+    if (query?.ranked) params.set("ranked", "true");
+    return apiFetch(`/api/pools${params.size ? `?${params}` : ""}`, PoolsDocumentSchema);
   }
   return readFixture("pools.json", PoolsDocumentSchema);
 }
@@ -519,6 +527,15 @@ export async function getIndicators() {
     return apiFetch("/api/indicators", IndicatorCatalogueSchema);
   }
   return readFixture("indicators.json", IndicatorCatalogueSchema);
+}
+
+export async function getDataset(poolId: string, query: URLSearchParams) {
+  if (MODE !== "live") throw new FixtureUnavailableError("Dataset validation requires the real data service, not example runs.");
+  return apiFetch(`/api/pools/${encodeURIComponent(poolId)}/dataset?${query.toString()}`, DatasetPreviewSchema);
+}
+
+export async function getRunDataset(runId: string) {
+  return apiFetch(`/api/runs/${encodeURIComponent(runId)}/dataset`, DatasetPreviewSchema);
 }
 
 export async function getRiskPresets() {

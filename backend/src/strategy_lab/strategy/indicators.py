@@ -393,3 +393,177 @@ def vwap(
         if vol_sum > 0.0:
             out[index] = pv_sum / vol_sum
     return out
+
+
+def wma(values: Sequence[float], period: int = 20) -> Series:
+    """Linearly weighted moving average.
+
+    The most recent bar in the window carries weight `period` and the oldest
+    carries weight 1, so the denominator is `period * (period + 1) / 2`. There
+    is no smoothing state and therefore no seed choice to disagree about.
+    """
+    _require_period(period)
+    out: Series = [None] * len(values)
+    if len(values) < period:
+        return out
+
+    denominator = period * (period + 1) / 2.0
+    for index in range(period - 1, len(values)):
+        weighted = 0.0
+        for offset in range(period):
+            weighted += values[index - period + 1 + offset] * (offset + 1)
+        out[index] = weighted / denominator
+    return out
+
+
+def roc(values: Sequence[float], period: int = 1) -> Series:
+    """Rate of change over `period` bars, in percent.
+
+    `(value[i] / value[i - period] - 1) * 100`, the same comparison as `returns`
+    expressed as a percentage for rules that read thresholds such as 5 percent.
+    A zero base price has no defined change, so that bar is `None`.
+    """
+    _require_period(period)
+    out: Series = [None] * len(values)
+    for index in range(period, len(values)):
+        previous = values[index - period]
+        if previous != 0.0:
+            out[index] = (values[index] / previous - 1.0) * 100.0
+    return out
+
+
+def obv(closes: Sequence[float], volumes: Sequence[float]) -> Series:
+    """On-balance volume, cumulative from the first close change.
+
+    The line starts at bar 1. Publishing an anchor value at bar 0 would be a
+    level carrying no sign, and this engine does not publish numbers the market
+    did not produce. A flat close adds nothing and zero volume adds nothing, so
+    a dead pool's line stays flat rather than jumping on a zero-volume bar.
+    """
+    _require_same_length(closes, volumes)
+    out: Series = [None] * len(closes)
+    if len(closes) < 2:
+        return out
+
+    cumulative = 0.0
+    for index in range(1, len(closes)):
+        if closes[index] > closes[index - 1]:
+            cumulative += volumes[index]
+        elif closes[index] < closes[index - 1]:
+            cumulative -= volumes[index]
+        out[index] = cumulative
+    return out
+
+
+def _mfi_from_flows(positive: float, negative: float) -> float:
+    if negative == 0.0:
+        # No negative flow at all. A flat window is neutral; a one-sided up
+        # window reads fully overbought. This matches the RSI convention.
+        return 100.0 if positive > 0.0 else 50.0
+    return 100.0 - 100.0 / (1.0 + positive / negative)
+
+
+def mfi(
+    highs: Sequence[float],
+    lows: Sequence[float],
+    closes: Sequence[float],
+    volumes: Sequence[float],
+    period: int = 14,
+) -> Series:
+    """Money Flow Index over the typical price (H + L + C) / 3.
+
+    Each bar's raw money flow is typical price times volume, assigned to the
+    positive side when the typical price rose, the negative side when it fell,
+    and to neither when it was unchanged. The window is a simple rolling sum of
+    the last `period` flows, so the first value lands at index `period`.
+
+    Zero denominators: a window with no negative flow reads 100 when positive
+    flow exists and 50 when both sides are zero (a flat or zero-volume pool).
+    """
+    _require_period(period)
+    _require_same_length(highs, lows, closes, volumes)
+    out: Series = [None] * len(closes)
+    if len(closes) <= period:
+        return out
+
+    typical = [(highs[i] + lows[i] + closes[i]) / 3.0 for i in range(len(closes))]
+    raw = [typical[i] * volumes[i] for i in range(len(closes))]
+    for index in range(period, len(closes)):
+        positive = 0.0
+        negative = 0.0
+        for offset in range(index - period + 1, index + 1):
+            if typical[offset] > typical[offset - 1]:
+                positive += raw[offset]
+            elif typical[offset] < typical[offset - 1]:
+                negative += raw[offset]
+        out[index] = _mfi_from_flows(positive, negative)
+    return out
+
+
+def cmf(
+    highs: Sequence[float],
+    lows: Sequence[float],
+    closes: Sequence[float],
+    volumes: Sequence[float],
+    period: int = 20,
+) -> Series:
+    """Chaikin Money Flow: window money-flow volume over window volume.
+
+    A bar's money-flow volume is `(2c - h - l) / (h - l) * v`, which lies in
+    `[-v, v]` and measures where the close sits inside the bar's range. A bar
+    with no range contributes zero flow but still counts its volume, so a quiet
+    pool reads zero pressure instead of dividing by zero. A window whose total
+    volume is zero has no defined pressure and is `None`.
+    """
+    _require_period(period)
+    _require_same_length(highs, lows, closes, volumes)
+    out: Series = [None] * len(closes)
+    if len(closes) < period:
+        return out
+
+    for index in range(period - 1, len(closes)):
+        flow = 0.0
+        total = 0.0
+        for offset in range(index - period + 1, index + 1):
+            high = highs[offset]
+            low = lows[offset]
+            volume = volumes[offset]
+            total += volume
+            if high > low:
+                flow += (2.0 * closes[offset] - high - low) / (high - low) * volume
+        if total > 0.0:
+            out[index] = flow / total
+    return out
+
+
+def realised_vol(values: Sequence[float], period: int = 20) -> Series:
+    """Population standard deviation of simple returns over `period` bars.
+
+    The figure is per bar and deliberately not annualised: the function is not
+    told the timeframe, so annualising here would invent a number. Multiply by
+    the square root of bars per year outside the engine when a report needs an
+    annual figure.
+
+    A window containing a zero base price has no defined return, so the whole
+    window is `None` rather than a window quietly shortened by one bar. A flat
+    series has a defined deviation of zero.
+    """
+    _require_period(period)
+    out: Series = [None] * len(values)
+    if len(values) <= period:
+        return out
+
+    for index in range(period, len(values)):
+        window: list[float] = []
+        for offset in range(index - period + 1, index + 1):
+            base = values[offset - 1]
+            if base == 0.0:
+                window = []
+                break
+            window.append(values[offset] / base - 1.0)
+        if not window:
+            continue
+        mean = sum(window) / period
+        variance = sum((value - mean) ** 2 for value in window) / period
+        out[index] = math.sqrt(variance)
+    return out

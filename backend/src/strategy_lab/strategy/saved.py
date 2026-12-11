@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 import secrets
 import sqlite3
 import time
@@ -23,6 +24,10 @@ MAX_LIST_LIMIT = 100
 MAX_SAVED_STRATEGIES = 100
 MAX_TOTAL_DOCUMENT_BYTES = 4 * 1024 * 1024
 
+BUILDER_SCHEMA = "builder/v1"
+MAX_BUILDER_BYTES = 32 * 1024
+MAX_BUILDER_DEPTH = 64
+
 
 class SavedStrategy(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -34,6 +39,7 @@ class SavedStrategy(BaseModel):
     created_at: int = Field(ge=0)
     updated_at: int = Field(ge=0)
     archived_at: int | None = Field(default=None, ge=0)
+    builder: dict[str, Any] | None = None
 
 
 class SavedStrategiesError(RuntimeError):
@@ -91,6 +97,82 @@ def parse_document(document: object) -> tuple[Strategy, dict[str, Any]]:
             "strategy_too_large", "The strategy document exceeds 256 KB.", 413
         )
     return strategy, canonical
+
+
+def _refuse_builder(message: str, path: str = "builder") -> NoReturn:
+    raise SavedStrategiesError(
+        "invalid_builder",
+        message,
+        422,
+        [{"path": path, "message": message}],
+    )
+
+
+def _check_json_value(value: object, path: str, depth: int) -> None:
+    """Accept only the JSON value types a browser can round-trip.
+
+    Bytes, tuples, sets and non-finite floats reach the store when a caller builds
+    the payload in Python, and `json.dumps` would quietly coerce or emit some of
+    them. A builder that cannot be read back unchanged is refused here instead.
+    """
+    if depth > MAX_BUILDER_DEPTH:
+        _refuse_builder("The builder payload is nested too deeply.", path)
+    if value is None or isinstance(value, (str, bool)):
+        return
+    if isinstance(value, int):
+        return
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            _refuse_builder("The builder payload contains a value that is not finite.", path)
+        return
+    if isinstance(value, list):
+        for index, item in enumerate(value):
+            _check_json_value(item, f"{path}[{index}]", depth + 1)
+        return
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if not isinstance(key, str):
+                _refuse_builder("The builder payload has a key that is not text.", path)
+            _check_json_value(item, f"{path}.{key}" if path else key, depth + 1)
+        return
+    _refuse_builder("The builder payload holds a value that is not plain JSON.", path)
+
+
+def parse_builder(builder: object) -> tuple[dict[str, Any], str]:
+    """Validate one versioned builder payload and return it with its JSON text.
+
+    The builder carries the rule-builder screen state and the run settings the
+    screen showed. It is stored beside the strategy document and never inside it,
+    so changing a form never changes the strategy hash of a historical run.
+    """
+    if not isinstance(builder, dict):
+        _refuse_builder("The builder payload must be a JSON object.")
+    if builder.get("schema") != BUILDER_SCHEMA:
+        _refuse_builder(
+            f"The builder payload must declare schema {BUILDER_SCHEMA}.", "builder.schema"
+        )
+    _check_json_value(builder, "builder", 0)
+    try:
+        encoded = json.dumps(
+            builder, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False
+        )
+    except (TypeError, ValueError) as exc:
+        raise SavedStrategiesError(
+            "invalid_builder", "The builder payload is not plain JSON.", 422
+        ) from exc
+    if len(encoded.encode("utf-8")) > MAX_BUILDER_BYTES:
+        raise SavedStrategiesError("builder_too_large", "The builder payload exceeds 32 KB.", 413)
+    return json.loads(encoded), encoded
+
+
+def _decode_builder(raw: object) -> dict[str, Any] | None:
+    """Read a stored payload back, failing closed on anything hand-edited."""
+    if raw is None:
+        return None
+    builder, encoded = parse_builder(json.loads(str(raw)))
+    if encoded != str(raw):
+        raise ValueError("stored builder payload is not canonical")
+    return builder
 
 
 class GuestSession:
@@ -172,8 +254,16 @@ class SavedStrategyStore:
         ).fetchone()
         return None if row is None else self._read_row(row)
 
-    def create(self, owner: str, document: object, *, now: int | None = None) -> SavedStrategy:
+    def create(
+        self,
+        owner: str,
+        document: object,
+        *,
+        builder: object | None = None,
+        now: int | None = None,
+    ) -> SavedStrategy:
         strategy, canonical = parse_document(document)
+        encoded_builder = None if builder is None else parse_builder(builder)[1]
         timestamp = int(time.time()) if now is None else now
         strategy_id = uuid.uuid4().hex
         encoded = json.dumps(canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
@@ -183,9 +273,17 @@ class SavedStrategyStore:
             self._db.execute(
                 "INSERT INTO saved_strategies "
                 "(id, owner, document_json, strategy_hash, revision, created_at, updated_at, "
-                "archived_at) "
-                "VALUES (?, ?, ?, ?, 1, ?, ?, NULL)",
-                (strategy_id, owner, encoded, strategy.strategy_hash(), timestamp, timestamp),
+                "archived_at, builder_json) "
+                "VALUES (?, ?, ?, ?, 1, ?, ?, NULL, ?)",
+                (
+                    strategy_id,
+                    owner,
+                    encoded,
+                    strategy.strategy_hash(),
+                    timestamp,
+                    timestamp,
+                    encoded_builder,
+                ),
             )
             saved = self.get(owner, strategy_id)
             if saved is None:
@@ -199,15 +297,27 @@ class SavedStrategyStore:
         *,
         expected_revision: int,
         document: object | None = None,
+        builder: object | None = None,
         archived: bool | None = None,
         now: int | None = None,
     ) -> SavedStrategy:
-        if document is None and archived is None:
-            raise SavedStrategiesError("empty_update", "Provide a document or archived value.", 422)
+        """Change the fields supplied, and nothing else.
+
+        `builder` replaces the stored payload whole. An omitted or `null` builder
+        leaves the stored payload untouched, the same rule the document follows,
+        so a screen that edits only the document cannot drop the builder state.
+        A builder-only save still bumps the revision, so a stale screen cannot
+        overwrite a newer draft.
+        """
+        if document is None and builder is None and archived is None:
+            raise SavedStrategiesError(
+                "empty_update", "Provide a document, builder or archived value.", 422
+            )
         strategy: Strategy | None = None
         canonical: dict[str, Any] | None = None
         if document is not None:
             strategy, canonical = parse_document(document)
+        encoded_builder = None if builder is None else parse_builder(builder)[1]
         timestamp = int(time.time()) if now is None else now
         encoded_document = (
             None
@@ -233,6 +343,7 @@ class SavedStrategyStore:
                 "UPDATE saved_strategies SET updated_at = ?, revision = revision + 1, "
                 "document_json = COALESCE(?, document_json), "
                 "strategy_hash = COALESCE(?, strategy_hash), "
+                "builder_json = COALESCE(?, builder_json), "
                 "archived_at = CASE WHEN ? IS NULL THEN archived_at "
                 "WHEN ? = 1 THEN COALESCE(archived_at, ?) ELSE NULL END "
                 "WHERE id = ? AND owner = ? AND revision = ?",
@@ -240,6 +351,7 @@ class SavedStrategyStore:
                     timestamp,
                     encoded_document,
                     digest,
+                    encoded_builder,
                     archived_value,
                     archived_value,
                     timestamp,
@@ -323,6 +435,7 @@ class SavedStrategyStore:
                 created_at=int(row["created_at"]),
                 updated_at=int(row["updated_at"]),
                 archived_at=None if row["archived_at"] is None else int(row["archived_at"]),
+                builder=_decode_builder(row["builder_json"]),
             )
         except (
             ValueError,

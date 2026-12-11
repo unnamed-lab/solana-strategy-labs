@@ -83,6 +83,11 @@ def _detail(spec: IndicatorSpec) -> list[str]:
                 f"| {_bounds(param)} | {param.doc or 'n/a'} |"
             )
     else:
+        try:
+            warmup = warmup_bars(spec, {})
+            lines.append(f"- Warm-up at the probe parameters: {warmup} bar(s)")
+        except ValueError:
+            lines.append("- Warm-up: not declared")
         lines.append("- Parameters: none")
 
     audit = spec.audit.get("passed")

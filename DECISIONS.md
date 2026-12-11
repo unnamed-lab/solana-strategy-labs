@@ -3,6 +3,35 @@
 One line each. A new dependency or a changed assumption gets an entry here the
 day it happens.
 
+## AI strategy workflow, 11 December 2026
+
+- Python `Strategy` and the indicator registry remain authoritative. Generate
+  the AI specification and drift-test it. No second engine, new dependency or
+  database migration is needed for this slice.
+- Risk and execution costs remain separate run assumptions. AI/import changes
+  rules only, after explicit review. Unrepresentable logic is refused, not
+  flattened. Flat ANY joins the existing visual ALL control.
+- AI requests go directly from browser to the approved provider. Hosted endpoints
+  stay pinned; other OpenAI-compatible hosts require Custom. No backend AI proxy,
+  automatic save/run or telemetry. Messages remain memory-only.
+- Optional persistence uses AES-GCM with random non-extractable 256-bit keys and
+  fresh 96-bit nonces in IndexedDB. Both key and ciphertext live in the browser
+  profile. This is not an XSS/profile-theft defence, passphrase lock or recovery
+  mechanism. No credential localStorage writes.
+- This slice is non-streaming, bounded and cancellable. Constrained JSON output
+  and persistent version history are follow-ups, not claimed delivery.
+- A credential posted in chat is exposed: advise rotation and test only with a
+  replacement entered directly in the browser. Never reproduce it in source,
+  commands, screenshots, logs or verification notes.
+- User-authorised live tests load the dedicated AI_TEST_API_KEY from ignored
+  web/.env.local without displaying it. Xingchi browser requests were unreadable
+  and preflight returned 403 without CORS permission; do not proxy or disable
+  browser security. Do not infer key validity from a preflight failure.
+- Explicit live retry confirmed Xingchi has retired Chat Completions and rejects
+  Responses access from scripts, SDKs and third-party chat clients. Respect this
+  provider policy: no approved-client impersonation or proxy workaround. Responses
+  support alone cannot make this host compatible with the browser-direct Copilot.
+
 ## Stack
 
 1. Python 3.13 for the data layer, engine, risk engine, paper loop and API; Next.js for the web app. The build doc wins over the older all-TypeScript plan, chosen deliberately on 2 Dec.

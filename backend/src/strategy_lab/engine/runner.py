@@ -105,6 +105,7 @@ def single_pool_run(
     nonce: str | None = None,
     record_replay: bool = True,
     data_origin: DataOrigin = "unknown",
+    datasets: dict[str, Any] | None = None,
 ) -> RunOutcome:
     """Run one pool over the bars given, record the outcome, return it."""
     if not candles:
@@ -158,6 +159,7 @@ def single_pool_run(
         code_state=code_state,
         clock=clock,
         nonce=nonce,
+        datasets=datasets,
     )
 
 
@@ -180,6 +182,7 @@ def portfolio_run(
     nonce: str | None = None,
     record_replay: bool = True,
     data_origin: DataOrigin = "unknown",
+    datasets: dict[str, Any] | None = None,
 ) -> RunOutcome:
     """Run several pools on one timeline and one cash account."""
     specs = tuple(pools)
@@ -238,6 +241,7 @@ def portfolio_run(
         code_state=code_state,
         clock=clock,
         nonce=nonce,
+        datasets=datasets,
     )
 
 
@@ -264,6 +268,7 @@ def _record(
     code_state: tuple[str | None, bool] | None,
     clock: Callable[[], int] | None,
     nonce: str | None,
+    datasets: dict[str, Any] | None = None,
 ) -> RunOutcome:
     now = clock or (lambda: int(time.time()))
     quality = {pool_id: candle_quality(bars, timeframe) for pool_id, bars in bars_by_pool.items()}
@@ -307,6 +312,7 @@ def _record(
             "candles": quality,
             "splits": split.document(),
             "cost_sensitivity": {"multipliers": [row.multiplier for row in rows]},
+            **({"datasets": datasets} if datasets is not None else {}),
         },
         api_calls=api_calls,
         result_hash=result.result_hash(),
@@ -333,6 +339,7 @@ def _record(
             else None
         ),
         replay_unavailable_reason=replay_reason,
+        dataset_candles=bars_by_pool if datasets is not None else None,
     )
     return RunOutcome(
         run_id=run_id,

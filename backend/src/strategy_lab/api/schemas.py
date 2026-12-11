@@ -16,6 +16,7 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from strategy_lab.ingest.datasets import DatasetWindow
 from strategy_lab.strategy.schema import Strategy
 
 __all__ = [
@@ -99,6 +100,7 @@ class CreateRunRequest(BaseModel):
     costs: dict[str, Any] | None = None
     split: SplitRequest | None = None
     label: str | None = Field(default=None, max_length=120)
+    dataset: DatasetWindow | None = None
 
 
 class PaperCreateRequest(BaseModel):

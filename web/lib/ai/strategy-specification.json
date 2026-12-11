@@ -1,0 +1,1678 @@
+{
+  "examples": {
+    "invalid": [
+      {
+        "document": {
+          "baseTimeframe": "1h",
+          "entry": {
+            "all": [
+              {
+                "all": null,
+                "any": null,
+                "lag": 0,
+                "left": {
+                  "price": "close"
+                },
+                "not": null,
+                "op": "crossesAbove",
+                "right": {
+                  "component": null,
+                  "deviations": null,
+                  "fast": null,
+                  "ind": "ema",
+                  "period": 20,
+                  "signal": null,
+                  "slow": null,
+                  "smoothing": null,
+                  "tf": "1h"
+                },
+                "upper": null
+              }
+            ],
+            "any": null,
+            "lag": 0,
+            "left": null,
+            "not": null,
+            "op": null,
+            "right": null,
+            "upper": null
+          },
+          "exit": {
+            "all": [
+              {
+                "all": null,
+                "any": null,
+                "lag": 0,
+                "left": {
+                  "price": "close"
+                },
+                "not": null,
+                "op": "<",
+                "right": 1.0,
+                "upper": null
+              }
+            ],
+            "any": null,
+            "lag": 0,
+            "left": null,
+            "not": null,
+            "op": null,
+            "right": null,
+            "upper": null
+          },
+          "name": "EMA crossover hypothesis",
+          "schema": "strategy/v1",
+          "shortEntry": null,
+          "sizing": {
+            "pct": 0.25,
+            "type": "riskPct"
+          },
+          "stops": {},
+          "version": "1.0.0"
+        },
+        "expected_errors": [
+          {
+            "message": "riskPct sizing needs a stop loss: without a stop there is no distance to size the risk against",
+            "path": ""
+          }
+        ]
+      },
+      {
+        "document": {
+          "baseTimeframe": "1h",
+          "entry": {
+            "left": {
+              "price": "close"
+            },
+            "op": "execute",
+            "right": 0
+          },
+          "exit": {
+            "all": [
+              {
+                "all": null,
+                "any": null,
+                "lag": 0,
+                "left": {
+                  "price": "close"
+                },
+                "not": null,
+                "op": "<",
+                "right": 1.0,
+                "upper": null
+              }
+            ],
+            "any": null,
+            "lag": 0,
+            "left": null,
+            "not": null,
+            "op": null,
+            "right": null,
+            "upper": null
+          },
+          "name": "EMA crossover hypothesis",
+          "schema": "strategy/v1",
+          "shortEntry": null,
+          "sizing": {
+            "pct": 0.25,
+            "type": "riskPct"
+          },
+          "stops": {
+            "maxHoldBars": 96,
+            "stopLoss": {
+              "pct": 3.0,
+              "type": "percent"
+            },
+            "takeProfit": {
+              "r": 2.0,
+              "type": "rMultiple"
+            },
+            "trailing": null
+          },
+          "version": "1.0.0"
+        },
+        "expected_errors": [
+          {
+            "message": "Input should be '>', '<', '>=', '<=', 'crossesAbove', 'crossesBelow' or 'between'",
+            "path": "entry.op"
+          }
+        ]
+      }
+    ],
+    "valid_unexecuted_hypothesis": {
+      "baseTimeframe": "1h",
+      "entry": {
+        "all": [
+          {
+            "all": null,
+            "any": null,
+            "lag": 0,
+            "left": {
+              "price": "close"
+            },
+            "not": null,
+            "op": "crossesAbove",
+            "right": {
+              "component": null,
+              "deviations": null,
+              "fast": null,
+              "ind": "ema",
+              "period": 20,
+              "signal": null,
+              "slow": null,
+              "smoothing": null,
+              "tf": "1h"
+            },
+            "upper": null
+          }
+        ],
+        "any": null,
+        "lag": 0,
+        "left": null,
+        "not": null,
+        "op": null,
+        "right": null,
+        "upper": null
+      },
+      "exit": {
+        "all": [
+          {
+            "all": null,
+            "any": null,
+            "lag": 0,
+            "left": {
+              "price": "close"
+            },
+            "not": null,
+            "op": "<",
+            "right": 1.0,
+            "upper": null
+          }
+        ],
+        "any": null,
+        "lag": 0,
+        "left": null,
+        "not": null,
+        "op": null,
+        "right": null,
+        "upper": null
+      },
+      "name": "EMA crossover hypothesis",
+      "schema": "strategy/v1",
+      "shortEntry": null,
+      "sizing": {
+        "pct": 0.25,
+        "type": "riskPct"
+      },
+      "stops": {
+        "maxHoldBars": 96,
+        "stopLoss": {
+          "pct": 3.0,
+          "type": "percent"
+        },
+        "takeProfit": {
+          "r": 2.0,
+          "type": "rMultiple"
+        },
+        "trailing": null
+      },
+      "version": "1.0.0"
+    }
+  },
+  "indicators": [
+    {
+      "audit": {
+        "method": "known-answer tests plus the causality probe",
+        "passed": true
+      },
+      "category": "trend",
+      "component_outputs": [
+        "adx",
+        "plus_di",
+        "minus_di"
+      ],
+      "display_name": "Average directional index with DI pair",
+      "inputs": [
+        "high",
+        "low",
+        "close"
+      ],
+      "name": "adx",
+      "origin": "core",
+      "outputs": [
+        "adx",
+        "plus_di",
+        "minus_di"
+      ],
+      "params": [
+        {
+          "default": null,
+          "doc": "Lookback in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "period",
+          "options": null,
+          "step": null,
+          "type": "int"
+        }
+      ],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    },
+    {
+      "audit": {
+        "method": "known-answer tests plus the causality probe",
+        "passed": true
+      },
+      "category": "volatility",
+      "component_outputs": [],
+      "display_name": "Average true range",
+      "inputs": [
+        "high",
+        "low",
+        "close"
+      ],
+      "name": "atr",
+      "origin": "core",
+      "outputs": [
+        "value"
+      ],
+      "params": [
+        {
+          "default": null,
+          "doc": "Lookback in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "period",
+          "options": null,
+          "step": null,
+          "type": "int"
+        }
+      ],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    },
+    {
+      "audit": {
+        "method": "known-answer tests plus the causality probe",
+        "passed": true
+      },
+      "category": "volatility",
+      "component_outputs": [
+        "upper",
+        "middle",
+        "lower"
+      ],
+      "display_name": "Bollinger bands",
+      "inputs": [
+        "close"
+      ],
+      "name": "bbands",
+      "origin": "core",
+      "outputs": [
+        "upper",
+        "middle",
+        "lower"
+      ],
+      "params": [
+        {
+          "default": null,
+          "doc": "Lookback in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "period",
+          "options": null,
+          "step": null,
+          "type": "int"
+        },
+        {
+          "default": 2.0,
+          "doc": "Band width in standard deviations.",
+          "maximum": 10.0,
+          "minimum": 0.1,
+          "name": "deviations",
+          "options": null,
+          "step": 0.1,
+          "type": "float"
+        }
+      ],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    },
+    {
+      "audit": {
+        "method": "known-answer tests plus the causality probe",
+        "passed": true
+      },
+      "category": "volatility",
+      "component_outputs": [],
+      "display_name": "Position inside the Bollinger bands",
+      "inputs": [
+        "close"
+      ],
+      "name": "bollinger_pos",
+      "origin": "core",
+      "outputs": [
+        "pos"
+      ],
+      "params": [
+        {
+          "default": null,
+          "doc": "Lookback in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "period",
+          "options": null,
+          "step": null,
+          "type": "int"
+        },
+        {
+          "default": 2.0,
+          "doc": "Band width in standard deviations.",
+          "maximum": 10.0,
+          "minimum": 0.1,
+          "name": "deviations",
+          "options": null,
+          "step": 0.1,
+          "type": "float"
+        }
+      ],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    },
+    {
+      "audit": {
+        "method": "known-answer tests plus the causality probe",
+        "passed": true
+      },
+      "category": "volume",
+      "component_outputs": [],
+      "display_name": "Chaikin money flow",
+      "inputs": [
+        "high",
+        "low",
+        "close",
+        "volume"
+      ],
+      "name": "cmf",
+      "origin": "core",
+      "outputs": [
+        "value"
+      ],
+      "params": [
+        {
+          "default": null,
+          "doc": "Lookback in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "period",
+          "options": null,
+          "step": null,
+          "type": "int"
+        }
+      ],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    },
+    {
+      "audit": {
+        "method": "known-answer tests plus the causality probe",
+        "passed": true
+      },
+      "category": "trend",
+      "component_outputs": [
+        "upper",
+        "lower"
+      ],
+      "display_name": "Donchian channel",
+      "inputs": [
+        "high",
+        "low"
+      ],
+      "name": "donchian",
+      "origin": "core",
+      "outputs": [
+        "upper",
+        "lower"
+      ],
+      "params": [
+        {
+          "default": null,
+          "doc": "Lookback in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "period",
+          "options": null,
+          "step": null,
+          "type": "int"
+        }
+      ],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    },
+    {
+      "audit": {
+        "method": "known-answer tests plus the causality probe",
+        "passed": true
+      },
+      "category": "trend",
+      "component_outputs": [],
+      "display_name": "Exponential moving average",
+      "inputs": [
+        "close"
+      ],
+      "name": "ema",
+      "origin": "core",
+      "outputs": [
+        "value"
+      ],
+      "params": [
+        {
+          "default": null,
+          "doc": "Lookback in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "period",
+          "options": null,
+          "step": null,
+          "type": "int"
+        }
+      ],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    },
+    {
+      "audit": {
+        "method": "known-answer tests plus the causality probe",
+        "passed": true
+      },
+      "category": "trend",
+      "component_outputs": [],
+      "display_name": "EMA pair state",
+      "inputs": [
+        "close"
+      ],
+      "name": "ema_cross",
+      "origin": "core",
+      "outputs": [
+        "state"
+      ],
+      "params": [
+        {
+          "default": null,
+          "doc": "Fast leg in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "fast",
+          "options": null,
+          "step": null,
+          "type": "int"
+        },
+        {
+          "default": null,
+          "doc": "Slow leg in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "slow",
+          "options": null,
+          "step": null,
+          "type": "int"
+        }
+      ],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    },
+    {
+      "audit": {
+        "method": "known-answer tests plus the causality probe",
+        "passed": true
+      },
+      "category": "trend",
+      "component_outputs": [],
+      "display_name": "EMA slope, percent per bar",
+      "inputs": [
+        "close"
+      ],
+      "name": "ema_slope",
+      "origin": "core",
+      "outputs": [
+        "pct"
+      ],
+      "params": [
+        {
+          "default": null,
+          "doc": "Lookback in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "period",
+          "options": null,
+          "step": null,
+          "type": "int"
+        }
+      ],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    },
+    {
+      "audit": {
+        "method": "known-answer tests plus the causality probe",
+        "passed": true
+      },
+      "category": "trend",
+      "component_outputs": [
+        "line",
+        "signal",
+        "histogram"
+      ],
+      "display_name": "Moving average convergence divergence",
+      "inputs": [
+        "close"
+      ],
+      "name": "macd",
+      "origin": "core",
+      "outputs": [
+        "line",
+        "signal",
+        "histogram"
+      ],
+      "params": [
+        {
+          "default": null,
+          "doc": "Fast leg in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "fast",
+          "options": null,
+          "step": null,
+          "type": "int"
+        },
+        {
+          "default": null,
+          "doc": "Slow leg in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "slow",
+          "options": null,
+          "step": null,
+          "type": "int"
+        },
+        {
+          "default": null,
+          "doc": "Signal smoothing in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "signal",
+          "options": null,
+          "step": null,
+          "type": "int"
+        }
+      ],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    },
+    {
+      "audit": {
+        "method": "known-answer tests plus the causality probe",
+        "passed": true
+      },
+      "category": "volume",
+      "component_outputs": [],
+      "display_name": "Money flow index",
+      "inputs": [
+        "high",
+        "low",
+        "close",
+        "volume"
+      ],
+      "name": "mfi",
+      "origin": "core",
+      "outputs": [
+        "value"
+      ],
+      "params": [
+        {
+          "default": null,
+          "doc": "Lookback in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "period",
+          "options": null,
+          "step": null,
+          "type": "int"
+        }
+      ],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    },
+    {
+      "audit": {
+        "method": "known-answer tests plus the causality probe",
+        "passed": true
+      },
+      "category": "volume",
+      "component_outputs": [],
+      "display_name": "On-balance volume",
+      "inputs": [
+        "close",
+        "volume"
+      ],
+      "name": "obv",
+      "origin": "core",
+      "outputs": [
+        "value"
+      ],
+      "params": [],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    },
+    {
+      "audit": {
+        "method": "known-answer tests plus the causality probe",
+        "passed": true
+      },
+      "category": "volatility",
+      "component_outputs": [],
+      "display_name": "Realised volatility of simple returns",
+      "inputs": [
+        "close"
+      ],
+      "name": "realised_vol",
+      "origin": "core",
+      "outputs": [
+        "value"
+      ],
+      "params": [
+        {
+          "default": null,
+          "doc": "Lookback in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "period",
+          "options": null,
+          "step": null,
+          "type": "int"
+        }
+      ],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    },
+    {
+      "audit": {
+        "method": "known-answer tests plus the causality probe",
+        "passed": true
+      },
+      "category": "context",
+      "component_outputs": [],
+      "display_name": "Simple return over n bars",
+      "inputs": [
+        "close"
+      ],
+      "name": "returns",
+      "origin": "core",
+      "outputs": [
+        "value"
+      ],
+      "params": [
+        {
+          "default": null,
+          "doc": "Lookback in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "period",
+          "options": null,
+          "step": null,
+          "type": "int"
+        }
+      ],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    },
+    {
+      "audit": {
+        "method": "known-answer tests plus the causality probe",
+        "passed": true
+      },
+      "category": "oscillator",
+      "component_outputs": [],
+      "display_name": "Rate of change, percent",
+      "inputs": [
+        "close"
+      ],
+      "name": "roc",
+      "origin": "core",
+      "outputs": [
+        "value"
+      ],
+      "params": [
+        {
+          "default": null,
+          "doc": "Lookback in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "period",
+          "options": null,
+          "step": null,
+          "type": "int"
+        }
+      ],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    },
+    {
+      "audit": {
+        "method": "known-answer tests plus the causality probe",
+        "passed": true
+      },
+      "category": "oscillator",
+      "component_outputs": [],
+      "display_name": "Relative strength index",
+      "inputs": [
+        "close"
+      ],
+      "name": "rsi",
+      "origin": "core",
+      "outputs": [
+        "value"
+      ],
+      "params": [
+        {
+          "default": null,
+          "doc": "Lookback in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "period",
+          "options": null,
+          "step": null,
+          "type": "int"
+        }
+      ],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    },
+    {
+      "audit": {
+        "method": "known-answer tests plus the causality probe",
+        "passed": true
+      },
+      "category": "trend",
+      "component_outputs": [],
+      "display_name": "Simple moving average",
+      "inputs": [
+        "close"
+      ],
+      "name": "sma",
+      "origin": "core",
+      "outputs": [
+        "value"
+      ],
+      "params": [
+        {
+          "default": null,
+          "doc": "Lookback in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "period",
+          "options": null,
+          "step": null,
+          "type": "int"
+        }
+      ],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    },
+    {
+      "audit": {
+        "method": "known-answer tests plus the causality probe",
+        "passed": true
+      },
+      "category": "oscillator",
+      "component_outputs": [
+        "k",
+        "d"
+      ],
+      "display_name": "Stochastic oscillator",
+      "inputs": [
+        "high",
+        "low",
+        "close"
+      ],
+      "name": "stoch",
+      "origin": "core",
+      "outputs": [
+        "k",
+        "d"
+      ],
+      "params": [
+        {
+          "default": null,
+          "doc": "Lookback in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "period",
+          "options": null,
+          "step": null,
+          "type": "int"
+        },
+        {
+          "default": 3,
+          "doc": "Smoothing applied to the raw oscillator.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "smoothing",
+          "options": null,
+          "step": null,
+          "type": "int"
+        }
+      ],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    },
+    {
+      "audit": {
+        "method": "known-answer tests plus the causality probe",
+        "passed": true
+      },
+      "category": "volume",
+      "component_outputs": [],
+      "display_name": "Volume simple moving average",
+      "inputs": [
+        "volume"
+      ],
+      "name": "volSma",
+      "origin": "core",
+      "outputs": [
+        "value"
+      ],
+      "params": [
+        {
+          "default": null,
+          "doc": "Lookback in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "period",
+          "options": null,
+          "step": null,
+          "type": "int"
+        }
+      ],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    },
+    {
+      "audit": {
+        "method": "known-answer tests plus the causality probe",
+        "passed": true
+      },
+      "category": "volume",
+      "component_outputs": [],
+      "display_name": "Volume relative to its own average",
+      "inputs": [
+        "volume"
+      ],
+      "name": "volume_spike",
+      "origin": "core",
+      "outputs": [
+        "ratio"
+      ],
+      "params": [
+        {
+          "default": null,
+          "doc": "Lookback in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "period",
+          "options": null,
+          "step": null,
+          "type": "int"
+        }
+      ],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    },
+    {
+      "audit": {
+        "method": "known-answer tests plus the causality probe",
+        "passed": true
+      },
+      "category": "volume",
+      "component_outputs": [],
+      "display_name": "Rolling volume-weighted average price",
+      "inputs": [
+        "high",
+        "low",
+        "close",
+        "volume"
+      ],
+      "name": "vwap",
+      "origin": "core",
+      "outputs": [
+        "value"
+      ],
+      "params": [
+        {
+          "default": null,
+          "doc": "Lookback in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "period",
+          "options": null,
+          "step": null,
+          "type": "int"
+        }
+      ],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    },
+    {
+      "audit": {
+        "method": "known-answer tests plus the causality probe",
+        "passed": true
+      },
+      "category": "trend",
+      "component_outputs": [],
+      "display_name": "Weighted moving average",
+      "inputs": [
+        "close"
+      ],
+      "name": "wma",
+      "origin": "core",
+      "outputs": [
+        "value"
+      ],
+      "params": [
+        {
+          "default": null,
+          "doc": "Lookback in bars.",
+          "maximum": 1000.0,
+          "minimum": 1.0,
+          "name": "period",
+          "options": null,
+          "step": null,
+          "type": "int"
+        }
+      ],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    }
+  ],
+  "json_schema": {
+    "$defs": {
+      "AtrStop": {
+        "additionalProperties": false,
+        "properties": {
+          "mult": {
+            "exclusiveMinimum": 0,
+            "maximum": 50,
+            "title": "Mult",
+            "type": "number"
+          },
+          "period": {
+            "default": 14,
+            "maximum": 1000,
+            "minimum": 1,
+            "title": "Period",
+            "type": "integer"
+          },
+          "tf": {
+            "$ref": "#/$defs/Timeframe"
+          },
+          "type": {
+            "const": "atr",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "tf",
+          "mult"
+        ],
+        "title": "AtrStop",
+        "type": "object"
+      },
+      "Condition": {
+        "additionalProperties": false,
+        "description": "A comparison, or a group of conditions joined by all, any or not.",
+        "properties": {
+          "all": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/Condition"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "All"
+          },
+          "any": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/Condition"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Any"
+          },
+          "lag": {
+            "default": 0,
+            "maximum": 1000,
+            "minimum": 0,
+            "title": "Lag",
+            "type": "integer"
+          },
+          "left": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/IndicatorRef"
+              },
+              {
+                "$ref": "#/$defs/PriceRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Left"
+          },
+          "not": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Condition"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "op": {
+            "anyOf": [
+              {
+                "enum": [
+                  ">",
+                  "<",
+                  ">=",
+                  "<=",
+                  "crossesAbove",
+                  "crossesBelow",
+                  "between"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Op"
+          },
+          "right": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/IndicatorRef"
+              },
+              {
+                "$ref": "#/$defs/PriceRef"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Right"
+          },
+          "upper": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/IndicatorRef"
+              },
+              {
+                "$ref": "#/$defs/PriceRef"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Upper"
+          }
+        },
+        "title": "Condition",
+        "type": "object"
+      },
+      "FixedUsdSizing": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "fixedUsd",
+            "title": "Type",
+            "type": "string"
+          },
+          "usd": {
+            "exclusiveMinimum": 0,
+            "title": "Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "type",
+          "usd"
+        ],
+        "title": "FixedUsdSizing",
+        "type": "object"
+      },
+      "IndicatorRef": {
+        "additionalProperties": false,
+        "description": "A request for one indicator output, for example `{ind: ema, tf: 1h, period: 20}`.",
+        "properties": {
+          "component": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Component"
+          },
+          "deviations": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "maximum": 10,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Deviations"
+          },
+          "fast": {
+            "anyOf": [
+              {
+                "maximum": 1000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fast"
+          },
+          "ind": {
+            "title": "Ind",
+            "type": "string"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "maximum": 1000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Period"
+          },
+          "signal": {
+            "anyOf": [
+              {
+                "maximum": 1000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Signal"
+          },
+          "slow": {
+            "anyOf": [
+              {
+                "maximum": 1000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Slow"
+          },
+          "smoothing": {
+            "anyOf": [
+              {
+                "maximum": 1000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Smoothing"
+          },
+          "tf": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Timeframe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "ind"
+        ],
+        "title": "IndicatorRef",
+        "type": "object"
+      },
+      "PercentEquitySizing": {
+        "additionalProperties": false,
+        "properties": {
+          "pct": {
+            "exclusiveMinimum": 0,
+            "maximum": 100,
+            "title": "Pct",
+            "type": "number"
+          },
+          "type": {
+            "const": "pctEquity",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "pct"
+        ],
+        "title": "PercentEquitySizing",
+        "type": "object"
+      },
+      "PercentStop": {
+        "additionalProperties": false,
+        "properties": {
+          "pct": {
+            "exclusiveMinimum": 0,
+            "maximum": 100,
+            "title": "Pct",
+            "type": "number"
+          },
+          "type": {
+            "const": "percent",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "pct"
+        ],
+        "title": "PercentStop",
+        "type": "object"
+      },
+      "PriceRef": {
+        "additionalProperties": false,
+        "description": "A raw bar field, for example `{price: close}`.",
+        "properties": {
+          "price": {
+            "enum": [
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume"
+            ],
+            "title": "Price",
+            "type": "string"
+          }
+        },
+        "required": [
+          "price"
+        ],
+        "title": "PriceRef",
+        "type": "object"
+      },
+      "RMultipleTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "r": {
+            "exclusiveMinimum": 0,
+            "maximum": 50,
+            "title": "R",
+            "type": "number"
+          },
+          "type": {
+            "const": "rMultiple",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "r"
+        ],
+        "title": "RMultipleTarget",
+        "type": "object"
+      },
+      "RiskPercentSizing": {
+        "additionalProperties": false,
+        "properties": {
+          "pct": {
+            "exclusiveMinimum": 0,
+            "maximum": 100,
+            "title": "Pct",
+            "type": "number"
+          },
+          "type": {
+            "const": "riskPct",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "pct"
+        ],
+        "title": "RiskPercentSizing",
+        "type": "object"
+      },
+      "Stops": {
+        "additionalProperties": false,
+        "properties": {
+          "maxHoldBars": {
+            "anyOf": [
+              {
+                "maximum": 100000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Maxholdbars"
+          },
+          "stopLoss": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "atr": "#/$defs/AtrStop",
+                    "percent": "#/$defs/PercentStop"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/AtrStop"
+                  },
+                  {
+                    "$ref": "#/$defs/PercentStop"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Stoploss"
+          },
+          "takeProfit": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "atr": "#/$defs/AtrStop",
+                    "percent": "#/$defs/PercentStop",
+                    "rMultiple": "#/$defs/RMultipleTarget"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/AtrStop"
+                  },
+                  {
+                    "$ref": "#/$defs/PercentStop"
+                  },
+                  {
+                    "$ref": "#/$defs/RMultipleTarget"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Takeprofit"
+          },
+          "trailing": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "atr": "#/$defs/AtrStop",
+                    "percent": "#/$defs/PercentStop"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/AtrStop"
+                  },
+                  {
+                    "$ref": "#/$defs/PercentStop"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Trailing"
+          }
+        },
+        "title": "Stops",
+        "type": "object"
+      },
+      "Timeframe": {
+        "description": "Timeframes we support, mapped onto the CoinGecko (timeframe, aggregate) pair.",
+        "enum": [
+          "1m",
+          "5m",
+          "15m",
+          "1h",
+          "4h",
+          "12h",
+          "1d"
+        ],
+        "title": "Timeframe",
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "description": "A complete, versioned strategy document.",
+    "properties": {
+      "baseTimeframe": {
+        "$ref": "#/$defs/Timeframe"
+      },
+      "entry": {
+        "$ref": "#/$defs/Condition"
+      },
+      "exit": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Condition"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "name": {
+        "maxLength": 120,
+        "minLength": 1,
+        "title": "Name",
+        "type": "string"
+      },
+      "schema": {
+        "const": "strategy/v1",
+        "default": "strategy/v1",
+        "title": "Schema",
+        "type": "string"
+      },
+      "shortEntry": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Condition"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "sizing": {
+        "discriminator": {
+          "mapping": {
+            "fixedUsd": "#/$defs/FixedUsdSizing",
+            "pctEquity": "#/$defs/PercentEquitySizing",
+            "riskPct": "#/$defs/RiskPercentSizing"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/RiskPercentSizing"
+          },
+          {
+            "$ref": "#/$defs/PercentEquitySizing"
+          },
+          {
+            "$ref": "#/$defs/FixedUsdSizing"
+          }
+        ],
+        "title": "Sizing"
+      },
+      "stops": {
+        "$ref": "#/$defs/Stops"
+      },
+      "version": {
+        "default": "1.0.0",
+        "title": "Version",
+        "type": "string"
+      }
+    },
+    "required": [
+      "name",
+      "baseTimeframe",
+      "entry",
+      "sizing"
+    ],
+    "title": "Strategy",
+    "type": "object"
+  },
+  "limits": {
+    "condition_depth": 8,
+    "group_members": 64
+  },
+  "schema_version": "strategy/v1",
+  "semantics": [
+    "Simulation only. No live orders or autonomous execution.",
+    "Decide at candle close, fill at the next available candle open.",
+    "Read only completed coarser candles. No future data or forward filling.",
+    "An unavailable operand makes the rule unavailable during warm-up.",
+    "Crosses require current and immediately previous supplied candles to have valid values, including equality on the previous side. Missing values do not get skipped.",
+    "Between includes both bounds. Boolean all, any and not preserve tree order.",
+    "Risk-percent sizing and R-multiple targets require a stop loss.",
+    "Risk limits, account model, capital and costs are separate run assumptions, not strategy fields.",
+    "Long-only spot or long-and-short synthetic margin. No short-only execution.",
+    "Stops win when stop and target touch in the same candle. Gaps fill at the open.",
+    "No backtest, market-data observation or profitability claim without supplied measured evidence."
+  ],
+  "version": "ai-strategy/v1"
+}

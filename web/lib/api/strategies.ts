@@ -45,9 +45,9 @@ export async function listSavedStrategies(): Promise<SavedStrategy[]> {
   return (await requestJson("/api/strategies", SavedStrategiesSchema)).strategies;
 }
 
-export async function createSavedStrategy(document: Strategy): Promise<SavedStrategy> {
+export async function createSavedStrategy(document: Strategy, builder?: Record<string, unknown>): Promise<SavedStrategy> {
   const token = await getCsrfToken();
-  const body = CreateSavedStrategySchema.parse({ document });
+  const body = CreateSavedStrategySchema.parse({ document, builder });
   return (await requestJson("/api/strategies", SavedStrategyEnvelopeSchema, {
     method: "POST",
     headers: { "content-type": "application/json", "x-strategy-csrf": token },
@@ -58,7 +58,7 @@ export async function createSavedStrategy(document: Strategy): Promise<SavedStra
 export async function updateSavedStrategy(
   id: string,
   expectedRevision: number,
-  changes: { document?: Strategy; archived?: boolean },
+  changes: { document?: Strategy; archived?: boolean; builder?: Record<string, unknown> },
 ): Promise<SavedStrategy> {
   const token = await getCsrfToken();
   const body = UpdateSavedStrategySchema.parse({ ...changes, expected_revision: expectedRevision });

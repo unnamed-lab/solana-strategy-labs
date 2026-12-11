@@ -444,6 +444,85 @@ def test_pool_search_filters_before_paging(market_client: TestClient, cache: Can
     )
 
 
+def test_ranked_pools_prefer_non_stable_bases_then_volume_liquidity_and_id(
+    market_client: TestClient,
+    cache: CandleCache,
+) -> None:
+    # given
+    for pool_id, symbol, volume, liquidity in [
+        ("stable", "usdc", 1_000_000.0, 1_000_000.0),
+        ("b", "SOL", 100.0, 500.0),
+        ("a", "SOL", 100.0, 500.0),
+        ("liquid", "CAT", 100.0, 900.0),
+        ("volume", "DOG", 200.0, 1.0),
+        ("missing", "DOG", None, None),
+    ]:
+        cache.upsert_pool(
+            PoolMeta(
+                pool_id,
+                "solana",
+                pool_id,
+                base_symbol=symbol,
+                quote_symbol="USDC",
+                volume_h24_usd=volume,
+                reserve_usd=liquidity,
+            )
+        )
+    # when
+    body = market_client.get("/api/pools?ranked=true").json()
+    # then
+    assert [row["pool_id"] for row in body["pools"]] == [
+        "volume",
+        "liquid",
+        "a",
+        "b",
+        "missing",
+        "stable",
+    ]
+
+
+def test_ranked_order_is_applied_before_pagination(
+    market_client: TestClient,
+    cache: CandleCache,
+) -> None:
+    # given
+    for pool_id, volume in [("a", 1.0), ("b", 2.0), ("c", 3.0)]:
+        cache.upsert_pool(
+            PoolMeta(
+                pool_id,
+                "solana",
+                pool_id,
+                base_symbol="SOL",
+                volume_h24_usd=volume,
+            )
+        )
+    # when
+    body = market_client.get("/api/pools?ranked=true&limit=1&offset=1").json()
+    # then
+    assert [row["pool_id"] for row in body["pools"]] == ["b"]
+
+
+def test_ranking_is_opt_in_and_does_not_change_legacy_catalogue_order(
+    market_client: TestClient,
+    cache: CandleCache,
+) -> None:
+    # given
+    for pool_id, volume in [("b", 20.0), ("a", 1.0)]:
+        cache.upsert_pool(
+            PoolMeta(
+                pool_id,
+                "solana",
+                pool_id,
+                base_symbol="SOL",
+                volume_h24_usd=volume,
+            )
+        )
+    # when
+    body = market_client.get("/api/pools").json()
+    # then
+    assert [row["pool_id"] for row in body["pools"]] == ["a", "b"]
+
+
 @pytest.mark.parametrize(
     "query,expected",
     [
@@ -451,6 +530,7 @@ def test_pool_search_filters_before_paging(market_client: TestClient, cache: Can
         ("status=dead", ["a"]),
         ("status=unknown", ["c"]),
         ("q=token-b", ["b"]),
+        ("q=ORCA", ["b", "c"]),
         ("q=solana_c", ["c"]),
         ("q=%25", []),
     ],

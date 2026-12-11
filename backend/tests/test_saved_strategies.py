@@ -88,6 +88,7 @@ def test_guest_crud_round_trips_and_archives(client: TestClient) -> None:
         "created_at",
         "updated_at",
         "archived_at",
+        "builder",
     }
     assert row["revision"] == 1
     assert row["strategy_hash"]
