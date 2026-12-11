@@ -4,6 +4,39 @@ Updated 7 Dec 2026. A fresh session should be able to resume from this file alon
 
 ## State
 
+### Price action specification library, 11 December 2026
+
+- Product is Strategy Labs, not Argus. The owner authorised runtime continuation,
+  with the six-item library acceptance checklist and commit first. Plan:
+  `docs/implementation/price-action-plan.md`.
+- Library under `docs/knowledge-base/price-action/`: universal lifecycle/data/time
+  rules, algorithm/ML/annotation/strategy/testing contracts, parameter profile,
+  source provenance, 154 required identities and generated family references.
+  Entries are specification-only, not callable engine strategies or trained ML.
+- Pydantic definition/observation schemas and deterministic assembler exist.
+  Source scenarios are explicitly not executed detector tests. Independent Sol
+  review found six specification contradictions; corrected with regression
+  oracles. Separate experimental resistance detector: 52 focused tests passed.
+- Free workers stopped on quota. The owner explicitly authorised GPT-6.1 Sol;
+  model ID was resolved before resumed delegation. No silent provider escalation.
+- All 154 required IDs are present once: market structure26, geometric44,
+  candlestick44, support/resistance18 and advanced22. All remain specification-only.
+  The 18 template areas map explicitly to schema fields in authoring-contract.md.
+- Latest focused gate: 126 passed, including an isolated staged-index snapshot;
+  ruff and strict mypy passed; assembler --check
+  passed for all14 generated artefacts. Staged paths passed the secret scan and
+  git whitespace check. Independent review findings are closed, including terminal
+  lifecycle ordering and pivot-free range features. Root `pnpm check` passed
+  before the final review fixes: 1,395 backend and791 web tests, eight skips,
+  typechecks, lint, scans and production build. Final fixes passed126 focused
+  tests separately. No UI changed in this library checkpoint.
+- Next five: close independent review; complete root gate; commit only library,
+  foundation and matching state sections; add tested runtime families through the
+  canonical engine; implement recorded drawing/playback then evaluate ML on
+  held-out real data. No profitability evidence exists and no push is authorised.
+- StockCharts' fetched page contained generic agent-directed query instructions;
+  treated as untrusted page content and not followed. No private context sent.
+
 ### AI strategy workflow slice, 11 Dec
 
 - User explicitly authorised a local checkpoint exception despite the red gate.

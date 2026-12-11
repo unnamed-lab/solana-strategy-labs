@@ -1,0 +1,432 @@
+{
+  "$defs": {
+    "EvidenceCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Code",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "failed",
+            "undefined",
+            "not_evaluated"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "observed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observed"
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Limit"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unit"
+        },
+        "source_ids": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Source Ids",
+          "type": "array"
+        },
+        "explanation": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Explanation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "status",
+        "observed",
+        "limit",
+        "unit",
+        "source_ids",
+        "explanation"
+      ],
+      "title": "EvidenceCheck",
+      "type": "object"
+    },
+    "PatternAnchor": {
+      "additionalProperties": false,
+      "properties": {
+        "source_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Source Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "minimum": 0,
+          "title": "Timestamp",
+          "type": "integer"
+        },
+        "available_at": {
+          "minimum": 0,
+          "title": "Available At",
+          "type": "integer"
+        },
+        "price": {
+          "exclusiveMinimum": 0,
+          "title": "Price",
+          "type": "number"
+        },
+        "evidence_role": {
+          "default": "structure",
+          "enum": [
+            "structure",
+            "trigger"
+          ],
+          "title": "Evidence Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "timestamp",
+        "available_at",
+        "price"
+      ],
+      "title": "PatternAnchor",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Target integration contract, independent of execution and display state.",
+  "properties": {
+    "pattern_id": {
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "title": "Pattern Id",
+      "type": "string"
+    },
+    "definition_version": {
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "title": "Definition Version",
+      "type": "string"
+    },
+    "parameter_version": {
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "title": "Parameter Version",
+      "type": "string"
+    },
+    "config_fingerprint": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Config Fingerprint",
+      "type": "string"
+    },
+    "dataset_fingerprint": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Dataset Fingerprint",
+      "type": "string"
+    },
+    "market_id": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Market Id",
+      "type": "string"
+    },
+    "timeframe_seconds": {
+      "exclusiveMinimum": 0,
+      "title": "Timeframe Seconds",
+      "type": "integer"
+    },
+    "formation_start_time": {
+      "minimum": 0,
+      "title": "Formation Start Time",
+      "type": "integer"
+    },
+    "first_observed_time": {
+      "minimum": 0,
+      "title": "First Observed Time",
+      "type": "integer"
+    },
+    "detected_at": {
+      "minimum": 0,
+      "title": "Detected At",
+      "type": "integer"
+    },
+    "confirmed_at": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Confirmed At"
+    },
+    "triggered_at": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Triggered At"
+    },
+    "invalidated_at": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Invalidated At"
+    },
+    "expired_at": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expired At"
+    },
+    "evaluation_time": {
+      "minimum": 0,
+      "title": "Evaluation Time",
+      "type": "integer"
+    },
+    "latest_source_available_at": {
+      "minimum": 0,
+      "title": "Latest Source Available At",
+      "type": "integer"
+    },
+    "anchors": {
+      "items": {
+        "$ref": "#/$defs/PatternAnchor"
+      },
+      "title": "Anchors",
+      "type": "array"
+    },
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/EvidenceCheck"
+      },
+      "minItems": 1,
+      "title": "Checks",
+      "type": "array"
+    },
+    "lifecycle": {
+      "anyOf": [
+        {
+          "enum": [
+            "CANDIDATE",
+            "DEVELOPING",
+            "VALIDATED",
+            "CONFIRMED",
+            "TRIGGERED",
+            "INVALIDATED",
+            "EXPIRED",
+            "FAILED_BREAKOUT"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Lifecycle"
+    },
+    "observation_status": {
+      "enum": [
+        "classified",
+        "ambiguous",
+        "insufficient_data",
+        "rejected"
+      ],
+      "title": "Observation Status",
+      "type": "string"
+    },
+    "geometry_valid": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Geometry Valid"
+    },
+    "confirmation_status": {
+      "enum": [
+        "pending",
+        "confirmed",
+        "not_applicable",
+        "unavailable"
+      ],
+      "title": "Confirmation Status",
+      "type": "string"
+    },
+    "trigger_direction": {
+      "enum": [
+        "up",
+        "down",
+        "none",
+        "dual_ambiguous"
+      ],
+      "title": "Trigger Direction",
+      "type": "string"
+    },
+    "classification_score": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Classification Score"
+    },
+    "score_kind": {
+      "anyOf": [
+        {
+          "enum": [
+            "raw_normalised",
+            "calibrated_class_probability"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Score Kind"
+    },
+    "model_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Model Id"
+    },
+    "strategy_eligible": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Strategy Eligible"
+    },
+    "trade_outcome": {
+      "anyOf": [
+        {
+          "enum": [
+            "not_entered",
+            "pending",
+            "win",
+            "loss",
+            "flat"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Trade Outcome"
+    }
+  },
+  "required": [
+    "pattern_id",
+    "definition_version",
+    "parameter_version",
+    "config_fingerprint",
+    "dataset_fingerprint",
+    "market_id",
+    "timeframe_seconds",
+    "formation_start_time",
+    "first_observed_time",
+    "detected_at",
+    "confirmed_at",
+    "triggered_at",
+    "invalidated_at",
+    "expired_at",
+    "evaluation_time",
+    "latest_source_available_at",
+    "anchors",
+    "checks",
+    "lifecycle",
+    "observation_status",
+    "geometry_valid",
+    "confirmation_status",
+    "trigger_direction",
+    "classification_score",
+    "score_kind",
+    "model_id",
+    "strategy_eligible",
+    "trade_outcome"
+  ],
+  "title": "PatternObservation",
+  "type": "object"
+}

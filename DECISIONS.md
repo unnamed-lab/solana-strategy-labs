@@ -32,6 +32,19 @@ day it happens.
   provider policy: no approved-client impersonation or proxy workaround. Responses
   support alone cannot make this host compatible with the browser-direct Copilot.
 
+## Price action specification library, 11 December 2026
+
+- Use Strategy Labs naming and the existing Python/Pydantic domain, with generated
+  portable JSON Schema and Markdown. The library does not register pattern
+  conditions or change `strategy/v1` hashes. All catalogue definitions remain
+  specification-only pending conformance/integration gates. No new dependency.
+- Structural confirmation differs from observed directional trigger. Contrary
+  breaks of confirmed formations remain events, not erased by a directional
+  thesis. Equal-pivot labels use diameter <=eps, distinct from zone half-width.
+- Record full-page versus search-excerpt provenance and research gaps. Numeric
+  defaults are engineering hypotheses, not literature claims. No calibrated model,
+  trade probability or external inference is established by the library.
+
 ## Stack
 
 1. Python 3.13 for the data layer, engine, risk engine, paper loop and API; Next.js for the web app. The build doc wins over the older all-TypeScript plan, chosen deliberately on 2 Dec.

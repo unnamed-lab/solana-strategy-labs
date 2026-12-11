@@ -1,0 +1,55 @@
+{
+  "schema": "price-action-examples/v1",
+  "source": "synthetic, authored 2026-12-11 for mathematical specification tests; not market evidence",
+  "timeframe_seconds": 900,
+  "ohlcv_order": ["timestamp", "open", "high", "low", "close", "volume"],
+  "cases": [
+    {
+      "id": "strict-pivot-delayed",
+      "pattern_id": "swing_high",
+      "parameters": {"pivot_span": 2},
+      "candles": [[0,9,10,8,9,100],[900,10,11,9,10,100],[1800,11,13,10,12,100],[2700,10,12,9,11,100],[3600,9,11,8,10,100]],
+      "observations": [
+        {"evaluation_time": 2700, "state": "DEVELOPING", "reason": "no right-hand observations closed"},
+        {"evaluation_time": 3600, "state": "DEVELOPING", "reason": "one of two required right candles closed"},
+        {"evaluation_time": 4500, "state": "CONFIRMED", "anchor_timestamp": 1800, "price": 13, "reason": "both right candles closed"}
+      ]
+    },
+    {
+      "id": "fvg-positive",
+      "pattern_id": "fair_value_gap",
+      "parameters": {"tolerance_pct": 0.1},
+      "candles": [[0,99,100,98,99.5,100],[900,99.5,102,99.4,101.5,200],[1800,101.5,103,101,102.5,150]],
+      "observations": [{"evaluation_time": 1800,"state":"DEVELOPING","reason":"third candle not closed"},{"evaluation_time":2700,"state":"CONFIRMED","zone":[100,101],"reason":"third low exceeds first high plus buffered midpoint tolerance"}]
+    },
+    {
+      "id": "fvg-near-miss",
+      "pattern_id": "fair_value_gap",
+      "parameters": {"tolerance_pct": 0.1},
+      "candles": [[0,99,100,98,99.5,100],[900,99.5,102,99.4,101.5,200],[1800,101.5,103,100.05,102.5,150]],
+      "observations": [{"evaluation_time":2700,"state":"REJECTED","reason":"0.05 separation is smaller than 0.099 first-midpoint buffer"}]
+    },
+    {
+      "id": "fvg-invalidated",
+      "pattern_id": "fair_value_gap",
+      "parameters": {"tolerance_pct": 0.1},
+      "candles": [[0,99,100,98,99.5,100],[900,99.5,102,99.4,101.5,200],[1800,101.5,103,101,102.5,150],[2700,102.5,102.6,100.5,101.5,100],[3600,101.5,101.6,99.5,99.7,200]],
+      "observations": [{"evaluation_time":2700,"state":"CONFIRMED","zone":[100,101]},{"evaluation_time":3600,"state":"CONFIRMED","zone_state":"touched","reason":"overlap does not equal full fill or invalidation"},{"evaluation_time":4500,"state":"INVALIDATED","reason":"close through far edge below 99.901"}]
+    },
+    {
+      "id":"body-engulfing-no-gap",
+      "pattern_id":"bullish_engulfing",
+      "parameters":{"tolerance_pct":0.1},
+      "context":"prior_down must be independently established before this two-bar excerpt; this case tests body geometry only",
+      "candles":[[0,102,102.2,99.8,100,100],[900,100,103.2,99.9,103,100]],
+      "observations":[{"evaluation_time":1800,"state":"GEOMETRY_VALID","reason":"inclusive lower body edge100; upper extends from102 to103; no manufactured gap; preceding low99.8 not engulfed by99.9"}]
+    },
+    {
+      "id":"neutral-zero-range",
+      "pattern_id":"doji",
+      "parameters":{"doji_body_ratio":0.1},
+      "candles":[[0,100,100,100,100,0]],
+      "observations":[{"evaluation_time":900,"state":"INSUFFICIENT_DATA","reason":"body/range undefined at zero range, not automatic doji"}]
+    }
+  ]
+}

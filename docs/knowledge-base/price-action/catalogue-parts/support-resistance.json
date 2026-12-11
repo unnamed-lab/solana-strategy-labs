@@ -1,0 +1,1886 @@
+[
+  {
+    "id": "support_zone",
+    "version": "1.0.0",
+    "name": "Support zone",
+    "aliases": [],
+    "family": "support_resistance",
+    "subtype": "zone",
+    "bias": "neutral",
+    "classification": "operational",
+    "status": "specification_only",
+    "description": "Support zone describes the following observed structure: Freeze z=median(pivot lows), bounds [z-eps,z+eps]; every contributing low must lie inside those bounds. Each additional test requires >=3 bars and >=1 ATR departure, not adjacent wicks. It is a versioned research classification, not evidence of a profitable direction, participant intent or a filled order.",
+    "prerequisites": [
+      "Two confirmed low-pivot reactions with independent time/departure separation.",
+      "Valid, identity-bound closed OHLC candles; optional volume filters require reliable volume. Shared parameter profile and missing-data policy apply; undefined inputs remain unavailable."
+    ],
+    "geometry": [
+      "Freeze z=median(pivot lows), bounds [z-eps,z+eps]; every contributing low must lie inside those bounds. Each additional test requires >=3 bars and >=1 ATR departure, not adjacent wicks."
+    ],
+    "formation": [
+      "CANDIDATE/DEVELOPING contain only then-available partial evidence. Provisional pivots are not confirmed anchors. VALIDATED means all mandatory geometry passes.",
+      "Structure confirms when the second independent low is available. A later low touching the zone and close > z+eps is a rejection trigger, not proof the zone held intrabar first.",
+      "Subsequent failure/expiry is a new reached observation. Never rewrite a previous confirmation, trigger or geometry snapshot."
+    ],
+    "validity": [
+      "Mandatory: the stated prerequisites and every geometry predicate hold using only sources available at the evaluating close; equality follows the stated rule.",
+      "Optional volume, trend, higher-timeframe or follow-through filters must be explicit strategy predicates. They cannot silently redefine geometry."
+    ],
+    "confirmation": [
+      "Structure confirms when the second independent low is available. A later low touching the zone and close > z+eps is a rejection trigger, not proof the zone held intrabar first.",
+      "No trading decision follows automatically. A strategy must explicitly select this state/event and pass its other filters."
+    ],
+    "invalidation": [
+      "Before a configured rejection trigger, close < z-eps invalidates support. A later broken-zone retest is a new role-reversal hypothesis, never retroactive deletion.",
+      "Distinguish rejection of a developing classification from failure of an active thesis after a historical fact was recorded."
+    ],
+    "expiry": [
+      "Shared maximum_age=100 bars from the earliest defining anchor is the default formation relevance limit; expire at age>=limit before testing a trigger. A specialised horizon explicitly stated in geometry overrides only that stage.",
+      "A pending later confirmation/retest expires at elapsed>=trigger_window=10 bars from its prerequisite event. Failed-break monitoring uses its separately declared five-bar inclusive horizon. Expiry never deletes historical evidence."
+    ],
+    "failure_modes": [
+      "Lows 100 and 101 with eps=0.1 cannot share one support cluster; three adjacent lows at 100 count as one reaction.",
+      "A wick through the lower edge with close inside the zone is an interaction, neither accepted breakdown nor rejection trigger."
+    ],
+    "annotations": [
+      "Show Support zone, defining source anchors/zone or candle interval, state, effective boundary values and relevant event direction, never a guaranteed outcome arrow.",
+      "Inspector retains definition/parameter/detector versions, observed/limit/reason checks, detected/confirmed/triggered timestamps and nullable model metadata. Cursor t shows only effective records and anchors available by t."
+    ],
+    "explanation": "[pattern_id] Support zone: [passed_checks] support the measured structure at [evaluation_time], using [source_ids] available by [latest_available_at]. [failed_or_missing_checks] prevent stronger classification; [invalidation_predicate] would end the active thesis. If any bracketed evidence is absent, say unavailable rather than invent it.",
+    "strategy": [
+      "An explicit close-time rule may use the confirmed structure as a setup/filter, the named reached event as an entry/exit/veto, or its boundary as a risk proposal. These uses are not enabled merely by showing an overlay.",
+      "Missing evidence is undefined, not a passed filter. Existing risk sizing, account restrictions, fees and slippage apply; a close signal can fill only at the next available pool-local open. No automatic stop/target or order."
+    ],
+    "features": {
+      "mandatory": [
+        "independent low-pivot count",
+        "zone dispersion/ATR",
+        "departure distances",
+        "source availability"
+      ],
+      "optional": [
+        "causal prior regime",
+        "relative volume if available",
+        "ATR-scaled distance with then-available scale, if not already mandatory"
+      ],
+      "prohibited": [
+        "future pivots or final-chart fitted boundaries",
+        "future outcomes and realised trade PnL",
+        "later trigger/retest values at an earlier classification timestamp"
+      ]
+    },
+    "test_cases": [
+      {
+        "kind": "positive",
+        "input": "Confirmed lows 100.00 and 100.08, separated 8 bars with ATR=1 and a high of 102 between: z=100.04, eps=0.10004.",
+        "expected": "Apply the explicit geometry/context predicates at the last required availability close. Publish only the reached structural/event state described above; no order or profitable outcome is inferred."
+      },
+      {
+        "kind": "negative",
+        "input": "Lows 100 and 101 with eps=0.1 cannot share one support cluster; three adjacent lows at 100 count as one reaction.",
+        "expected": "Reject the stated failed predicate; retain the observed/limit and source identity. Do not round a near miss into a match."
+      },
+      {
+        "kind": "invalidated",
+        "input": "With frozen z=100.04 and eps=0.10004, later close 99.8 ends support eligibility.",
+        "expected": "End the named active candidate/thesis at this close. If its defining observation was already confirmed, preserve that historical fact."
+      },
+      {
+        "kind": "ambiguous",
+        "input": "A wick through the lower edge with close inside the zone is an interaction, neither accepted breakdown nor rejection trigger.",
+        "expected": "Return the documented uncertainty/limitation; do not manufacture intrabar order, context, participant intent or model confidence."
+      },
+      {
+        "kind": "time_integrity",
+        "input": "Evaluate a prefix ending immediately before the last required confirmation close, then append the confirmation candle.",
+        "expected": "Before append the missing evidence is unavailable. After append publish at its actual close; every earlier event remains byte-identical."
+      }
+    ],
+    "limitations": [
+      "Parameter, timeframe, source identity and pivot scale affect classification; defaults are engineering hypotheses, not fitted or universal thresholds.",
+      "OHLCV cannot establish hidden orders or the path between high/low. No empirical profitability, trained model or integrated runtime detector is established."
+    ],
+    "references": [
+      "fidelity_support_resistance"
+    ],
+    "research_gap": "Numeric, selection and timing rules are Strategy Labs conventions, not attributed to the cited educational description. No out-of-sample validation or full conformance detector exists for this entry."
+  },
+  {
+    "id": "resistance_zone",
+    "version": "1.0.0",
+    "name": "Resistance zone",
+    "aliases": [],
+    "family": "support_resistance",
+    "subtype": "zone",
+    "bias": "neutral",
+    "classification": "operational",
+    "status": "specification_only",
+    "description": "Resistance zone describes the following observed structure: Freeze z=median(pivot highs), bounds [z-eps,z+eps], requiring all contributors within eps and the shared separation/departure criteria. It is a versioned research classification, not evidence of a profitable direction, participant intent or a filled order.",
+    "prerequisites": [
+      "Two independent confirmed high-pivot reactions.",
+      "Valid, identity-bound closed OHLC candles; optional volume filters require reliable volume. Shared parameter profile and missing-data policy apply; undefined inputs remain unavailable."
+    ],
+    "geometry": [
+      "Freeze z=median(pivot highs), bounds [z-eps,z+eps], requiring all contributors within eps and the shared separation/departure criteria."
+    ],
+    "formation": [
+      "CANDIDATE/DEVELOPING contain only then-available partial evidence. Provisional pivots are not confirmed anchors. VALIDATED means all mandatory geometry passes.",
+      "Structure confirms at the final required pivot availability close. A later high touching the zone with close < z-eps is a rejection trigger.",
+      "Subsequent failure/expiry is a new reached observation. Never rewrite a previous confirmation, trigger or geometry snapshot."
+    ],
+    "validity": [
+      "Mandatory: the stated prerequisites and every geometry predicate hold using only sources available at the evaluating close; equality follows the stated rule.",
+      "Optional volume, trend, higher-timeframe or follow-through filters must be explicit strategy predicates. They cannot silently redefine geometry."
+    ],
+    "confirmation": [
+      "Structure confirms at the final required pivot availability close. A later high touching the zone with close < z-eps is a rejection trigger.",
+      "No trading decision follows automatically. A strategy must explicitly select this state/event and pass its other filters."
+    ],
+    "invalidation": [
+      "Close > z+eps before the selected rejection trigger ends the resistance thesis. A subsequent test from above is a separate support-role hypothesis.",
+      "Distinguish rejection of a developing classification from failure of an active thesis after a historical fact was recorded."
+    ],
+    "expiry": [
+      "Shared maximum_age=100 bars from the earliest defining anchor is the default formation relevance limit; expire at age>=limit before testing a trigger. A specialised horizon explicitly stated in geometry overrides only that stage.",
+      "A pending later confirmation/retest expires at elapsed>=trigger_window=10 bars from its prerequisite event. Failed-break monitoring uses its separately declared five-bar inclusive horizon. Expiry never deletes historical evidence."
+    ],
+    "failure_modes": [
+      "Highs 110 and 112 are not one zone at 0.1%; neighbouring wick candles without departure are one touch.",
+      "Close 110.08 remains inside the zone and supplies neither accepted breakout nor rejection."
+    ],
+    "annotations": [
+      "Show Resistance zone, defining source anchors/zone or candle interval, state, effective boundary values and relevant event direction, never a guaranteed outcome arrow.",
+      "Inspector retains definition/parameter/detector versions, observed/limit/reason checks, detected/confirmed/triggered timestamps and nullable model metadata. Cursor t shows only effective records and anchors available by t."
+    ],
+    "explanation": "[pattern_id] Resistance zone: [passed_checks] support the measured structure at [evaluation_time], using [source_ids] available by [latest_available_at]. [failed_or_missing_checks] prevent stronger classification; [invalidation_predicate] would end the active thesis. If any bracketed evidence is absent, say unavailable rather than invent it.",
+    "strategy": [
+      "An explicit close-time rule may use the confirmed structure as a setup/filter, the named reached event as an entry/exit/veto, or its boundary as a risk proposal. These uses are not enabled merely by showing an overlay.",
+      "Missing evidence is undefined, not a passed filter. Existing risk sizing, account restrictions, fees and slippage apply; a close signal can fill only at the next available pool-local open. No automatic stop/target or order."
+    ],
+    "features": {
+      "mandatory": [
+        "independent high-pivot count",
+        "zone dispersion/ATR",
+        "reaction separation",
+        "source availability"
+      ],
+      "optional": [
+        "causal prior regime",
+        "relative volume if available",
+        "ATR-scaled distance with then-available scale, if not already mandatory"
+      ],
+      "prohibited": [
+        "future pivots or final-chart fitted boundaries",
+        "future outcomes and realised trade PnL",
+        "later trigger/retest values at an earlier classification timestamp"
+      ]
+    },
+    "test_cases": [
+      {
+        "kind": "positive",
+        "input": "High pivots 110 and 110.1, eight bars apart, price departs to 107 with ATR=1: z=110.05 and eps=0.11005.",
+        "expected": "Apply the explicit geometry/context predicates at the last required availability close. Publish only the reached structural/event state described above; no order or profitable outcome is inferred."
+      },
+      {
+        "kind": "negative",
+        "input": "Highs 110 and 112 are not one zone at 0.1%; neighbouring wick candles without departure are one touch.",
+        "expected": "Reject the stated failed predicate; retain the observed/limit and source identity. Do not round a near miss into a match."
+      },
+      {
+        "kind": "invalidated",
+        "input": "At z=110.05 a later close of 110.3 exceeds the upper edge and invalidates active resistance.",
+        "expected": "End the named active candidate/thesis at this close. If its defining observation was already confirmed, preserve that historical fact."
+      },
+      {
+        "kind": "ambiguous",
+        "input": "Close 110.08 remains inside the zone and supplies neither accepted breakout nor rejection.",
+        "expected": "Return the documented uncertainty/limitation; do not manufacture intrabar order, context, participant intent or model confidence."
+      },
+      {
+        "kind": "time_integrity",
+        "input": "Evaluate a prefix ending immediately before the last required confirmation close, then append the confirmation candle.",
+        "expected": "Before append the missing evidence is unavailable. After append publish at its actual close; every earlier event remains byte-identical."
+      }
+    ],
+    "limitations": [
+      "Parameter, timeframe, source identity and pivot scale affect classification; defaults are engineering hypotheses, not fitted or universal thresholds.",
+      "OHLCV cannot establish hidden orders or the path between high/low. No empirical profitability, trained model or integrated runtime detector is established."
+    ],
+    "references": [
+      "fidelity_support_resistance"
+    ],
+    "research_gap": "Numeric, selection and timing rules are Strategy Labs conventions, not attributed to the cited educational description. No out-of-sample validation or full conformance detector exists for this entry."
+  },
+  {
+    "id": "support_becoming_resistance",
+    "version": "1.0.0",
+    "name": "Support becoming resistance",
+    "aliases": [],
+    "family": "support_resistance",
+    "subtype": "role_reversal",
+    "bias": "bearish",
+    "classification": "operational",
+    "status": "specification_only",
+    "description": "Support becoming resistance describes the following observed structure: After close below old zone lower edge by breakout buffer, a later candle within trigger_window revisits the old zone from below and closes below its lower edge; retain the old boundaries. It is a versioned research classification, not evidence of a profitable direction, participant intent or a filled order.",
+    "prerequisites": [
+      "A frozen confirmed support zone and a previously recorded buffered breakdown.",
+      "Valid, identity-bound closed OHLC candles; optional volume filters require reliable volume. Shared parameter profile and missing-data policy apply; undefined inputs remain unavailable."
+    ],
+    "geometry": [
+      "After close below old zone lower edge by breakout buffer, a later candle within trigger_window revisits the old zone from below and closes below its lower edge; retain the old boundaries."
+    ],
+    "formation": [
+      "CANDIDATE/DEVELOPING contain only then-available partial evidence. Provisional pivots are not confirmed anchors. VALIDATED means all mandatory geometry passes.",
+      "Confirm role reversal only at the later rejection close. The original breakdown alone is not evidence of resistance.",
+      "Subsequent failure/expiry is a new reached observation. Never rewrite a previous confirmation, trigger or geometry snapshot."
+    ],
+    "validity": [
+      "Mandatory: the stated prerequisites and every geometry predicate hold using only sources available at the evaluating close; equality follows the stated rule.",
+      "Optional volume, trend, higher-timeframe or follow-through filters must be explicit strategy predicates. They cannot silently redefine geometry."
+    ],
+    "confirmation": [
+      "Confirm role reversal only at the later rejection close. The original breakdown alone is not evidence of resistance.",
+      "No trading decision follows automatically. A strategy must explicitly select this state/event and pass its other filters."
+    ],
+    "invalidation": [
+      "Before the rejection completes, a close above the old zone upper edge plus buffer cancels this role-reversal attempt. Post-trigger reclaim is thesis failure, not erasure.",
+      "Distinguish rejection of a developing classification from failure of an active thesis after a historical fact was recorded."
+    ],
+    "expiry": [
+      "Shared maximum_age=100 bars from the earliest defining anchor is the default formation relevance limit; expire at age>=limit before testing a trigger. A specialised horizon explicitly stated in geometry overrides only that stage.",
+      "A pending later confirmation/retest expires at elapsed>=trigger_window=10 bars from its prerequisite event. Failed-break monitoring uses its separately declared five-bar inclusive horizon. Expiry never deletes historical evidence."
+    ],
+    "failure_modes": [
+      "Close 99.6 with no later revisit is breakdown only, not role reversal.",
+      "Retest bar H=100.5 L=99.5 C=100.0 straddles both edges without an accepted side."
+    ],
+    "annotations": [
+      "Show Support becoming resistance, defining source anchors/zone or candle interval, state, effective boundary values and relevant event direction, never a guaranteed outcome arrow.",
+      "Inspector retains definition/parameter/detector versions, observed/limit/reason checks, detected/confirmed/triggered timestamps and nullable model metadata. Cursor t shows only effective records and anchors available by t."
+    ],
+    "explanation": "[pattern_id] Support becoming resistance: [passed_checks] support the measured structure at [evaluation_time], using [source_ids] available by [latest_available_at]. [failed_or_missing_checks] prevent stronger classification; [invalidation_predicate] would end the active thesis. If any bracketed evidence is absent, say unavailable rather than invent it.",
+    "strategy": [
+      "An explicit close-time rule may use the confirmed structure as a setup/filter, the named reached event as an entry/exit/veto, or its boundary as a risk proposal. These uses are not enabled merely by showing an overlay.",
+      "Missing evidence is undefined, not a passed filter. Existing risk sizing, account restrictions, fees and slippage apply; a close signal can fill only at the next available pool-local open. No automatic stop/target or order."
+    ],
+    "features": {
+      "mandatory": [
+        "original zone version",
+        "break event time",
+        "retest depth",
+        "rejection close distance"
+      ],
+      "optional": [
+        "causal prior regime",
+        "relative volume if available",
+        "ATR-scaled distance with then-available scale, if not already mandatory"
+      ],
+      "prohibited": [
+        "future pivots or final-chart fitted boundaries",
+        "future outcomes and realised trade PnL",
+        "later trigger/retest values at an earlier classification timestamp"
+      ]
+    },
+    "test_cases": [
+      {
+        "kind": "positive",
+        "input": "Old support [99.9,100.1]; break close 99.6; two bars later H=100.0 C=99.7 establishes a retest from below.",
+        "expected": "Apply the explicit geometry/context predicates at the last required availability close. Publish only the reached structural/event state described above; no order or profitable outcome is inferred."
+      },
+      {
+        "kind": "negative",
+        "input": "Close 99.6 with no later revisit is breakdown only, not role reversal.",
+        "expected": "Reject the stated failed predicate; retain the observed/limit and source identity. Do not round a near miss into a match."
+      },
+      {
+        "kind": "invalidated",
+        "input": "After the break, close 100.4 reclaims above the old zone before rejection.",
+        "expected": "End the named active candidate/thesis at this close. If its defining observation was already confirmed, preserve that historical fact."
+      },
+      {
+        "kind": "ambiguous",
+        "input": "Retest bar H=100.5 L=99.5 C=100.0 straddles both edges without an accepted side.",
+        "expected": "Return the documented uncertainty/limitation; do not manufacture intrabar order, context, participant intent or model confidence."
+      },
+      {
+        "kind": "time_integrity",
+        "input": "Evaluate a prefix ending immediately before the last required confirmation close, then append the confirmation candle.",
+        "expected": "Before append the missing evidence is unavailable. After append publish at its actual close; every earlier event remains byte-identical."
+      }
+    ],
+    "limitations": [
+      "Parameter, timeframe, source identity and pivot scale affect classification; defaults are engineering hypotheses, not fitted or universal thresholds.",
+      "OHLCV cannot establish hidden orders or the path between high/low. No empirical profitability, trained model or integrated runtime detector is established."
+    ],
+    "references": [
+      "fidelity_support_resistance"
+    ],
+    "research_gap": "Numeric, selection and timing rules are Strategy Labs conventions, not attributed to the cited educational description. No out-of-sample validation or full conformance detector exists for this entry."
+  },
+  {
+    "id": "resistance_becoming_support",
+    "version": "1.0.0",
+    "name": "Resistance becoming support",
+    "aliases": [],
+    "family": "support_resistance",
+    "subtype": "role_reversal",
+    "bias": "bullish",
+    "classification": "operational",
+    "status": "specification_only",
+    "description": "Resistance becoming support describes the following observed structure: A later candle returns from above into the old resistance interval within trigger_window and closes above its upper edge; reference the original zone rather than a refitted low. It is a versioned research classification, not evidence of a profitable direction, participant intent or a filled order.",
+    "prerequisites": [
+      "A frozen resistance zone and previously recorded buffered upside break.",
+      "Valid, identity-bound closed OHLC candles; optional volume filters require reliable volume. Shared parameter profile and missing-data policy apply; undefined inputs remain unavailable."
+    ],
+    "geometry": [
+      "A later candle returns from above into the old resistance interval within trigger_window and closes above its upper edge; reference the original zone rather than a refitted low."
+    ],
+    "formation": [
+      "CANDIDATE/DEVELOPING contain only then-available partial evidence. Provisional pivots are not confirmed anchors. VALIDATED means all mandatory geometry passes.",
+      "Role reversal confirms at that later hold close, not at the breakout. A strategy can separately require follow-through.",
+      "Subsequent failure/expiry is a new reached observation. Never rewrite a previous confirmation, trigger or geometry snapshot."
+    ],
+    "validity": [
+      "Mandatory: the stated prerequisites and every geometry predicate hold using only sources available at the evaluating close; equality follows the stated rule.",
+      "Optional volume, trend, higher-timeframe or follow-through filters must be explicit strategy predicates. They cannot silently redefine geometry."
+    ],
+    "confirmation": [
+      "Role reversal confirms at that later hold close, not at the breakout. A strategy can separately require follow-through.",
+      "No trading decision follows automatically. A strategy must explicitly select this state/event and pass its other filters."
+    ],
+    "invalidation": [
+      "Close below the old lower edge minus buffer before the hold cancels the attempt; post-trigger failure remains a new event.",
+      "Distinguish rejection of a developing classification from failure of an active thesis after a historical fact was recorded."
+    ],
+    "expiry": [
+      "Shared maximum_age=100 bars from the earliest defining anchor is the default formation relevance limit; expire at age>=limit before testing a trigger. A specialised horizon explicitly stated in geometry overrides only that stage.",
+      "A pending later confirmation/retest expires at elapsed>=trigger_window=10 bars from its prerequisite event. Failed-break monitoring uses its separately declared five-bar inclusive horizon. Expiry never deletes historical evidence."
+    ],
+    "failure_modes": [
+      "An upward break with all subsequent lows above 102 never retests the 100 zone.",
+      "A bar touches the zone but closes at 100 inside it: hold is unconfirmed."
+    ],
+    "annotations": [
+      "Show Resistance becoming support, defining source anchors/zone or candle interval, state, effective boundary values and relevant event direction, never a guaranteed outcome arrow.",
+      "Inspector retains definition/parameter/detector versions, observed/limit/reason checks, detected/confirmed/triggered timestamps and nullable model metadata. Cursor t shows only effective records and anchors available by t."
+    ],
+    "explanation": "[pattern_id] Resistance becoming support: [passed_checks] support the measured structure at [evaluation_time], using [source_ids] available by [latest_available_at]. [failed_or_missing_checks] prevent stronger classification; [invalidation_predicate] would end the active thesis. If any bracketed evidence is absent, say unavailable rather than invent it.",
+    "strategy": [
+      "An explicit close-time rule may use the confirmed structure as a setup/filter, the named reached event as an entry/exit/veto, or its boundary as a risk proposal. These uses are not enabled merely by showing an overlay.",
+      "Missing evidence is undefined, not a passed filter. Existing risk sizing, account restrictions, fees and slippage apply; a close signal can fill only at the next available pool-local open. No automatic stop/target or order."
+    ],
+    "features": {
+      "mandatory": [
+        "original resistance identity",
+        "break availability",
+        "retest low",
+        "hold close distance"
+      ],
+      "optional": [
+        "causal prior regime",
+        "relative volume if available",
+        "ATR-scaled distance with then-available scale, if not already mandatory"
+      ],
+      "prohibited": [
+        "future pivots or final-chart fitted boundaries",
+        "future outcomes and realised trade PnL",
+        "later trigger/retest values at an earlier classification timestamp"
+      ]
+    },
+    "test_cases": [
+      {
+        "kind": "positive",
+        "input": "Resistance [99.9,100.1], break C=100.4, next bar L=100.0 C=100.3 holds the retest.",
+        "expected": "Apply the explicit geometry/context predicates at the last required availability close. Publish only the reached structural/event state described above; no order or profitable outcome is inferred."
+      },
+      {
+        "kind": "negative",
+        "input": "An upward break with all subsequent lows above 102 never retests the 100 zone.",
+        "expected": "Reject the stated failed predicate; retain the observed/limit and source identity. Do not round a near miss into a match."
+      },
+      {
+        "kind": "invalidated",
+        "input": "Before retest hold, close 99.6 falls below the old resistance zone.",
+        "expected": "End the named active candidate/thesis at this close. If its defining observation was already confirmed, preserve that historical fact."
+      },
+      {
+        "kind": "ambiguous",
+        "input": "A bar touches the zone but closes at 100 inside it: hold is unconfirmed.",
+        "expected": "Return the documented uncertainty/limitation; do not manufacture intrabar order, context, participant intent or model confidence."
+      },
+      {
+        "kind": "time_integrity",
+        "input": "Evaluate a prefix ending immediately before the last required confirmation close, then append the confirmation candle.",
+        "expected": "Before append the missing evidence is unavailable. After append publish at its actual close; every earlier event remains byte-identical."
+      }
+    ],
+    "limitations": [
+      "Parameter, timeframe, source identity and pivot scale affect classification; defaults are engineering hypotheses, not fitted or universal thresholds.",
+      "OHLCV cannot establish hidden orders or the path between high/low. No empirical profitability, trained model or integrated runtime detector is established."
+    ],
+    "references": [
+      "fidelity_support_resistance"
+    ],
+    "research_gap": "Numeric, selection and timing rules are Strategy Labs conventions, not attributed to the cited educational description. No out-of-sample validation or full conformance detector exists for this entry."
+  },
+  {
+    "id": "breakout",
+    "version": "1.0.0",
+    "name": "Breakout",
+    "aliases": [],
+    "family": "support_resistance",
+    "subtype": "boundary_event",
+    "bias": "bullish",
+    "classification": "operational",
+    "status": "specification_only",
+    "description": "Breakout describes the following observed structure: Use the same frozen upper(t) for prior and current closes: Cprev <= upper(prev)*(1+b/100), Cnow > upper(now)*(1+b/100). Default b=0.1 percent; equality does not trigger. It is a versioned research classification, not evidence of a profitable direction, participant intent or a filled order.",
+    "prerequisites": [
+      "A valid upper boundary effective before the evaluating close and a previous close on its non-triggered side.",
+      "Valid, identity-bound closed OHLC candles; optional volume filters require reliable volume. Shared parameter profile and missing-data policy apply; undefined inputs remain unavailable."
+    ],
+    "geometry": [
+      "Use the same frozen upper(t) for prior and current closes: Cprev <= upper(prev)*(1+b/100), Cnow > upper(now)*(1+b/100). Default b=0.1 percent; equality does not trigger."
+    ],
+    "formation": [
+      "CANDIDATE/DEVELOPING contain only then-available partial evidence. Provisional pivots are not confirmed anchors. VALIDATED means all mandatory geometry passes.",
+      "Structure is the previously established boundary. Trigger at the qualifying close; acceptance, relative volume and retest are separate optional conditions.",
+      "Subsequent failure/expiry is a new reached observation. Never rewrite a previous confirmation, trigger or geometry snapshot."
+    ],
+    "validity": [
+      "Mandatory: the stated prerequisites and every geometry predicate hold using only sources available at the evaluating close; equality follows the stated rule.",
+      "Optional volume, trend, higher-timeframe or follow-through filters must be explicit strategy predicates. They cannot silently redefine geometry."
+    ],
+    "confirmation": [
+      "Structure is the previously established boundary. Trigger at the qualifying close; acceptance, relative volume and retest are separate optional conditions.",
+      "No trading decision follows automatically. A strategy must explicitly select this state/event and pass its other filters."
+    ],
+    "invalidation": [
+      "Before triggering, invalid/expired source geometry cancels eligibility. After triggering a buffered return inside within failure_window records failed breakout.",
+      "Distinguish rejection of a developing classification from failure of an active thesis after a historical fact was recorded."
+    ],
+    "expiry": [
+      "Shared maximum_age=100 bars from the earliest defining anchor is the default formation relevance limit; expire at age>=limit before testing a trigger. A specialised horizon explicitly stated in geometry overrides only that stage.",
+      "A pending later confirmation/retest expires at elapsed>=trigger_window=10 bars from its prerequisite event. Failed-break monitoring uses its separately declared five-bar inclusive horizon. Expiry never deletes historical evidence."
+    ],
+    "failure_modes": [
+      "H=100.5 but C=99.9 is not a close breakout; C=100.1 equals the threshold and does not trigger.",
+      "No previous valid boundary/close means unavailable, not a fabricated initial cross."
+    ],
+    "annotations": [
+      "Show Breakout, defining source anchors/zone or candle interval, state, effective boundary values and relevant event direction, never a guaranteed outcome arrow.",
+      "Inspector retains definition/parameter/detector versions, observed/limit/reason checks, detected/confirmed/triggered timestamps and nullable model metadata. Cursor t shows only effective records and anchors available by t."
+    ],
+    "explanation": "[pattern_id] Breakout: [passed_checks] support the measured structure at [evaluation_time], using [source_ids] available by [latest_available_at]. [failed_or_missing_checks] prevent stronger classification; [invalidation_predicate] would end the active thesis. If any bracketed evidence is absent, say unavailable rather than invent it.",
+    "strategy": [
+      "An explicit close-time rule may use the confirmed structure as a setup/filter, the named reached event as an entry/exit/veto, or its boundary as a risk proposal. These uses are not enabled merely by showing an overlay.",
+      "Missing evidence is undefined, not a passed filter. Existing risk sizing, account restrictions, fees and slippage apply; a close signal can fill only at the next available pool-local open. No automatic stop/target or order."
+    ],
+    "features": {
+      "mandatory": [
+        "boundary revision",
+        "previous and current close distances",
+        "buffer",
+        "event availability"
+      ],
+      "optional": [
+        "causal prior regime",
+        "relative volume if available",
+        "ATR-scaled distance with then-available scale, if not already mandatory"
+      ],
+      "prohibited": [
+        "future pivots or final-chart fitted boundaries",
+        "future outcomes and realised trade PnL",
+        "later trigger/retest values at an earlier classification timestamp"
+      ]
+    },
+    "test_cases": [
+      {
+        "kind": "positive",
+        "input": "Fixed resistance=100, b=0.1%, prior C=100.05 and current C=100.2 yields trigger at current close.",
+        "expected": "Apply the explicit geometry/context predicates at the last required availability close. Publish only the reached structural/event state described above; no order or profitable outcome is inferred."
+      },
+      {
+        "kind": "negative",
+        "input": "H=100.5 but C=99.9 is not a close breakout; C=100.1 equals the threshold and does not trigger.",
+        "expected": "Reject the stated failed predicate; retain the observed/limit and source identity. Do not round a near miss into a match."
+      },
+      {
+        "kind": "invalidated",
+        "input": "Source boundary expired before C=100.2: no eligible breakout despite crossing.",
+        "expected": "End the named active candidate/thesis at this close. If its defining observation was already confirmed, preserve that historical fact."
+      },
+      {
+        "kind": "ambiguous",
+        "input": "No previous valid boundary/close means unavailable, not a fabricated initial cross.",
+        "expected": "Return the documented uncertainty/limitation; do not manufacture intrabar order, context, participant intent or model confidence."
+      },
+      {
+        "kind": "time_integrity",
+        "input": "Evaluate a prefix ending immediately before the last required confirmation close, then append the confirmation candle.",
+        "expected": "Before append the missing evidence is unavailable. After append publish at its actual close; every earlier event remains byte-identical."
+      }
+    ],
+    "limitations": [
+      "Parameter, timeframe, source identity and pivot scale affect classification; defaults are engineering hypotheses, not fitted or universal thresholds.",
+      "OHLCV cannot establish hidden orders or the path between high/low. No empirical profitability, trained model or integrated runtime detector is established."
+    ],
+    "references": [
+      "fidelity_chart_patterns"
+    ],
+    "research_gap": "Numeric, selection and timing rules are Strategy Labs conventions, not attributed to the cited educational description. No out-of-sample validation or full conformance detector exists for this entry."
+  },
+  {
+    "id": "breakdown",
+    "version": "1.0.0",
+    "name": "Breakdown",
+    "aliases": [],
+    "family": "support_resistance",
+    "subtype": "boundary_event",
+    "bias": "bearish",
+    "classification": "operational",
+    "status": "specification_only",
+    "description": "Breakdown describes the following observed structure: Cprev >= lower(prev)*(1-b/100), Cnow < lower(now)*(1-b/100), b=0.1% by shared profile. The boundary must not be created by the same deciding close. It is a versioned research classification, not evidence of a profitable direction, participant intent or a filled order.",
+    "prerequisites": [
+      "A support boundary known before this close, with previous valid close on its non-triggered side.",
+      "Valid, identity-bound closed OHLC candles; optional volume filters require reliable volume. Shared parameter profile and missing-data policy apply; undefined inputs remain unavailable."
+    ],
+    "geometry": [
+      "Cprev >= lower(prev)*(1-b/100), Cnow < lower(now)*(1-b/100), b=0.1% by shared profile. The boundary must not be created by the same deciding close."
+    ],
+    "formation": [
+      "CANDIDATE/DEVELOPING contain only then-available partial evidence. Provisional pivots are not confirmed anchors. VALIDATED means all mandatory geometry passes.",
+      "Record actual downside trigger at close. Volume/acceptance are separate configured predicates; bearish geometry is not permission to short spot.",
+      "Subsequent failure/expiry is a new reached observation. Never rewrite a previous confirmation, trigger or geometry snapshot."
+    ],
+    "validity": [
+      "Mandatory: the stated prerequisites and every geometry predicate hold using only sources available at the evaluating close; equality follows the stated rule.",
+      "Optional volume, trend, higher-timeframe or follow-through filters must be explicit strategy predicates. They cannot silently redefine geometry."
+    ],
+    "confirmation": [
+      "Record actual downside trigger at close. Volume/acceptance are separate configured predicates; bearish geometry is not permission to short spot.",
+      "No trading decision follows automatically. A strategy must explicitly select this state/event and pass its other filters."
+    ],
+    "invalidation": [
+      "Source structure invalid/expired before crossing cancels eligibility. Later reclaim inside failure_window is a failed-breakdown event.",
+      "Distinguish rejection of a developing classification from failure of an active thesis after a historical fact was recorded."
+    ],
+    "expiry": [
+      "Shared maximum_age=100 bars from the earliest defining anchor is the default formation relevance limit; expire at age>=limit before testing a trigger. A specialised horizon explicitly stated in geometry overrides only that stage.",
+      "A pending later confirmation/retest expires at elapsed>=trigger_window=10 bars from its prerequisite event. Failed-break monitoring uses its separately declared five-bar inclusive horizon. Expiry never deletes historical evidence."
+    ],
+    "failure_modes": [
+      "L=99.5 C=100.0 is only a wick pierce; C=99.9 equals the threshold.",
+      "Missing previous interval ends the context rather than assuming the crossing path."
+    ],
+    "annotations": [
+      "Show Breakdown, defining source anchors/zone or candle interval, state, effective boundary values and relevant event direction, never a guaranteed outcome arrow.",
+      "Inspector retains definition/parameter/detector versions, observed/limit/reason checks, detected/confirmed/triggered timestamps and nullable model metadata. Cursor t shows only effective records and anchors available by t."
+    ],
+    "explanation": "[pattern_id] Breakdown: [passed_checks] support the measured structure at [evaluation_time], using [source_ids] available by [latest_available_at]. [failed_or_missing_checks] prevent stronger classification; [invalidation_predicate] would end the active thesis. If any bracketed evidence is absent, say unavailable rather than invent it.",
+    "strategy": [
+      "An explicit close-time rule may use the confirmed structure as a setup/filter, the named reached event as an entry/exit/veto, or its boundary as a risk proposal. These uses are not enabled merely by showing an overlay.",
+      "Missing evidence is undefined, not a passed filter. Existing risk sizing, account restrictions, fees and slippage apply; a close signal can fill only at the next available pool-local open. No automatic stop/target or order."
+    ],
+    "features": {
+      "mandatory": [
+        "support revision",
+        "buffered close distance",
+        "previous close",
+        "known-at time"
+      ],
+      "optional": [
+        "causal prior regime",
+        "relative volume if available",
+        "ATR-scaled distance with then-available scale, if not already mandatory"
+      ],
+      "prohibited": [
+        "future pivots or final-chart fitted boundaries",
+        "future outcomes and realised trade PnL",
+        "later trigger/retest values at an earlier classification timestamp"
+      ]
+    },
+    "test_cases": [
+      {
+        "kind": "positive",
+        "input": "Support=100; prior C=100.0 and current C=99.8 crosses below 99.9.",
+        "expected": "Apply the explicit geometry/context predicates at the last required availability close. Publish only the reached structural/event state described above; no order or profitable outcome is inferred."
+      },
+      {
+        "kind": "negative",
+        "input": "L=99.5 C=100.0 is only a wick pierce; C=99.9 equals the threshold.",
+        "expected": "Reject the stated failed predicate; retain the observed/limit and source identity. Do not round a near miss into a match."
+      },
+      {
+        "kind": "invalidated",
+        "input": "Support expired at this bar before a 99.8 close, so no eligible trigger.",
+        "expected": "End the named active candidate/thesis at this close. If its defining observation was already confirmed, preserve that historical fact."
+      },
+      {
+        "kind": "ambiguous",
+        "input": "Missing previous interval ends the context rather than assuming the crossing path.",
+        "expected": "Return the documented uncertainty/limitation; do not manufacture intrabar order, context, participant intent or model confidence."
+      },
+      {
+        "kind": "time_integrity",
+        "input": "Evaluate a prefix ending immediately before the last required confirmation close, then append the confirmation candle.",
+        "expected": "Before append the missing evidence is unavailable. After append publish at its actual close; every earlier event remains byte-identical."
+      }
+    ],
+    "limitations": [
+      "Parameter, timeframe, source identity and pivot scale affect classification; defaults are engineering hypotheses, not fitted or universal thresholds.",
+      "OHLCV cannot establish hidden orders or the path between high/low. No empirical profitability, trained model or integrated runtime detector is established."
+    ],
+    "references": [
+      "fidelity_chart_patterns"
+    ],
+    "research_gap": "Numeric, selection and timing rules are Strategy Labs conventions, not attributed to the cited educational description. No out-of-sample validation or full conformance detector exists for this entry."
+  },
+  {
+    "id": "break_and_retest",
+    "version": "1.0.0",
+    "name": "Break-and-retest",
+    "aliases": [],
+    "family": "support_resistance",
+    "subtype": "sequence",
+    "bias": "bidirectional",
+    "classification": "operational",
+    "status": "specification_only",
+    "description": "Break-and-retest describes the following observed structure: After break bar k, require j>k with j-k<trigger_window, range touching [level-eps,level+eps], and close beyond that zone on the original break side. No same-bar break/retest sequencing inferred. It is a versioned research classification, not evidence of a profitable direction, participant intent or a filled order.",
+    "prerequisites": [
+      "A recorded qualifying break on one side of a frozen level and no intervening failure.",
+      "Valid, identity-bound closed OHLC candles; optional volume filters require reliable volume. Shared parameter profile and missing-data policy apply; undefined inputs remain unavailable."
+    ],
+    "geometry": [
+      "After break bar k, require j>k with j-k<trigger_window, range touching [level-eps,level+eps], and close beyond that zone on the original break side. No same-bar break/retest sequencing inferred."
+    ],
+    "formation": [
+      "CANDIDATE/DEVELOPING contain only then-available partial evidence. Provisional pivots are not confirmed anchors. VALIDATED means all mandatory geometry passes.",
+      "Break event starts the candidate; the later revisit/hold close confirms and triggers the composite sequence.",
+      "Subsequent failure/expiry is a new reached observation. Never rewrite a previous confirmation, trigger or geometry snapshot."
+    ],
+    "validity": [
+      "Mandatory: the stated prerequisites and every geometry predicate hold using only sources available at the evaluating close; equality follows the stated rule.",
+      "Optional volume, trend, higher-timeframe or follow-through filters must be explicit strategy predicates. They cannot silently redefine geometry."
+    ],
+    "confirmation": [
+      "Break event starts the candidate; the later revisit/hold close confirms and triggers the composite sequence.",
+      "No trading decision follows automatically. A strategy must explicitly select this state/event and pass its other filters."
+    ],
+    "invalidation": [
+      "A close buffered through the opposite side of the frozen zone before retest completion cancels this attempt; after trigger record failure separately.",
+      "Distinguish rejection of a developing classification from failure of an active thesis after a historical fact was recorded."
+    ],
+    "expiry": [
+      "Shared maximum_age=100 bars from the earliest defining anchor is the default formation relevance limit; expire at age>=limit before testing a trigger. A specialised horizon explicitly stated in geometry overrides only that stage.",
+      "A pending later confirmation/retest expires at elapsed>=trigger_window=10 bars from its prerequisite event. Failed-break monitoring uses its separately declared five-bar inclusive horizon. Expiry never deletes historical evidence."
+    ],
+    "failure_modes": [
+      "Price returns to 100 only 12 bars after break when trigger_window=10: expired attempt.",
+      "One bar crosses both buffers without known intrabar order; do not infer a favourable hold."
+    ],
+    "annotations": [
+      "Show Break-and-retest, defining source anchors/zone or candle interval, state, effective boundary values and relevant event direction, never a guaranteed outcome arrow.",
+      "Inspector retains definition/parameter/detector versions, observed/limit/reason checks, detected/confirmed/triggered timestamps and nullable model metadata. Cursor t shows only effective records and anchors available by t."
+    ],
+    "explanation": "[pattern_id] Break-and-retest: [passed_checks] support the measured structure at [evaluation_time], using [source_ids] available by [latest_available_at]. [failed_or_missing_checks] prevent stronger classification; [invalidation_predicate] would end the active thesis. If any bracketed evidence is absent, say unavailable rather than invent it.",
+    "strategy": [
+      "An explicit close-time rule may use the confirmed structure as a setup/filter, the named reached event as an entry/exit/veto, or its boundary as a risk proposal. These uses are not enabled merely by showing an overlay.",
+      "Missing evidence is undefined, not a passed filter. Existing risk sizing, account restrictions, fees and slippage apply; a close signal can fill only at the next available pool-local open. No automatic stop/target or order."
+    ],
+    "features": {
+      "mandatory": [
+        "break event identity",
+        "elapsed bars",
+        "retest penetration",
+        "hold close"
+      ],
+      "optional": [
+        "causal prior regime",
+        "relative volume if available",
+        "ATR-scaled distance with then-available scale, if not already mandatory"
+      ],
+      "prohibited": [
+        "future pivots or final-chart fitted boundaries",
+        "future outcomes and realised trade PnL",
+        "later trigger/retest values at an earlier classification timestamp"
+      ]
+    },
+    "test_cases": [
+      {
+        "kind": "positive",
+        "input": "Break above 100 at C=100.3; at k+2 L=100.05 C=100.4 and eps=0.1 completes upside retest.",
+        "expected": "Apply the explicit geometry/context predicates at the last required availability close. Publish only the reached structural/event state described above; no order or profitable outcome is inferred."
+      },
+      {
+        "kind": "negative",
+        "input": "Price returns to 100 only 12 bars after break when trigger_window=10: expired attempt.",
+        "expected": "Reject the stated failed predicate; retain the observed/limit and source identity. Do not round a near miss into a match."
+      },
+      {
+        "kind": "invalidated",
+        "input": "At k+1 C=99.7 fails before any hold; a later visit is not a valid original retest.",
+        "expected": "End the named active candidate/thesis at this close. If its defining observation was already confirmed, preserve that historical fact."
+      },
+      {
+        "kind": "ambiguous",
+        "input": "One bar crosses both buffers without known intrabar order; do not infer a favourable hold.",
+        "expected": "Return the documented uncertainty/limitation; do not manufacture intrabar order, context, participant intent or model confidence."
+      },
+      {
+        "kind": "time_integrity",
+        "input": "Evaluate a prefix ending immediately before the last required confirmation close, then append the confirmation candle.",
+        "expected": "Before append the missing evidence is unavailable. After append publish at its actual close; every earlier event remains byte-identical."
+      }
+    ],
+    "limitations": [
+      "Parameter, timeframe, source identity and pivot scale affect classification; defaults are engineering hypotheses, not fitted or universal thresholds.",
+      "OHLCV cannot establish hidden orders or the path between high/low. No empirical profitability, trained model or integrated runtime detector is established."
+    ],
+    "references": [],
+    "research_gap": "This operational/methodology convention lacks an independently verified pattern-specific literature source. It is explicitly specified for future conformance testing, not universal fact."
+  },
+  {
+    "id": "breakout_continuation",
+    "version": "1.0.0",
+    "name": "Breakout continuation",
+    "aliases": [],
+    "family": "support_resistance",
+    "subtype": "sequence",
+    "bias": "bidirectional",
+    "classification": "operational",
+    "status": "specification_only",
+    "description": "Breakout continuation describes the following observed structure: Within trigger_window after the break, require a later close beyond the break candle extreme in the same direction by eps, without any buffered return through the original boundary. It is a versioned research classification, not evidence of a profitable direction, participant intent or a filled order.",
+    "prerequisites": [
+      "A reached breakout/breakdown and its frozen trigger extreme.",
+      "Valid, identity-bound closed OHLC candles; optional volume filters require reliable volume. Shared parameter profile and missing-data policy apply; undefined inputs remain unavailable."
+    ],
+    "geometry": [
+      "Within trigger_window after the break, require a later close beyond the break candle extreme in the same direction by eps, without any buffered return through the original boundary."
+    ],
+    "formation": [
+      "CANDIDATE/DEVELOPING contain only then-available partial evidence. Provisional pivots are not confirmed anchors. VALIDATED means all mandatory geometry passes.",
+      "Confirm continuation at the later extreme-cross close, never by observing the eventual trend on the complete chart.",
+      "Subsequent failure/expiry is a new reached observation. Never rewrite a previous confirmation, trigger or geometry snapshot."
+    ],
+    "validity": [
+      "Mandatory: the stated prerequisites and every geometry predicate hold using only sources available at the evaluating close; equality follows the stated rule.",
+      "Optional volume, trend, higher-timeframe or follow-through filters must be explicit strategy predicates. They cannot silently redefine geometry."
+    ],
+    "confirmation": [
+      "Confirm continuation at the later extreme-cross close, never by observing the eventual trend on the complete chart.",
+      "No trading decision follows automatically. A strategy must explicitly select this state/event and pass its other filters."
+    ],
+    "invalidation": [
+      "Return inside the original boundary before the extreme cross cancels continuation; a subsequent opposite sequence is distinct.",
+      "Distinguish rejection of a developing classification from failure of an active thesis after a historical fact was recorded."
+    ],
+    "expiry": [
+      "Shared maximum_age=100 bars from the earliest defining anchor is the default formation relevance limit; expire at age>=limit before testing a trigger. A specialised horizon explicitly stated in geometry overrides only that stage.",
+      "A pending later confirmation/retest expires at elapsed>=trigger_window=10 bars from its prerequisite event. Failed-break monitoring uses its separately declared five-bar inclusive horizon. Expiry never deletes historical evidence."
+    ],
+    "failure_modes": [
+      "Later H=100.8 but C=100.4 does not close beyond the trigger high plus eps.",
+      "No next candle or missing coverage means no demonstrated continuation, not guaranteed failure."
+    ],
+    "annotations": [
+      "Show Breakout continuation, defining source anchors/zone or candle interval, state, effective boundary values and relevant event direction, never a guaranteed outcome arrow.",
+      "Inspector retains definition/parameter/detector versions, observed/limit/reason checks, detected/confirmed/triggered timestamps and nullable model metadata. Cursor t shows only effective records and anchors available by t."
+    ],
+    "explanation": "[pattern_id] Breakout continuation: [passed_checks] support the measured structure at [evaluation_time], using [source_ids] available by [latest_available_at]. [failed_or_missing_checks] prevent stronger classification; [invalidation_predicate] would end the active thesis. If any bracketed evidence is absent, say unavailable rather than invent it.",
+    "strategy": [
+      "An explicit close-time rule may use the confirmed structure as a setup/filter, the named reached event as an entry/exit/veto, or its boundary as a risk proposal. These uses are not enabled merely by showing an overlay.",
+      "Missing evidence is undefined, not a passed filter. Existing risk sizing, account restrictions, fees and slippage apply; a close signal can fill only at the next available pool-local open. No automatic stop/target or order."
+    ],
+    "features": {
+      "mandatory": [
+        "break extreme",
+        "distance beyond extreme",
+        "time since break",
+        "no intervening failure"
+      ],
+      "optional": [
+        "causal prior regime",
+        "relative volume if available",
+        "ATR-scaled distance with then-available scale, if not already mandatory"
+      ],
+      "prohibited": [
+        "future pivots or final-chart fitted boundaries",
+        "future outcomes and realised trade PnL",
+        "later trigger/retest values at an earlier classification timestamp"
+      ]
+    },
+    "test_cases": [
+      {
+        "kind": "positive",
+        "input": "Upside break C=100.3 H=100.5 of boundary 100; k+2 C=100.7 crosses H+eps=100.6.",
+        "expected": "Apply the explicit geometry/context predicates at the last required availability close. Publish only the reached structural/event state described above; no order or profitable outcome is inferred."
+      },
+      {
+        "kind": "negative",
+        "input": "Later H=100.8 but C=100.4 does not close beyond the trigger high plus eps.",
+        "expected": "Reject the stated failed predicate; retain the observed/limit and source identity. Do not round a near miss into a match."
+      },
+      {
+        "kind": "invalidated",
+        "input": "C=99.7 through old resistance before continuation ends eligibility.",
+        "expected": "End the named active candidate/thesis at this close. If its defining observation was already confirmed, preserve that historical fact."
+      },
+      {
+        "kind": "ambiguous",
+        "input": "No next candle or missing coverage means no demonstrated continuation, not guaranteed failure.",
+        "expected": "Return the documented uncertainty/limitation; do not manufacture intrabar order, context, participant intent or model confidence."
+      },
+      {
+        "kind": "time_integrity",
+        "input": "Evaluate a prefix ending immediately before the last required confirmation close, then append the confirmation candle.",
+        "expected": "Before append the missing evidence is unavailable. After append publish at its actual close; every earlier event remains byte-identical."
+      }
+    ],
+    "limitations": [
+      "Parameter, timeframe, source identity and pivot scale affect classification; defaults are engineering hypotheses, not fitted or universal thresholds.",
+      "OHLCV cannot establish hidden orders or the path between high/low. No empirical profitability, trained model or integrated runtime detector is established."
+    ],
+    "references": [],
+    "research_gap": "This operational/methodology convention lacks an independently verified pattern-specific literature source. It is explicitly specified for future conformance testing, not universal fact."
+  },
+  {
+    "id": "failed_breakout",
+    "version": "1.0.0",
+    "name": "Failed breakout",
+    "aliases": [],
+    "family": "support_resistance",
+    "subtype": "failure_event",
+    "bias": "bearish",
+    "classification": "operational",
+    "status": "specification_only",
+    "description": "Failed breakout describes the following observed structure: At a later close j with 0<j-k<=failure_window, Cj < original_upper(j)*(1-b/100). Freeze the original line; default failure_window=5 closes. It is a versioned research classification, not evidence of a profitable direction, participant intent or a filled order.",
+    "prerequisites": [
+      "A genuine recorded upside close breakout, not a wick-only attempt.",
+      "Valid, identity-bound closed OHLC candles; optional volume filters require reliable volume. Shared parameter profile and missing-data policy apply; undefined inputs remain unavailable."
+    ],
+    "geometry": [
+      "At a later close j with 0<j-k<=failure_window, Cj < original_upper(j)*(1-b/100). Freeze the original line; default failure_window=5 closes."
+    ],
+    "formation": [
+      "CANDIDATE/DEVELOPING contain only then-available partial evidence. Provisional pivots are not confirmed anchors. VALIDATED means all mandatory geometry passes.",
+      "The return close establishes the failure event. It does not erase the original valid breakout or automatically create a short signal.",
+      "Subsequent failure/expiry is a new reached observation. Never rewrite a previous confirmation, trigger or geometry snapshot."
+    ],
+    "validity": [
+      "Mandatory: the stated prerequisites and every geometry predicate hold using only sources available at the evaluating close; equality follows the stated rule.",
+      "Optional volume, trend, higher-timeframe or follow-through filters must be explicit strategy predicates. They cannot silently redefine geometry."
+    ],
+    "confirmation": [
+      "The return close establishes the failure event. It does not erase the original valid breakout or automatically create a short signal.",
+      "No trading decision follows automatically. A strategy must explicitly select this state/event and pass its other filters."
+    ],
+    "invalidation": [
+      "Before failure the horizon can end without a match. After failure a new breakout may invalidate a bearish thesis but the failure observation remains true historically.",
+      "Distinguish rejection of a developing classification from failure of an active thesis after a historical fact was recorded."
+    ],
+    "expiry": [
+      "Shared maximum_age=100 bars from the earliest defining anchor is the default formation relevance limit; expire at age>=limit before testing a trigger. A specialised horizon explicitly stated in geometry overrides only that stage.",
+      "A pending later confirmation/retest expires at elapsed>=trigger_window=10 bars from its prerequisite event. Failed-break monitoring uses its separately declared five-bar inclusive horizon. Expiry never deletes historical evidence."
+    ],
+    "failure_modes": [
+      "Only H=100.3 C=99.9 at k: no prior close breakout, so this is not failed breakout.",
+      "Missing bars during failure window prevent a statement that no return occurred."
+    ],
+    "annotations": [
+      "Show Failed breakout, defining source anchors/zone or candle interval, state, effective boundary values and relevant event direction, never a guaranteed outcome arrow.",
+      "Inspector retains definition/parameter/detector versions, observed/limit/reason checks, detected/confirmed/triggered timestamps and nullable model metadata. Cursor t shows only effective records and anchors available by t."
+    ],
+    "explanation": "[pattern_id] Failed breakout: [passed_checks] support the measured structure at [evaluation_time], using [source_ids] available by [latest_available_at]. [failed_or_missing_checks] prevent stronger classification; [invalidation_predicate] would end the active thesis. If any bracketed evidence is absent, say unavailable rather than invent it.",
+    "strategy": [
+      "An explicit close-time rule may use the confirmed structure as a setup/filter, the named reached event as an entry/exit/veto, or its boundary as a risk proposal. These uses are not enabled merely by showing an overlay.",
+      "Missing evidence is undefined, not a passed filter. Existing risk sizing, account restrictions, fees and slippage apply; a close signal can fill only at the next available pool-local open. No automatic stop/target or order."
+    ],
+    "features": {
+      "mandatory": [
+        "original breakout event",
+        "frozen boundary",
+        "return depth",
+        "elapsed closes"
+      ],
+      "optional": [
+        "causal prior regime",
+        "relative volume if available",
+        "ATR-scaled distance with then-available scale, if not already mandatory"
+      ],
+      "prohibited": [
+        "future pivots or final-chart fitted boundaries",
+        "future outcomes and realised trade PnL",
+        "later trigger/retest values at an earlier classification timestamp"
+      ]
+    },
+    "test_cases": [
+      {
+        "kind": "positive",
+        "input": "Boundary 100, upside break 100.3 at k, return 99.7 at k+3 yields FAILED_BREAKOUT.",
+        "expected": "Apply the explicit geometry/context predicates at the last required availability close. Publish only the reached structural/event state described above; no order or profitable outcome is inferred."
+      },
+      {
+        "kind": "negative",
+        "input": "Only H=100.3 C=99.9 at k: no prior close breakout, so this is not failed breakout.",
+        "expected": "Reject the stated failed predicate; retain the observed/limit and source identity. Do not round a near miss into a match."
+      },
+      {
+        "kind": "invalidated",
+        "input": "After failure close 100.5 creates a fresh upside break; bearish continuation thesis may end, original failure retained.",
+        "expected": "End the named active candidate/thesis at this close. If its defining observation was already confirmed, preserve that historical fact."
+      },
+      {
+        "kind": "ambiguous",
+        "input": "Missing bars during failure window prevent a statement that no return occurred.",
+        "expected": "Return the documented uncertainty/limitation; do not manufacture intrabar order, context, participant intent or model confidence."
+      },
+      {
+        "kind": "time_integrity",
+        "input": "Evaluate a prefix ending immediately before the last required confirmation close, then append the confirmation candle.",
+        "expected": "Before append the missing evidence is unavailable. After append publish at its actual close; every earlier event remains byte-identical."
+      }
+    ],
+    "limitations": [
+      "Parameter, timeframe, source identity and pivot scale affect classification; defaults are engineering hypotheses, not fitted or universal thresholds.",
+      "OHLCV cannot establish hidden orders or the path between high/low. No empirical profitability, trained model or integrated runtime detector is established."
+    ],
+    "references": [],
+    "research_gap": "This operational/methodology convention lacks an independently verified pattern-specific literature source. It is explicitly specified for future conformance testing, not universal fact."
+  },
+  {
+    "id": "failed_breakdown",
+    "version": "1.0.0",
+    "name": "Failed breakdown",
+    "aliases": [],
+    "family": "support_resistance",
+    "subtype": "failure_event",
+    "bias": "bullish",
+    "classification": "operational",
+    "status": "specification_only",
+    "description": "Failed breakdown describes the following observed structure: For later j within five configured closes after breakdown k, Cj > original_lower(j)*(1+b/100); use the original boundary revision. It is a versioned research classification, not evidence of a profitable direction, participant intent or a filled order.",
+    "prerequisites": [
+      "A recorded downside close breakdown with frozen support.",
+      "Valid, identity-bound closed OHLC candles; optional volume filters require reliable volume. Shared parameter profile and missing-data policy apply; undefined inputs remain unavailable."
+    ],
+    "geometry": [
+      "For later j within five configured closes after breakdown k, Cj > original_lower(j)*(1+b/100); use the original boundary revision."
+    ],
+    "formation": [
+      "CANDIDATE/DEVELOPING contain only then-available partial evidence. Provisional pivots are not confirmed anchors. VALIDATED means all mandatory geometry passes.",
+      "Confirm failure on the reclaim close, not at the earlier minimum. A long reversal needs its own configured eligibility/risk.",
+      "Subsequent failure/expiry is a new reached observation. Never rewrite a previous confirmation, trigger or geometry snapshot."
+    ],
+    "validity": [
+      "Mandatory: the stated prerequisites and every geometry predicate hold using only sources available at the evaluating close; equality follows the stated rule.",
+      "Optional volume, trend, higher-timeframe or follow-through filters must be explicit strategy predicates. They cannot silently redefine geometry."
+    ],
+    "confirmation": [
+      "Confirm failure on the reclaim close, not at the earlier minimum. A long reversal needs its own configured eligibility/risk.",
+      "No trading decision follows automatically. A strategy must explicitly select this state/event and pass its other filters."
+    ],
+    "invalidation": [
+      "No reclaim within horizon expires the failure candidate. A later new breakdown can oppose a long thesis without erasing the observed failed breakdown.",
+      "Distinguish rejection of a developing classification from failure of an active thesis after a historical fact was recorded."
+    ],
+    "expiry": [
+      "Shared maximum_age=100 bars from the earliest defining anchor is the default formation relevance limit; expire at age>=limit before testing a trigger. A specialised horizon explicitly stated in geometry overrides only that stage.",
+      "A pending later confirmation/retest expires at elapsed>=trigger_window=10 bars from its prerequisite event. Failed-break monitoring uses its separately declared five-bar inclusive horizon. Expiry never deletes historical evidence."
+    ],
+    "failure_modes": [
+      "Wick below 100 with close 100.2 but no earlier close breakdown is a sweep, not this sequence.",
+      "Support refitted to 99 after break cannot retrospectively redefine whether 100 was reclaimed."
+    ],
+    "annotations": [
+      "Show Failed breakdown, defining source anchors/zone or candle interval, state, effective boundary values and relevant event direction, never a guaranteed outcome arrow.",
+      "Inspector retains definition/parameter/detector versions, observed/limit/reason checks, detected/confirmed/triggered timestamps and nullable model metadata. Cursor t shows only effective records and anchors available by t."
+    ],
+    "explanation": "[pattern_id] Failed breakdown: [passed_checks] support the measured structure at [evaluation_time], using [source_ids] available by [latest_available_at]. [failed_or_missing_checks] prevent stronger classification; [invalidation_predicate] would end the active thesis. If any bracketed evidence is absent, say unavailable rather than invent it.",
+    "strategy": [
+      "An explicit close-time rule may use the confirmed structure as a setup/filter, the named reached event as an entry/exit/veto, or its boundary as a risk proposal. These uses are not enabled merely by showing an overlay.",
+      "Missing evidence is undefined, not a passed filter. Existing risk sizing, account restrictions, fees and slippage apply; a close signal can fill only at the next available pool-local open. No automatic stop/target or order."
+    ],
+    "features": {
+      "mandatory": [
+        "original breakdown identity",
+        "reclaim distance",
+        "elapsed bars",
+        "source availability"
+      ],
+      "optional": [
+        "causal prior regime",
+        "relative volume if available",
+        "ATR-scaled distance with then-available scale, if not already mandatory"
+      ],
+      "prohibited": [
+        "future pivots or final-chart fitted boundaries",
+        "future outcomes and realised trade PnL",
+        "later trigger/retest values at an earlier classification timestamp"
+      ]
+    },
+    "test_cases": [
+      {
+        "kind": "positive",
+        "input": "Support 100, breakdown C=99.7, next bar C=100.3 reclaims above 100.1.",
+        "expected": "Apply the explicit geometry/context predicates at the last required availability close. Publish only the reached structural/event state described above; no order or profitable outcome is inferred."
+      },
+      {
+        "kind": "negative",
+        "input": "Wick below 100 with close 100.2 but no earlier close breakdown is a sweep, not this sequence.",
+        "expected": "Reject the stated failed predicate; retain the observed/limit and source identity. Do not round a near miss into a match."
+      },
+      {
+        "kind": "invalidated",
+        "input": "After reclaim, close 99.5 ends an optional long thesis; retain prior failure event.",
+        "expected": "End the named active candidate/thesis at this close. If its defining observation was already confirmed, preserve that historical fact."
+      },
+      {
+        "kind": "ambiguous",
+        "input": "Support refitted to 99 after break cannot retrospectively redefine whether 100 was reclaimed.",
+        "expected": "Return the documented uncertainty/limitation; do not manufacture intrabar order, context, participant intent or model confidence."
+      },
+      {
+        "kind": "time_integrity",
+        "input": "Evaluate a prefix ending immediately before the last required confirmation close, then append the confirmation candle.",
+        "expected": "Before append the missing evidence is unavailable. After append publish at its actual close; every earlier event remains byte-identical."
+      }
+    ],
+    "limitations": [
+      "Parameter, timeframe, source identity and pivot scale affect classification; defaults are engineering hypotheses, not fitted or universal thresholds.",
+      "OHLCV cannot establish hidden orders or the path between high/low. No empirical profitability, trained model or integrated runtime detector is established."
+    ],
+    "references": [],
+    "research_gap": "This operational/methodology convention lacks an independently verified pattern-specific literature source. It is explicitly specified for future conformance testing, not universal fact."
+  },
+  {
+    "id": "bull_trap",
+    "version": "1.0.0",
+    "name": "Bull trap",
+    "aliases": [],
+    "family": "support_resistance",
+    "subtype": "failure_sequence",
+    "bias": "bearish",
+    "classification": "operational",
+    "status": "specification_only",
+    "description": "Bull trap describes the following observed structure: Require failed_breakout followed within trigger_window by close below the lowest known low of the breakout-to-failure interval minus eps. Compute that low at failure time, never from later lows. It is a versioned research classification, not evidence of a profitable direction, participant intent or a filled order.",
+    "prerequisites": [
+      "A failed upside breakout plus a known local low formed before the return close.",
+      "Valid, identity-bound closed OHLC candles; optional volume filters require reliable volume. Shared parameter profile and missing-data policy apply; undefined inputs remain unavailable."
+    ],
+    "geometry": [
+      "Require failed_breakout followed within trigger_window by close below the lowest known low of the breakout-to-failure interval minus eps. Compute that low at failure time, never from later lows."
+    ],
+    "formation": [
+      "CANDIDATE/DEVELOPING contain only then-available partial evidence. Provisional pivots are not confirmed anchors. VALIDATED means all mandatory geometry passes.",
+      "The failure is setup only; trap sequence confirms at subsequent low break. The label describes price, not actual trapped accounts.",
+      "Subsequent failure/expiry is a new reached observation. Never rewrite a previous confirmation, trigger or geometry snapshot."
+    ],
+    "validity": [
+      "Mandatory: the stated prerequisites and every geometry predicate hold using only sources available at the evaluating close; equality follows the stated rule.",
+      "Optional volume, trend, higher-timeframe or follow-through filters must be explicit strategy predicates. They cannot silently redefine geometry."
+    ],
+    "confirmation": [
+      "The failure is setup only; trap sequence confirms at subsequent low break. The label describes price, not actual trapped accounts.",
+      "No trading decision follows automatically. A strategy must explicitly select this state/event and pass its other filters."
+    ],
+    "invalidation": [
+      "A new buffered upside break before the low break cancels this sequence. After confirmation later prices do not erase the event.",
+      "Distinguish rejection of a developing classification from failure of an active thesis after a historical fact was recorded."
+    ],
+    "expiry": [
+      "Shared maximum_age=100 bars from the earliest defining anchor is the default formation relevance limit; expire at age>=limit before testing a trigger. A specialised horizon explicitly stated in geometry overrides only that stage.",
+      "A pending later confirmation/retest expires at elapsed>=trigger_window=10 bars from its prerequisite event. Failed-break monitoring uses its separately declared five-bar inclusive horizon. Expiry never deletes historical evidence."
+    ],
+    "failure_modes": [
+      "Failure then sideways closes at 99.8 with no low break is not the complete trap convention.",
+      "Candle-only data cannot establish the number of traders trapped or their positions."
+    ],
+    "annotations": [
+      "Show Bull trap, defining source anchors/zone or candle interval, state, effective boundary values and relevant event direction, never a guaranteed outcome arrow.",
+      "Inspector retains definition/parameter/detector versions, observed/limit/reason checks, detected/confirmed/triggered timestamps and nullable model metadata. Cursor t shows only effective records and anchors available by t."
+    ],
+    "explanation": "[pattern_id] Bull trap: [passed_checks] support the measured structure at [evaluation_time], using [source_ids] available by [latest_available_at]. [failed_or_missing_checks] prevent stronger classification; [invalidation_predicate] would end the active thesis. If any bracketed evidence is absent, say unavailable rather than invent it.",
+    "strategy": [
+      "An explicit close-time rule may use the confirmed structure as a setup/filter, the named reached event as an entry/exit/veto, or its boundary as a risk proposal. These uses are not enabled merely by showing an overlay.",
+      "Missing evidence is undefined, not a passed filter. Existing risk sizing, account restrictions, fees and slippage apply; a close signal can fill only at the next available pool-local open. No automatic stop/target or order."
+    ],
+    "features": {
+      "mandatory": [
+        "failed-break identity",
+        "frozen local low",
+        "secondary close break",
+        "sequence age"
+      ],
+      "optional": [
+        "causal prior regime",
+        "relative volume if available",
+        "ATR-scaled distance with then-available scale, if not already mandatory"
+      ],
+      "prohibited": [
+        "future pivots or final-chart fitted boundaries",
+        "future outcomes and realised trade PnL",
+        "later trigger/retest values at an earlier classification timestamp"
+      ]
+    },
+    "test_cases": [
+      {
+        "kind": "positive",
+        "input": "Break above 100, failure at 99.7, frozen interval low 99.4; later C=99.2 completes trap sequence.",
+        "expected": "Apply the explicit geometry/context predicates at the last required availability close. Publish only the reached structural/event state described above; no order or profitable outcome is inferred."
+      },
+      {
+        "kind": "negative",
+        "input": "Failure then sideways closes at 99.8 with no low break is not the complete trap convention.",
+        "expected": "Reject the stated failed predicate; retain the observed/limit and source identity. Do not round a near miss into a match."
+      },
+      {
+        "kind": "invalidated",
+        "input": "After failure but before low break, C=100.5 restores breakout and cancels the trap attempt.",
+        "expected": "End the named active candidate/thesis at this close. If its defining observation was already confirmed, preserve that historical fact."
+      },
+      {
+        "kind": "ambiguous",
+        "input": "Candle-only data cannot establish the number of traders trapped or their positions.",
+        "expected": "Return the documented uncertainty/limitation; do not manufacture intrabar order, context, participant intent or model confidence."
+      },
+      {
+        "kind": "time_integrity",
+        "input": "Evaluate a prefix ending immediately before the last required confirmation close, then append the confirmation candle.",
+        "expected": "Before append the missing evidence is unavailable. After append publish at its actual close; every earlier event remains byte-identical."
+      }
+    ],
+    "limitations": [
+      "Parameter, timeframe, source identity and pivot scale affect classification; defaults are engineering hypotheses, not fitted or universal thresholds.",
+      "OHLCV cannot establish hidden orders or the path between high/low. No empirical profitability, trained model or integrated runtime detector is established."
+    ],
+    "references": [],
+    "research_gap": "This operational/methodology convention lacks an independently verified pattern-specific literature source. It is explicitly specified for future conformance testing, not universal fact."
+  },
+  {
+    "id": "bear_trap",
+    "version": "1.0.0",
+    "name": "Bear trap",
+    "aliases": [],
+    "family": "support_resistance",
+    "subtype": "failure_sequence",
+    "bias": "bullish",
+    "classification": "operational",
+    "status": "specification_only",
+    "description": "Bear trap describes the following observed structure: After failed_breakdown require a later buffered close above the frozen interval high within trigger_window; the high is fixed when failure becomes known. It is a versioned research classification, not evidence of a profitable direction, participant intent or a filled order.",
+    "prerequisites": [
+      "A failed downside breakdown and then-known local high of its break-to-failure interval.",
+      "Valid, identity-bound closed OHLC candles; optional volume filters require reliable volume. Shared parameter profile and missing-data policy apply; undefined inputs remain unavailable."
+    ],
+    "geometry": [
+      "After failed_breakdown require a later buffered close above the frozen interval high within trigger_window; the high is fixed when failure becomes known."
+    ],
+    "formation": [
+      "CANDIDATE/DEVELOPING contain only then-available partial evidence. Provisional pivots are not confirmed anchors. VALIDATED means all mandatory geometry passes.",
+      "Confirm at the subsequent high break; the reclaim is not sufficient by itself for this stricter composite.",
+      "Subsequent failure/expiry is a new reached observation. Never rewrite a previous confirmation, trigger or geometry snapshot."
+    ],
+    "validity": [
+      "Mandatory: the stated prerequisites and every geometry predicate hold using only sources available at the evaluating close; equality follows the stated rule.",
+      "Optional volume, trend, higher-timeframe or follow-through filters must be explicit strategy predicates. They cannot silently redefine geometry."
+    ],
+    "confirmation": [
+      "Confirm at the subsequent high break; the reclaim is not sufficient by itself for this stricter composite.",
+      "No trading decision follows automatically. A strategy must explicitly select this state/event and pass its other filters."
+    ],
+    "invalidation": [
+      "A fresh downside breakdown before high break cancels the attempt. Later reversal is thesis failure, not historical relabelling.",
+      "Distinguish rejection of a developing classification from failure of an active thesis after a historical fact was recorded."
+    ],
+    "expiry": [
+      "Shared maximum_age=100 bars from the earliest defining anchor is the default formation relevance limit; expire at age>=limit before testing a trigger. A specialised horizon explicitly stated in geometry overrides only that stage.",
+      "A pending later confirmation/retest expires at elapsed>=trigger_window=10 bars from its prerequisite event. Failed-break monitoring uses its separately declared five-bar inclusive horizon. Expiry never deletes historical evidence."
+    ],
+    "failure_modes": [
+      "Reclaim 100.3 but no later close above 100.6 is failed breakdown only.",
+      "No candle-derived evidence establishes actual short positions or deliberate entrapment."
+    ],
+    "annotations": [
+      "Show Bear trap, defining source anchors/zone or candle interval, state, effective boundary values and relevant event direction, never a guaranteed outcome arrow.",
+      "Inspector retains definition/parameter/detector versions, observed/limit/reason checks, detected/confirmed/triggered timestamps and nullable model metadata. Cursor t shows only effective records and anchors available by t."
+    ],
+    "explanation": "[pattern_id] Bear trap: [passed_checks] support the measured structure at [evaluation_time], using [source_ids] available by [latest_available_at]. [failed_or_missing_checks] prevent stronger classification; [invalidation_predicate] would end the active thesis. If any bracketed evidence is absent, say unavailable rather than invent it.",
+    "strategy": [
+      "An explicit close-time rule may use the confirmed structure as a setup/filter, the named reached event as an entry/exit/veto, or its boundary as a risk proposal. These uses are not enabled merely by showing an overlay.",
+      "Missing evidence is undefined, not a passed filter. Existing risk sizing, account restrictions, fees and slippage apply; a close signal can fill only at the next available pool-local open. No automatic stop/target or order."
+    ],
+    "features": {
+      "mandatory": [
+        "failed-downside identity",
+        "frozen interval high",
+        "subsequent close distance",
+        "elapsed bars"
+      ],
+      "optional": [
+        "causal prior regime",
+        "relative volume if available",
+        "ATR-scaled distance with then-available scale, if not already mandatory"
+      ],
+      "prohibited": [
+        "future pivots or final-chart fitted boundaries",
+        "future outcomes and realised trade PnL",
+        "later trigger/retest values at an earlier classification timestamp"
+      ]
+    },
+    "test_cases": [
+      {
+        "kind": "positive",
+        "input": "Break below 100, reclaim 100.3, frozen interval high 100.5; later C=100.8 completes sequence.",
+        "expected": "Apply the explicit geometry/context predicates at the last required availability close. Publish only the reached structural/event state described above; no order or profitable outcome is inferred."
+      },
+      {
+        "kind": "negative",
+        "input": "Reclaim 100.3 but no later close above 100.6 is failed breakdown only.",
+        "expected": "Reject the stated failed predicate; retain the observed/limit and source identity. Do not round a near miss into a match."
+      },
+      {
+        "kind": "invalidated",
+        "input": "Before high break C=99.4 returns to a fresh breakdown.",
+        "expected": "End the named active candidate/thesis at this close. If its defining observation was already confirmed, preserve that historical fact."
+      },
+      {
+        "kind": "ambiguous",
+        "input": "No candle-derived evidence establishes actual short positions or deliberate entrapment.",
+        "expected": "Return the documented uncertainty/limitation; do not manufacture intrabar order, context, participant intent or model confidence."
+      },
+      {
+        "kind": "time_integrity",
+        "input": "Evaluate a prefix ending immediately before the last required confirmation close, then append the confirmation candle.",
+        "expected": "Before append the missing evidence is unavailable. After append publish at its actual close; every earlier event remains byte-identical."
+      }
+    ],
+    "limitations": [
+      "Parameter, timeframe, source identity and pivot scale affect classification; defaults are engineering hypotheses, not fitted or universal thresholds.",
+      "OHLCV cannot establish hidden orders or the path between high/low. No empirical profitability, trained model or integrated runtime detector is established."
+    ],
+    "references": [],
+    "research_gap": "This operational/methodology convention lacks an independently verified pattern-specific literature source. It is explicitly specified for future conformance testing, not universal fact."
+  },
+  {
+    "id": "reclaim_of_lost_level",
+    "version": "1.0.0",
+    "name": "Reclaim of a lost level",
+    "aliases": [],
+    "family": "support_resistance",
+    "subtype": "level_event",
+    "bias": "bidirectional",
+    "classification": "operational",
+    "status": "specification_only",
+    "description": "Reclaim of a lost level describes the following observed structure: After losing the level, require later buffered close back on its original held side within trigger_window. A wick-only return is insufficient; no retest is implied. It is a versioned research classification, not evidence of a profitable direction, participant intent or a filled order.",
+    "prerequisites": [
+      "A frozen previously held level and recorded opposing buffered close through it.",
+      "Valid, identity-bound closed OHLC candles; optional volume filters require reliable volume. Shared parameter profile and missing-data policy apply; undefined inputs remain unavailable."
+    ],
+    "geometry": [
+      "After losing the level, require later buffered close back on its original held side within trigger_window. A wick-only return is insufficient; no retest is implied."
+    ],
+    "formation": [
+      "CANDIDATE/DEVELOPING contain only then-available partial evidence. Provisional pivots are not confirmed anchors. VALIDATED means all mandatory geometry passes.",
+      "Confirm reclaim at the return close. A support reclaim is upside; a resistance reclaim is downside. Require original side metadata.",
+      "Subsequent failure/expiry is a new reached observation. Never rewrite a previous confirmation, trigger or geometry snapshot."
+    ],
+    "validity": [
+      "Mandatory: the stated prerequisites and every geometry predicate hold using only sources available at the evaluating close; equality follows the stated rule.",
+      "Optional volume, trend, higher-timeframe or follow-through filters must be explicit strategy predicates. They cannot silently redefine geometry."
+    ],
+    "confirmation": [
+      "Confirm reclaim at the return close. A support reclaim is upside; a resistance reclaim is downside. Require original side metadata.",
+      "No trading decision follows automatically. A strategy must explicitly select this state/event and pass its other filters."
+    ],
+    "invalidation": [
+      "Expiry before return ends attempt; a fresh loss after reclaim affects the new thesis, not the historical reclaim.",
+      "Distinguish rejection of a developing classification from failure of an active thesis after a historical fact was recorded."
+    ],
+    "expiry": [
+      "Shared maximum_age=100 bars from the earliest defining anchor is the default formation relevance limit; expire at age>=limit before testing a trigger. A specialised horizon explicitly stated in geometry overrides only that stage.",
+      "A pending later confirmation/retest expires at elapsed>=trigger_window=10 bars from its prerequisite event. Failed-break monitoring uses its separately declared five-bar inclusive horizon. Expiry never deletes historical evidence."
+    ],
+    "failure_modes": [
+      "H=100.5 C=99.8 does not reclaim support on a close basis.",
+      "No recorded original side or loss means a cross cannot be labelled reclaim."
+    ],
+    "annotations": [
+      "Show Reclaim of a lost level, defining source anchors/zone or candle interval, state, effective boundary values and relevant event direction, never a guaranteed outcome arrow.",
+      "Inspector retains definition/parameter/detector versions, observed/limit/reason checks, detected/confirmed/triggered timestamps and nullable model metadata. Cursor t shows only effective records and anchors available by t."
+    ],
+    "explanation": "[pattern_id] Reclaim of a lost level: [passed_checks] support the measured structure at [evaluation_time], using [source_ids] available by [latest_available_at]. [failed_or_missing_checks] prevent stronger classification; [invalidation_predicate] would end the active thesis. If any bracketed evidence is absent, say unavailable rather than invent it.",
+    "strategy": [
+      "An explicit close-time rule may use the confirmed structure as a setup/filter, the named reached event as an entry/exit/veto, or its boundary as a risk proposal. These uses are not enabled merely by showing an overlay.",
+      "Missing evidence is undefined, not a passed filter. Existing risk sizing, account restrictions, fees and slippage apply; a close signal can fill only at the next available pool-local open. No automatic stop/target or order."
+    ],
+    "features": {
+      "mandatory": [
+        "original side and level",
+        "loss time",
+        "reclaim distance",
+        "elapsed bars"
+      ],
+      "optional": [
+        "causal prior regime",
+        "relative volume if available",
+        "ATR-scaled distance with then-available scale, if not already mandatory"
+      ],
+      "prohibited": [
+        "future pivots or final-chart fitted boundaries",
+        "future outcomes and realised trade PnL",
+        "later trigger/retest values at an earlier classification timestamp"
+      ]
+    },
+    "test_cases": [
+      {
+        "kind": "positive",
+        "input": "Prior support 100 lost at 99.7; k+2 C=100.3 recovers it with b=0.1%.",
+        "expected": "Apply the explicit geometry/context predicates at the last required availability close. Publish only the reached structural/event state described above; no order or profitable outcome is inferred."
+      },
+      {
+        "kind": "negative",
+        "input": "H=100.5 C=99.8 does not reclaim support on a close basis.",
+        "expected": "Reject the stated failed predicate; retain the observed/limit and source identity. Do not round a near miss into a match."
+      },
+      {
+        "kind": "invalidated",
+        "input": "After reclaim a subsequent 99.6 close loses the level again and ends a hold thesis.",
+        "expected": "End the named active candidate/thesis at this close. If its defining observation was already confirmed, preserve that historical fact."
+      },
+      {
+        "kind": "ambiguous",
+        "input": "No recorded original side or loss means a cross cannot be labelled reclaim.",
+        "expected": "Return the documented uncertainty/limitation; do not manufacture intrabar order, context, participant intent or model confidence."
+      },
+      {
+        "kind": "time_integrity",
+        "input": "Evaluate a prefix ending immediately before the last required confirmation close, then append the confirmation candle.",
+        "expected": "Before append the missing evidence is unavailable. After append publish at its actual close; every earlier event remains byte-identical."
+      }
+    ],
+    "limitations": [
+      "Parameter, timeframe, source identity and pivot scale affect classification; defaults are engineering hypotheses, not fitted or universal thresholds.",
+      "OHLCV cannot establish hidden orders or the path between high/low. No empirical profitability, trained model or integrated runtime detector is established."
+    ],
+    "references": [],
+    "research_gap": "This operational/methodology convention lacks an independently verified pattern-specific literature source. It is explicitly specified for future conformance testing, not universal fact."
+  },
+  {
+    "id": "rejection_from_level",
+    "version": "1.0.0",
+    "name": "Rejection from a level",
+    "aliases": [],
+    "family": "support_resistance",
+    "subtype": "level_event",
+    "bias": "bidirectional",
+    "classification": "operational",
+    "status": "specification_only",
+    "description": "Rejection from a level describes the following observed structure: Range visits the zone while close returns outside the zone on its approach side. For resistance approached below, H>=lower_edge and C<lower_edge; support is mirrored. It is a versioned research classification, not evidence of a profitable direction, participant intent or a filled order.",
+    "prerequisites": [
+      "A valid zone known before the interaction and prior price on one side.",
+      "Valid, identity-bound closed OHLC candles; optional volume filters require reliable volume. Shared parameter profile and missing-data policy apply; undefined inputs remain unavailable."
+    ],
+    "geometry": [
+      "Range visits the zone while close returns outside the zone on its approach side. For resistance approached below, H>=lower_edge and C<lower_edge; support is mirrored."
+    ],
+    "formation": [
+      "CANDIDATE/DEVELOPING contain only then-available partial evidence. Provisional pivots are not confirmed anchors. VALIDATED means all mandatory geometry passes.",
+      "Confirm reaction at the interaction close. Optional next-close follow-through is separate and may delay strategy eligibility.",
+      "Subsequent failure/expiry is a new reached observation. Never rewrite a previous confirmation, trigger or geometry snapshot."
+    ],
+    "validity": [
+      "Mandatory: the stated prerequisites and every geometry predicate hold using only sources available at the evaluating close; equality follows the stated rule.",
+      "Optional volume, trend, higher-timeframe or follow-through filters must be explicit strategy predicates. They cannot silently redefine geometry."
+    ],
+    "confirmation": [
+      "Confirm reaction at the interaction close. Optional next-close follow-through is separate and may delay strategy eligibility.",
+      "No trading decision follows automatically. A strategy must explicitly select this state/event and pass its other filters."
+    ],
+    "invalidation": [
+      "A buffered accepted close through the zone before the chosen follow-through ends rejection eligibility; retain the initial reaction.",
+      "Distinguish rejection of a developing classification from failure of an active thesis after a historical fact was recorded."
+    ],
+    "expiry": [
+      "Shared maximum_age=100 bars from the earliest defining anchor is the default formation relevance limit; expire at age>=limit before testing a trigger. A specialised horizon explicitly stated in geometry overrides only that stage.",
+      "A pending later confirmation/retest expires at elapsed>=trigger_window=10 bars from its prerequisite event. Failed-break monitoring uses its separately declared five-bar inclusive horizon. Expiry never deletes historical evidence."
+    ],
+    "failure_modes": [
+      "H=99.8 never touches the resistance zone.",
+      "One bar interacts with two overlapping zones; keep both source references rather than selecting the eventual winner."
+    ],
+    "annotations": [
+      "Show Rejection from a level, defining source anchors/zone or candle interval, state, effective boundary values and relevant event direction, never a guaranteed outcome arrow.",
+      "Inspector retains definition/parameter/detector versions, observed/limit/reason checks, detected/confirmed/triggered timestamps and nullable model metadata. Cursor t shows only effective records and anchors available by t."
+    ],
+    "explanation": "[pattern_id] Rejection from a level: [passed_checks] support the measured structure at [evaluation_time], using [source_ids] available by [latest_available_at]. [failed_or_missing_checks] prevent stronger classification; [invalidation_predicate] would end the active thesis. If any bracketed evidence is absent, say unavailable rather than invent it.",
+    "strategy": [
+      "An explicit close-time rule may use the confirmed structure as a setup/filter, the named reached event as an entry/exit/veto, or its boundary as a risk proposal. These uses are not enabled merely by showing an overlay.",
+      "Missing evidence is undefined, not a passed filter. Existing risk sizing, account restrictions, fees and slippage apply; a close signal can fill only at the next available pool-local open. No automatic stop/target or order."
+    ],
+    "features": {
+      "mandatory": [
+        "approach side",
+        "zone identity",
+        "penetration",
+        "close location"
+      ],
+      "optional": [
+        "causal prior regime",
+        "relative volume if available",
+        "ATR-scaled distance with then-available scale, if not already mandatory"
+      ],
+      "prohibited": [
+        "future pivots or final-chart fitted boundaries",
+        "future outcomes and realised trade PnL",
+        "later trigger/retest values at an earlier classification timestamp"
+      ]
+    },
+    "test_cases": [
+      {
+        "kind": "positive",
+        "input": "Resistance [99.9,100.1], prior C=99, H=100.0 C=99.5 is rejection from below.",
+        "expected": "Apply the explicit geometry/context predicates at the last required availability close. Publish only the reached structural/event state described above; no order or profitable outcome is inferred."
+      },
+      {
+        "kind": "negative",
+        "input": "H=99.8 never touches the resistance zone.",
+        "expected": "Reject the stated failed predicate; retain the observed/limit and source identity. Do not round a near miss into a match."
+      },
+      {
+        "kind": "invalidated",
+        "input": "A later close 100.4 before required follow-through cancels the bearish thesis.",
+        "expected": "End the named active candidate/thesis at this close. If its defining observation was already confirmed, preserve that historical fact."
+      },
+      {
+        "kind": "ambiguous",
+        "input": "One bar interacts with two overlapping zones; keep both source references rather than selecting the eventual winner.",
+        "expected": "Return the documented uncertainty/limitation; do not manufacture intrabar order, context, participant intent or model confidence."
+      },
+      {
+        "kind": "time_integrity",
+        "input": "Evaluate a prefix ending immediately before the last required confirmation close, then append the confirmation candle.",
+        "expected": "Before append the missing evidence is unavailable. After append publish at its actual close; every earlier event remains byte-identical."
+      }
+    ],
+    "limitations": [
+      "Parameter, timeframe, source identity and pivot scale affect classification; defaults are engineering hypotheses, not fitted or universal thresholds.",
+      "OHLCV cannot establish hidden orders or the path between high/low. No empirical profitability, trained model or integrated runtime detector is established."
+    ],
+    "references": [],
+    "research_gap": "This operational/methodology convention lacks an independently verified pattern-specific literature source. It is explicitly specified for future conformance testing, not universal fact."
+  },
+  {
+    "id": "acceptance_beyond_level",
+    "version": "1.0.0",
+    "name": "Acceptance beyond a level",
+    "aliases": [],
+    "family": "support_resistance",
+    "subtype": "level_state",
+    "bias": "bidirectional",
+    "classification": "operational",
+    "status": "specification_only",
+    "description": "Acceptance beyond a level describes the following observed structure: Require two successive closed candles beyond the same buffered boundary, parameter acceptance_closes=2 count, minimum 1 maximum 20, engineering persistence filter not a universal law. It is a versioned research classification, not evidence of a profitable direction, participant intent or a filled order.",
+    "prerequisites": [
+      "A buffered break beyond a frozen valid level.",
+      "Valid, identity-bound closed OHLC candles; optional volume filters require reliable volume. Shared parameter profile and missing-data policy apply; undefined inputs remain unavailable."
+    ],
+    "geometry": [
+      "Require two successive closed candles beyond the same buffered boundary, parameter acceptance_closes=2 count, minimum 1 maximum 20, engineering persistence filter not a universal law."
+    ],
+    "formation": [
+      "CANDIDATE/DEVELOPING contain only then-available partial evidence. Provisional pivots are not confirmed anchors. VALIDATED means all mandatory geometry passes.",
+      "Confirm at the second close, not at the first break. Price need not retest; acceptance and retest remain distinct.",
+      "Subsequent failure/expiry is a new reached observation. Never rewrite a previous confirmation, trigger or geometry snapshot."
+    ],
+    "validity": [
+      "Mandatory: the stated prerequisites and every geometry predicate hold using only sources available at the evaluating close; equality follows the stated rule.",
+      "Optional volume, trend, higher-timeframe or follow-through filters must be explicit strategy predicates. They cannot silently redefine geometry."
+    ],
+    "confirmation": [
+      "Confirm at the second close, not at the first break. Price need not retest; acceptance and retest remain distinct.",
+      "No trading decision follows automatically. A strategy must explicitly select this state/event and pass its other filters."
+    ],
+    "invalidation": [
+      "Any close back inside before the required count resets the attempt; after confirmed acceptance a later return creates a loss-of-acceptance event.",
+      "Distinguish rejection of a developing classification from failure of an active thesis after a historical fact was recorded."
+    ],
+    "expiry": [
+      "Shared maximum_age=100 bars from the earliest defining anchor is the default formation relevance limit; expire at age>=limit before testing a trigger. A specialised horizon explicitly stated in geometry overrides only that stage.",
+      "A pending later confirmation/retest expires at elapsed>=trigger_window=10 bars from its prerequisite event. Failed-break monitoring uses its separately declared five-bar inclusive horizon. Expiry never deletes historical evidence."
+    ],
+    "failure_modes": [
+      "Closes 100.3 then 100.05 reset because second close is not beyond buffer.",
+      "A missing expected interval interrupts consecutive-close evidence, not a free continuation."
+    ],
+    "annotations": [
+      "Show Acceptance beyond a level, defining source anchors/zone or candle interval, state, effective boundary values and relevant event direction, never a guaranteed outcome arrow.",
+      "Inspector retains definition/parameter/detector versions, observed/limit/reason checks, detected/confirmed/triggered timestamps and nullable model metadata. Cursor t shows only effective records and anchors available by t."
+    ],
+    "explanation": "[pattern_id] Acceptance beyond a level: [passed_checks] support the measured structure at [evaluation_time], using [source_ids] available by [latest_available_at]. [failed_or_missing_checks] prevent stronger classification; [invalidation_predicate] would end the active thesis. If any bracketed evidence is absent, say unavailable rather than invent it.",
+    "strategy": [
+      "An explicit close-time rule may use the confirmed structure as a setup/filter, the named reached event as an entry/exit/veto, or its boundary as a risk proposal. These uses are not enabled merely by showing an overlay.",
+      "Missing evidence is undefined, not a passed filter. Existing risk sizing, account restrictions, fees and slippage apply; a close signal can fill only at the next available pool-local open. No automatic stop/target or order."
+    ],
+    "features": {
+      "mandatory": [
+        "consecutive close count",
+        "buffer distances",
+        "elapsed time",
+        "boundary revision"
+      ],
+      "optional": [
+        "causal prior regime",
+        "relative volume if available",
+        "ATR-scaled distance with then-available scale, if not already mandatory"
+      ],
+      "prohibited": [
+        "future pivots or final-chart fitted boundaries",
+        "future outcomes and realised trade PnL",
+        "later trigger/retest values at an earlier classification timestamp"
+      ]
+    },
+    "test_cases": [
+      {
+        "kind": "positive",
+        "input": "Level=100, b=0.1%; closes 100.3 then 100.4 give accepted upside state at second close.",
+        "expected": "Apply the explicit geometry/context predicates at the last required availability close. Publish only the reached structural/event state described above; no order or profitable outcome is inferred."
+      },
+      {
+        "kind": "negative",
+        "input": "Closes 100.3 then 100.05 reset because second close is not beyond buffer.",
+        "expected": "Reject the stated failed predicate; retain the observed/limit and source identity. Do not round a near miss into a match."
+      },
+      {
+        "kind": "invalidated",
+        "input": "After acceptance, close 99.8 ends active accepted-upside eligibility without erasing earlier confirmation.",
+        "expected": "End the named active candidate/thesis at this close. If its defining observation was already confirmed, preserve that historical fact."
+      },
+      {
+        "kind": "ambiguous",
+        "input": "A missing expected interval interrupts consecutive-close evidence, not a free continuation.",
+        "expected": "Return the documented uncertainty/limitation; do not manufacture intrabar order, context, participant intent or model confidence."
+      },
+      {
+        "kind": "time_integrity",
+        "input": "Evaluate a prefix ending immediately before the last required confirmation close, then append the confirmation candle.",
+        "expected": "Before append the missing evidence is unavailable. After append publish at its actual close; every earlier event remains byte-identical."
+      }
+    ],
+    "limitations": [
+      "Parameter, timeframe, source identity and pivot scale affect classification; defaults are engineering hypotheses, not fitted or universal thresholds.",
+      "OHLCV cannot establish hidden orders or the path between high/low. No empirical profitability, trained model or integrated runtime detector is established."
+    ],
+    "references": [],
+    "research_gap": "This operational/methodology convention lacks an independently verified pattern-specific literature source. It is explicitly specified for future conformance testing, not universal fact."
+  },
+  {
+    "id": "repeated_level_testing",
+    "version": "1.0.0",
+    "name": "Repeated level testing",
+    "aliases": [],
+    "family": "support_resistance",
+    "subtype": "touch_sequence",
+    "bias": "neutral",
+    "classification": "operational",
+    "status": "specification_only",
+    "description": "Repeated level testing describes the following observed structure: Count only new touches >=touch_separation bars after the last independent touch and following >=touch_departure_atr movement. Freeze zone; do not count each adjacent candle as demand. It is a versioned research classification, not evidence of a profitable direction, participant intent or a filled order.",
+    "prerequisites": [
+      "A confirmed zone and separated departures/returns.",
+      "Valid, identity-bound closed OHLC candles; optional volume filters require reliable volume. Shared parameter profile and missing-data policy apply; undefined inputs remain unavailable."
+    ],
+    "geometry": [
+      "Count only new touches >=touch_separation bars after the last independent touch and following >=touch_departure_atr movement. Freeze zone; do not count each adjacent candle as demand."
+    ],
+    "formation": [
+      "CANDIDATE/DEVELOPING contain only then-available partial evidence. Provisional pivots are not confirmed anchors. VALIDATED means all mandatory geometry passes.",
+      "Publish the count at each independent touch close; no default directional trigger exists.",
+      "Subsequent failure/expiry is a new reached observation. Never rewrite a previous confirmation, trigger or geometry snapshot."
+    ],
+    "validity": [
+      "Mandatory: the stated prerequisites and every geometry predicate hold using only sources available at the evaluating close; equality follows the stated rule.",
+      "Optional volume, trend, higher-timeframe or follow-through filters must be explicit strategy predicates. They cannot silently redefine geometry."
+    ],
+    "confirmation": [
+      "Publish the count at each independent touch close; no default directional trigger exists.",
+      "No trading decision follows automatically. A strategy must explicitly select this state/event and pass its other filters."
+    ],
+    "invalidation": [
+      "A buffered break ends the active testing episode; historical touch counts remain true. Expired source zone cannot accumulate new touches.",
+      "Distinguish rejection of a developing classification from failure of an active thesis after a historical fact was recorded."
+    ],
+    "expiry": [
+      "Shared maximum_age=100 bars from the earliest defining anchor is the default formation relevance limit; expire at age>=limit before testing a trigger. A specialised horizon explicitly stated in geometry overrides only that stage.",
+      "A pending later confirmation/retest expires at elapsed>=trigger_window=10 bars from its prerequisite event. Failed-break monitoring uses its separately declared five-bar inclusive horizon. Expiry never deletes historical evidence."
+    ],
+    "failure_modes": [
+      "Visits at bars 0,1,2 with no departure count as one test, not three.",
+      "More tests do not mathematically prove greater strength or depletion of hidden orders."
+    ],
+    "annotations": [
+      "Show Repeated level testing, defining source anchors/zone or candle interval, state, effective boundary values and relevant event direction, never a guaranteed outcome arrow.",
+      "Inspector retains definition/parameter/detector versions, observed/limit/reason checks, detected/confirmed/triggered timestamps and nullable model metadata. Cursor t shows only effective records and anchors available by t."
+    ],
+    "explanation": "[pattern_id] Repeated level testing: [passed_checks] support the measured structure at [evaluation_time], using [source_ids] available by [latest_available_at]. [failed_or_missing_checks] prevent stronger classification; [invalidation_predicate] would end the active thesis. If any bracketed evidence is absent, say unavailable rather than invent it.",
+    "strategy": [
+      "An explicit close-time rule may use the confirmed structure as a setup/filter, the named reached event as an entry/exit/veto, or its boundary as a risk proposal. These uses are not enabled merely by showing an overlay.",
+      "Missing evidence is undefined, not a passed filter. Existing risk sizing, account restrictions, fees and slippage apply; a close signal can fill only at the next available pool-local open. No automatic stop/target or order."
+    ],
+    "features": {
+      "mandatory": [
+        "independent touch count",
+        "separation",
+        "departure/ATR",
+        "zone age"
+      ],
+      "optional": [
+        "causal prior regime",
+        "relative volume if available",
+        "ATR-scaled distance with then-available scale, if not already mandatory"
+      ],
+      "prohibited": [
+        "future pivots or final-chart fitted boundaries",
+        "future outcomes and realised trade PnL",
+        "later trigger/retest values at an earlier classification timestamp"
+      ]
+    },
+    "test_cases": [
+      {
+        "kind": "positive",
+        "input": "Zone 100+/-0.1, ATR=1; visits at bars 0,5,10 separated by moves to 102 count as three tests.",
+        "expected": "Apply the explicit geometry/context predicates at the last required availability close. Publish only the reached structural/event state described above; no order or profitable outcome is inferred."
+      },
+      {
+        "kind": "negative",
+        "input": "Visits at bars 0,1,2 with no departure count as one test, not three.",
+        "expected": "Reject the stated failed predicate; retain the observed/limit and source identity. Do not round a near miss into a match."
+      },
+      {
+        "kind": "invalidated",
+        "input": "Close 100.5 above resistance buffer ends the testing episode.",
+        "expected": "End the named active candidate/thesis at this close. If its defining observation was already confirmed, preserve that historical fact."
+      },
+      {
+        "kind": "ambiguous",
+        "input": "More tests do not mathematically prove greater strength or depletion of hidden orders.",
+        "expected": "Return the documented uncertainty/limitation; do not manufacture intrabar order, context, participant intent or model confidence."
+      },
+      {
+        "kind": "time_integrity",
+        "input": "Evaluate a prefix ending immediately before the last required confirmation close, then append the confirmation candle.",
+        "expected": "Before append the missing evidence is unavailable. After append publish at its actual close; every earlier event remains byte-identical."
+      }
+    ],
+    "limitations": [
+      "Parameter, timeframe, source identity and pivot scale affect classification; defaults are engineering hypotheses, not fitted or universal thresholds.",
+      "OHLCV cannot establish hidden orders or the path between high/low. No empirical profitability, trained model or integrated runtime detector is established."
+    ],
+    "references": [],
+    "research_gap": "This operational/methodology convention lacks an independently verified pattern-specific literature source. It is explicitly specified for future conformance testing, not universal fact."
+  },
+  {
+    "id": "equal_highs",
+    "version": "1.0.0",
+    "name": "Equal highs",
+    "aliases": [],
+    "family": "support_resistance",
+    "subtype": "pivot_cluster",
+    "bias": "neutral",
+    "classification": "operational",
+    "status": "specification_only",
+    "description": "Equal highs describes the following observed structure: Let z be median pivot highs; cluster diameter max(high)-min(high)<=eps using frozen z and shared tolerance. This diameter condition excludes simultaneous strict HH/LH; zone half-width is a separate concept. It is a versioned research classification, not evidence of a profitable direction, participant intent or a filled order.",
+    "prerequisites": [
+      "At least two independently separated confirmed high pivots.",
+      "Valid, identity-bound closed OHLC candles; optional volume filters require reliable volume. Shared parameter profile and missing-data policy apply; undefined inputs remain unavailable."
+    ],
+    "geometry": [
+      "Let z be median pivot highs; cluster diameter max(high)-min(high)<=eps using frozen z and shared tolerance. This diameter condition excludes simultaneous strict HH/LH; zone half-width is a separate concept."
+    ],
+    "formation": [
+      "CANDIDATE/DEVELOPING contain only then-available partial evidence. Provisional pivots are not confirmed anchors. VALIDATED means all mandatory geometry passes.",
+      "Confirm cluster when the latest required pivot becomes available; actual upside break or rejection is a separate event.",
+      "Subsequent failure/expiry is a new reached observation. Never rewrite a previous confirmation, trigger or geometry snapshot."
+    ],
+    "validity": [
+      "Mandatory: the stated prerequisites and every geometry predicate hold using only sources available at the evaluating close; equality follows the stated rule.",
+      "Optional volume, trend, higher-timeframe or follow-through filters must be explicit strategy predicates. They cannot silently redefine geometry."
+    ],
+    "confirmation": [
+      "Confirm cluster when the latest required pivot becomes available; actual upside break or rejection is a separate event.",
+      "No trading decision follows automatically. A strategy must explicitly select this state/event and pass its other filters."
+    ],
+    "invalidation": [
+      "A new disjoint pivot cannot join this cluster; a later buffered break ends active reference relevance but cannot undo the observed equal highs.",
+      "Distinguish rejection of a developing classification from failure of an active thesis after a historical fact was recorded."
+    ],
+    "expiry": [
+      "Shared maximum_age=100 bars from the earliest defining anchor is the default formation relevance limit; expire at age>=limit before testing a trigger. A specialised horizon explicitly stated in geometry overrides only that stage.",
+      "A pending later confirmation/retest expires at elapsed>=trigger_window=10 bars from its prerequisite event. Failed-break monitoring uses its separately declared five-bar inclusive horizon. Expiry never deletes historical evidence."
+    ],
+    "failure_modes": [
+      "Highs 100 and 101 are not equal at 0.1% tolerance.",
+      "Equal highs do not prove resting buy stops or guarantee a sweep."
+    ],
+    "annotations": [
+      "Show Equal highs, defining source anchors/zone or candle interval, state, effective boundary values and relevant event direction, never a guaranteed outcome arrow.",
+      "Inspector retains definition/parameter/detector versions, observed/limit/reason checks, detected/confirmed/triggered timestamps and nullable model metadata. Cursor t shows only effective records and anchors available by t."
+    ],
+    "explanation": "[pattern_id] Equal highs: [passed_checks] support the measured structure at [evaluation_time], using [source_ids] available by [latest_available_at]. [failed_or_missing_checks] prevent stronger classification; [invalidation_predicate] would end the active thesis. If any bracketed evidence is absent, say unavailable rather than invent it.",
+    "strategy": [
+      "An explicit close-time rule may use the confirmed structure as a setup/filter, the named reached event as an entry/exit/veto, or its boundary as a risk proposal. These uses are not enabled merely by showing an overlay.",
+      "Missing evidence is undefined, not a passed filter. Existing risk sizing, account restrictions, fees and slippage apply; a close signal can fill only at the next available pool-local open. No automatic stop/target or order."
+    ],
+    "features": {
+      "mandatory": [
+        "pivot dispersion",
+        "independent separation",
+        "source confirmation times",
+        "cluster centre"
+      ],
+      "optional": [
+        "causal prior regime",
+        "relative volume if available",
+        "ATR-scaled distance with then-available scale, if not already mandatory"
+      ],
+      "prohibited": [
+        "future pivots or final-chart fitted boundaries",
+        "future outcomes and realised trade PnL",
+        "later trigger/retest values at an earlier classification timestamp"
+      ]
+    },
+    "test_cases": [
+      {
+        "kind": "positive",
+        "input": "Highs 100 and 100.08, separated 8 bars and a 2 ATR departure: z=100.04, both within eps.",
+        "expected": "Apply the explicit geometry/context predicates at the last required availability close. Publish only the reached structural/event state described above; no order or profitable outcome is inferred."
+      },
+      {
+        "kind": "negative",
+        "input": "Highs 100 and 101 are not equal at 0.1% tolerance.",
+        "expected": "Reject the stated failed predicate; retain the observed/limit and source identity. Do not round a near miss into a match."
+      },
+      {
+        "kind": "invalidated",
+        "input": "After confirmed equal highs, a buffered close 100.5 consumes the upside reference episode; retain anchors.",
+        "expected": "End the named active candidate/thesis at this close. If its defining observation was already confirmed, preserve that historical fact."
+      },
+      {
+        "kind": "ambiguous",
+        "input": "Equal highs do not prove resting buy stops or guarantee a sweep.",
+        "expected": "Return the documented uncertainty/limitation; do not manufacture intrabar order, context, participant intent or model confidence."
+      },
+      {
+        "kind": "time_integrity",
+        "input": "Evaluate a prefix ending immediately before the last required confirmation close, then append the confirmation candle.",
+        "expected": "Before append the missing evidence is unavailable. After append publish at its actual close; every earlier event remains byte-identical."
+      }
+    ],
+    "limitations": [
+      "Parameter, timeframe, source identity and pivot scale affect classification; defaults are engineering hypotheses, not fitted or universal thresholds.",
+      "OHLCV cannot establish hidden orders or the path between high/low. No empirical profitability, trained model or integrated runtime detector is established."
+    ],
+    "references": [],
+    "research_gap": "This operational/methodology convention lacks an independently verified pattern-specific literature source. It is explicitly specified for future conformance testing, not universal fact."
+  },
+  {
+    "id": "equal_lows",
+    "version": "1.0.0",
+    "name": "Equal lows",
+    "aliases": [],
+    "family": "support_resistance",
+    "subtype": "pivot_cluster",
+    "bias": "neutral",
+    "classification": "operational",
+    "status": "specification_only",
+    "description": "Equal lows describes the following observed structure: Freeze median low z and require cluster diameter max(low)-min(low)<=eps. Shared departure and separation gates prevent duplicate reactions; a larger pair difference cannot also be labelled equal and directional. It is a versioned research classification, not evidence of a profitable direction, participant intent or a filled order.",
+    "prerequisites": [
+      "Two independent low pivots with completed right-side confirmation.",
+      "Valid, identity-bound closed OHLC candles; optional volume filters require reliable volume. Shared parameter profile and missing-data policy apply; undefined inputs remain unavailable."
+    ],
+    "geometry": [
+      "Freeze median low z and require cluster diameter max(low)-min(low)<=eps. Shared departure and separation gates prevent duplicate reactions; a larger pair difference cannot also be labelled equal and directional."
+    ],
+    "formation": [
+      "CANDIDATE/DEVELOPING contain only then-available partial evidence. Provisional pivots are not confirmed anchors. VALIDATED means all mandatory geometry passes.",
+      "Confirm at the final required low's availability close. No directional entry is implied.",
+      "Subsequent failure/expiry is a new reached observation. Never rewrite a previous confirmation, trigger or geometry snapshot."
+    ],
+    "validity": [
+      "Mandatory: the stated prerequisites and every geometry predicate hold using only sources available at the evaluating close; equality follows the stated rule.",
+      "Optional volume, trend, higher-timeframe or follow-through filters must be explicit strategy predicates. They cannot silently redefine geometry."
+    ],
+    "confirmation": [
+      "Confirm at the final required low's availability close. No directional entry is implied.",
+      "No trading decision follows automatically. A strategy must explicitly select this state/event and pass its other filters."
+    ],
+    "invalidation": [
+      "A later disjoint low cannot be silently included; buffered breakdown ends the reference episode but not its historical existence.",
+      "Distinguish rejection of a developing classification from failure of an active thesis after a historical fact was recorded."
+    ],
+    "expiry": [
+      "Shared maximum_age=100 bars from the earliest defining anchor is the default formation relevance limit; expire at age>=limit before testing a trigger. A specialised horizon explicitly stated in geometry overrides only that stage.",
+      "A pending later confirmation/retest expires at elapsed>=trigger_window=10 bars from its prerequisite event. Failed-break monitoring uses its separately declared five-bar inclusive horizon. Expiry never deletes historical evidence."
+    ],
+    "failure_modes": [
+      "Two adjacent lows at 100 without departure are one reaction, not an equal-low cluster.",
+      "Confirmed equal lows are a price reference, not evidence of actual sell-stop quantity."
+    ],
+    "annotations": [
+      "Show Equal lows, defining source anchors/zone or candle interval, state, effective boundary values and relevant event direction, never a guaranteed outcome arrow.",
+      "Inspector retains definition/parameter/detector versions, observed/limit/reason checks, detected/confirmed/triggered timestamps and nullable model metadata. Cursor t shows only effective records and anchors available by t."
+    ],
+    "explanation": "[pattern_id] Equal lows: [passed_checks] support the measured structure at [evaluation_time], using [source_ids] available by [latest_available_at]. [failed_or_missing_checks] prevent stronger classification; [invalidation_predicate] would end the active thesis. If any bracketed evidence is absent, say unavailable rather than invent it.",
+    "strategy": [
+      "An explicit close-time rule may use the confirmed structure as a setup/filter, the named reached event as an entry/exit/veto, or its boundary as a risk proposal. These uses are not enabled merely by showing an overlay.",
+      "Missing evidence is undefined, not a passed filter. Existing risk sizing, account restrictions, fees and slippage apply; a close signal can fill only at the next available pool-local open. No automatic stop/target or order."
+    ],
+    "features": {
+      "mandatory": [
+        "low-price dispersion",
+        "rebound magnitude",
+        "independence",
+        "available-at times"
+      ],
+      "optional": [
+        "causal prior regime",
+        "relative volume if available",
+        "ATR-scaled distance with then-available scale, if not already mandatory"
+      ],
+      "prohibited": [
+        "future pivots or final-chart fitted boundaries",
+        "future outcomes and realised trade PnL",
+        "later trigger/retest values at an earlier classification timestamp"
+      ]
+    },
+    "test_cases": [
+      {
+        "kind": "positive",
+        "input": "Lows 100 and 99.92 with an 8-bar, 2 ATR rebound separation are equal under frozen median 99.96 and eps=0.09996.",
+        "expected": "Apply the explicit geometry/context predicates at the last required availability close. Publish only the reached structural/event state described above; no order or profitable outcome is inferred."
+      },
+      {
+        "kind": "negative",
+        "input": "Two adjacent lows at 100 without departure are one reaction, not an equal-low cluster.",
+        "expected": "Reject the stated failed predicate; retain the observed/limit and source identity. Do not round a near miss into a match."
+      },
+      {
+        "kind": "invalidated",
+        "input": "A later close 99.5 through the reference ends active equal-low eligibility; old evidence is retained.",
+        "expected": "End the named active candidate/thesis at this close. If its defining observation was already confirmed, preserve that historical fact."
+      },
+      {
+        "kind": "ambiguous",
+        "input": "Confirmed equal lows are a price reference, not evidence of actual sell-stop quantity.",
+        "expected": "Return the documented uncertainty/limitation; do not manufacture intrabar order, context, participant intent or model confidence."
+      },
+      {
+        "kind": "time_integrity",
+        "input": "Evaluate a prefix ending immediately before the last required confirmation close, then append the confirmation candle.",
+        "expected": "Before append the missing evidence is unavailable. After append publish at its actual close; every earlier event remains byte-identical."
+      }
+    ],
+    "limitations": [
+      "Parameter, timeframe, source identity and pivot scale affect classification; defaults are engineering hypotheses, not fitted or universal thresholds.",
+      "OHLCV cannot establish hidden orders or the path between high/low. No empirical profitability, trained model or integrated runtime detector is established."
+    ],
+    "references": [],
+    "research_gap": "This operational/methodology convention lacks an independently verified pattern-specific literature source. It is explicitly specified for future conformance testing, not universal fact."
+  }
+]

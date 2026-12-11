@@ -1,0 +1,442 @@
+{
+  "$defs": {
+    "FeatureRequirements": {
+      "additionalProperties": false,
+      "properties": {
+        "mandatory": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Mandatory",
+          "type": "array"
+        },
+        "optional": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Optional",
+          "type": "array"
+        },
+        "prohibited": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Prohibited",
+          "type": "array"
+        }
+      },
+      "required": [
+        "mandatory",
+        "optional",
+        "prohibited"
+      ],
+      "title": "FeatureRequirements",
+      "type": "object"
+    },
+    "ParameterDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "type": "number",
+          "title": "Default"
+        },
+        "minimum": {
+          "title": "Minimum",
+          "type": "number"
+        },
+        "maximum": {
+          "title": "Maximum",
+          "type": "number"
+        },
+        "unit": {
+          "enum": [
+            "bars",
+            "ratio",
+            "percent",
+            "atr",
+            "count"
+          ],
+          "title": "Unit",
+          "type": "string"
+        },
+        "rationale": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Rationale",
+          "type": "string"
+        }
+      },
+      "required": [
+        "default",
+        "minimum",
+        "maximum",
+        "unit",
+        "rationale"
+      ],
+      "title": "ParameterDefinition",
+      "type": "object"
+    },
+    "PatternDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^\\d+\\.\\d+\\.\\d+$",
+          "title": "Version",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "aliases": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Aliases",
+          "type": "array"
+        },
+        "family": {
+          "enum": [
+            "market_structure",
+            "geometric",
+            "candlestick",
+            "support_resistance",
+            "advanced"
+          ],
+          "title": "Family",
+          "type": "string"
+        },
+        "subtype": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Subtype",
+          "type": "string"
+        },
+        "bias": {
+          "enum": [
+            "bullish",
+            "bearish",
+            "neutral",
+            "bidirectional"
+          ],
+          "title": "Bias",
+          "type": "string"
+        },
+        "classification": {
+          "enum": [
+            "operational",
+            "heuristic",
+            "methodology_dependent"
+          ],
+          "title": "Classification",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "specification_only",
+            "experimental_runtime"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Description",
+          "type": "string"
+        },
+        "prerequisites": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Prerequisites",
+          "type": "array"
+        },
+        "geometry": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Geometry",
+          "type": "array"
+        },
+        "formation": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Formation",
+          "type": "array"
+        },
+        "validity": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Validity",
+          "type": "array"
+        },
+        "confirmation": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Confirmation",
+          "type": "array"
+        },
+        "invalidation": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Invalidation",
+          "type": "array"
+        },
+        "expiry": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Expiry",
+          "type": "array"
+        },
+        "failure_modes": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Failure Modes",
+          "type": "array"
+        },
+        "annotations": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Annotations",
+          "type": "array"
+        },
+        "explanation": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Explanation",
+          "type": "string"
+        },
+        "strategy": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Strategy",
+          "type": "array"
+        },
+        "features": {
+          "$ref": "#/$defs/FeatureRequirements"
+        },
+        "test_cases": {
+          "items": {
+            "$ref": "#/$defs/SpecifiedTestCase"
+          },
+          "minItems": 3,
+          "title": "Test Cases",
+          "type": "array"
+        },
+        "limitations": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Limitations",
+          "type": "array"
+        },
+        "references": {
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "title": "References",
+          "type": "array"
+        },
+        "research_gap": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Research Gap"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "name",
+        "aliases",
+        "family",
+        "subtype",
+        "bias",
+        "classification",
+        "status",
+        "description",
+        "prerequisites",
+        "geometry",
+        "formation",
+        "validity",
+        "confirmation",
+        "invalidation",
+        "expiry",
+        "failure_modes",
+        "annotations",
+        "explanation",
+        "strategy",
+        "features",
+        "test_cases",
+        "limitations",
+        "references",
+        "research_gap"
+      ],
+      "title": "PatternDefinition",
+      "type": "object"
+    },
+    "SpecifiedTestCase": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "positive",
+            "negative",
+            "invalidated",
+            "ambiguous",
+            "time_integrity"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "input": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Input",
+          "type": "string"
+        },
+        "expected": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Expected",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "input",
+        "expected"
+      ],
+      "title": "SpecifiedTestCase",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "price-action-library/v1",
+      "title": "Schema",
+      "type": "string"
+    },
+    "library_version": {
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "title": "Library Version",
+      "type": "string"
+    },
+    "parameter_version": {
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "title": "Parameter Version",
+      "type": "string"
+    },
+    "product": {
+      "const": "Strategy Labs",
+      "title": "Product",
+      "type": "string"
+    },
+    "timestamp_unit": {
+      "const": "utc_epoch_seconds",
+      "title": "Timestamp Unit",
+      "type": "string"
+    },
+    "execution_status": {
+      "const": "research_specifications_not_runtime_registration",
+      "title": "Execution Status",
+      "type": "string"
+    },
+    "parameters": {
+      "patternProperties": {
+        "^[a-z][a-z0-9_]*$": {
+          "$ref": "#/$defs/ParameterDefinition"
+        }
+      },
+      "title": "Parameters",
+      "type": "object"
+    },
+    "patterns": {
+      "items": {
+        "$ref": "#/$defs/PatternDefinition"
+      },
+      "minItems": 1,
+      "title": "Patterns",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema",
+    "library_version",
+    "parameter_version",
+    "product",
+    "timestamp_unit",
+    "execution_status",
+    "parameters",
+    "patterns"
+  ],
+  "title": "PatternCatalogue",
+  "type": "object"
+}

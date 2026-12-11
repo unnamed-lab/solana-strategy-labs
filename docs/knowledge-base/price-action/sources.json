@@ -1,0 +1,58 @@
+{
+  "fidelity_chart_patterns": {
+    "title": "Fidelity: Identifying chart patterns with technical analysis",
+    "url": "https://www.fidelity.com/bin-public/060_www_fidelity_com/documents/learning-center/Transcript_Chart%20patterns_v2.pdf",
+    "accessed": "2026-12-11",
+    "verification": "Search result excerpts reviewed; full PDF not yet retrieved",
+    "supports": "Classical triangle, wedge and neckline relationships, not Strategy Labs numeric thresholds",
+    "limitations": "Do not reuse performance assertions or treat conventional breakout confirmation as structural availability"
+  },
+  "schwab_three_line_strike": {
+    "title": "thinkorswim: ThreeLineStrike",
+    "url": "https://toslc.thinkorswim.com/center/reference/Patterns/candlestick-patterns-library/bearish-and-bullish/ThreeLineStrike",
+    "accessed": "2026-12-11",
+    "verification": "Full HTML page retrieved and reviewed",
+    "supports": "Four-candle continuation naming convention with the fourth candle reversing the first three bodies",
+    "limitations": "No profitability inference; a different sign convention must use a separate definition version"
+  },
+  "stockcharts_candlestick_dictionary": {
+    "title": "StockCharts ChartSchool: Candlestick Pattern Dictionary",
+    "url": "https://chartschool.stockcharts.com/table-of-contents/chart-analysis/candlestick-charts/candlestick-pattern-dictionary.md",
+    "accessed": "2026-12-11",
+    "verification": "Full Markdown page retrieved and reviewed",
+    "supports": "Conventional body-versus-range definitions, contextual hammer/hanging-man distinction, gap-dependent stars and abandoned baby, three-method sequences",
+    "limitations": "Narrative market psychology and probability assertions are not evidence for this project; numeric thresholds are our conventions"
+  },
+  "sklearn_time_series": {
+    "title": "scikit-learn: Cross-validation of time series data",
+    "url": "https://scikit-learn.org/stable/modules/cross_validation.html#cross-validation-of-time-series-data",
+    "accessed": "2026-12-11",
+    "verification": "Relevant time-series and grouped-validation sections retrieved and reviewed",
+    "supports": "Time ordering, group separation and limits of random splits for dependent observations",
+    "limitations": "Vanilla TimeSeriesSplit does not itself purge overlapping event/label windows or repair irregular market timestamps"
+  },
+  "sklearn_calibration": {
+    "title": "scikit-learn: Probability calibration",
+    "url": "https://scikit-learn.org/stable/modules/calibration.html",
+    "accessed": "2026-12-11",
+    "verification": "Full page retrieved and reviewed",
+    "supports": "Calibration curves, disjoint calibration data, sigmoid/isotonic approaches and score interpretation",
+    "limitations": "Calibration of pattern classes is not calibration of trading outcomes; Brier loss mixes reliability and discrimination"
+  },
+  "lo_mamaysky_wang": {
+    "title": "Lo, Mamaysky and Wang (2000): Foundations of Technical Analysis",
+    "url": "https://web.mit.edu/wangj/www/pap/LoMamayskyWang00.pdf",
+    "accessed": "2026-12-11",
+    "verification": "Search abstract and bibliographic excerpts reviewed; full PDF not retrieved",
+    "supports": "Motivation for explicit computational pattern definitions instead of subjective recognition",
+    "limitations": "Historical US equity findings do not establish profitability on Solana pools or validate these proposed definitions"
+  },
+  "fidelity_support_resistance": {
+    "title": "Fidelity: Getting Started with Technical Analysis",
+    "url": "https://www.fidelity.com/bin-public/600_Fidelity_Com_English/documents/atp-classroom/slides/investments-webinar-getting-started-technical-analysis.pdf",
+    "accessed": "2026-12-11",
+    "verification": "Search excerpts for support/resistance and role reversal reviewed; full PDF not retrieved",
+    "supports": "Peaks/troughs as historical resistance/support references and possible role reversal",
+    "limitations": "Does not establish our clustering, independent-touch, retest or numeric threshold algorithm"
+  }
+}
