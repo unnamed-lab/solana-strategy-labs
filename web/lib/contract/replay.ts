@@ -75,9 +75,8 @@ export const ReplayIndicatorValueSchema = z.strictObject({
 export type ReplayIndicatorValue = z.infer<typeof ReplayIndicatorValueSchema>;
 
 /**
- * A signal that has been decided but is waiting for its fill. It is recorded at
- * the close that produced it, so the panel can tell a proposal from an
- * execution without inferring one from the other.
+ * A pending action recorded at its deciding close, not an inferred execution.
+ * A holding-limit exit has an intent but no strategy signal by design.
  */
 export const ReplayPendingSignalSchema = z.strictObject({
   pool_id: z.string().min(1),
@@ -90,7 +89,11 @@ export const ReplayPendingSignalSchema = z.strictObject({
     candle_index: z.number().int().nonnegative(),
     ts: EpochSecondsSchema,
     known_at_ts: EpochSecondsSchema,
-  }),
+  }).nullable(),
+}).superRefine((pending, context) => {
+  if (pending.signal === null && !(pending.action === "exit" && pending.reason === "maxHold" && pending.intent_id !== null)) {
+    context.addIssue({ code: "custom", path: ["signal"], message: "Only a recorded maximum-hold exit may omit a strategy signal." });
+  }
 });
 export type ReplayPendingSignal = z.infer<typeof ReplayPendingSignalSchema>;
 

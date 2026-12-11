@@ -6,6 +6,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   ReplayDescriptorSchema,
   ReplayFramesResponseSchema,
+  ReplayPendingSignalSchema,
   type ReplayDescriptor,
   type ReplayFramesResponse,
 } from "@/lib/contract/replay";
@@ -101,6 +102,33 @@ describe("replay browser admission", () => {
 });
 
 describe("replay chunk source and boundary validation", () => {
+  it("accepts a recorded maximum-hold exit with no invented strategy signal", () => {
+    // #given the engine's pending maximum-hold shape, which is not a signal exit
+    const { descriptor, pages } = fixture();
+    const frames = pages.flatMap((page) => page.frames);
+    const pending = ReplayPendingSignalSchema.parse({
+      pool_id: descriptor.pools[0]!.pool_id, side: "long", action: "exit",
+      intent_id: "pool:exit:42:0", reason: "maxHold", signal: null,
+    });
+    frames[0]!.pending_signals.push(pending);
+    // #when the full trace's temporal validation runs
+    // #then absence stays explicit without preventing recorded playback
+    expect(() => validateReplayData({ descriptor, frames, events: pages.flatMap((page) => page.events) })).not.toThrow();
+  });
+
+  it.each([
+    { action: "entry", reason: "maxHold", intent_id: "entry" },
+    { action: "exit", reason: "signal", intent_id: "exit" },
+    { action: "exit", reason: "maxHold", intent_id: null },
+    { action: "exit", intent_id: "exit" },
+  ])("refuses missing signal evidence for $action/$reason/$intent_id", (pending) => {
+    // #given an entry, signal exit or unbound holding-limit exit with no signal
+    const input = { pool_id: "pool", side: "long", ...pending, signal: null };
+    // #when the recorded wire shape is parsed
+    // #then null is not a blanket escape hatch for missing strategy evidence
+    expect(ReplayPendingSignalSchema.safeParse(input).success).toBe(false);
+  });
+
   it("loads every recorded chunk against the actual backend source-binding checksum", async () => {
     // #given unmodified engine-generated chunks whose source hash came from replaystore._hash
     const { descriptor, pages } = fixture();

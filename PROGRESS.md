@@ -4,6 +4,32 @@ Updated 7 Dec 2026. A fresh session should be able to resume from this file alon
 
 ## State
 
+### Research and replay continuation, 11 Dec
+
+- Research-first Lab, verified cache-only pool eligibility and frozen completed
+  charts are implemented; see `docs/implementation/research-workspace-plan.md`.
+- Replay blockers fixed: bound browser timer cleanup, bounded/rearmed 30-day
+  expiry, and the engine's null signal for recorded maximum-hold exits. No
+  result, trace, owner or source checksum was rewritten.
+- Browser: actual new run `run_53f6b21f99f61610` (2,187 candles, 45 trades) loads
+  private replay. Play/pause, keyboard seek and the max-hold boundary work.
+  Research invalidation, empty/error/retry, opt-in chart and six widths pass.
+- Focused evidence: 410 replay tests, 33 research web tests, 32 research/dataset
+  backend tests; web typecheck and mypy pass. Integrated `pnpm check` passed:
+  1,278 backend tests, 784 web tests, eight skips, lint/typechecks, scans and build.
+  Other overlapping executions hit cold-import timeouts under machine load;
+  they were not represented as passing or used to relax the test deadlines.
+  Impeccable has no findings. Screen-reader/axe checks remain unrun.
+- Original run `run_2489d851d64335c5` is unchanged. Its guest cookie was lost
+  when concurrent work reset the shared browser, so final browser proof uses the
+  new run, not an access bypass. Existing private ownership stays intact.
+- Concurrent builder, AI-strategy and end-to-end work is not owned by this slice.
+  Independent replay admission paths are staged for a local commit. Broader
+  research/builder changes remain uncommitted because they depend on shared
+  uncommitted prerequisites. No push. Next: integrate owned builder/data/auth
+  lanes, rerun the gate at that checkpoint, commit research, finish axe and
+  screen-reader checks, re-open the original run in its owning guest session.
+
 ### Markets ingestion follow-up, 11 Dec
 
 - Keyless top-100 crypto catalogue imports and configured-key daily Bitcoin

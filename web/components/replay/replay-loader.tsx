@@ -20,7 +20,7 @@ function sessionHost(): ReplaySessionHost {
     isActive: () => !document.hidden && document.hasFocus(),
     now: Date.now,
     setTimer: (callback, delay) => setTimeout(callback, delay),
-    clearTimer: clearTimeout,
+    clearTimer: (timer) => window.clearTimeout(timer),
     subscribe: (listener) => {
       const suspend = (): void => listener("suspend");
       const resume = (): void => listener("resume");

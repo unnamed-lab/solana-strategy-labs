@@ -17,13 +17,15 @@ function response(changes: Record<string, string> = {}): Response {
   } });
 }
 
-function harness(context: ReplayAuthContext = auth) {
+function harness(context: ReplayAuthContext = auth, clock: Pick<ReplaySessionHost, "setTimer"> = {
+  setTimer: (callback, delay) => setTimeout(callback, delay),
+}) {
   let active = true;
   let listener: ((event: "suspend" | "resume" | "change") => void) | null = null;
   const unsubscribe = vi.fn();
   const host: ReplaySessionHost = {
     isActive: () => active, now: Date.now,
-    setTimer: (callback, delay) => setTimeout(callback, delay), clearTimer: clearTimeout,
+    setTimer: clock.setTimer, clearTimer: clearTimeout,
     subscribe: (next) => { listener = next; return unsubscribe; },
   };
   let framesRetained = false;
@@ -99,6 +101,43 @@ describe("private replay session lifecycle", () => {
     // #then all loaded data is gone even without a browser event or another response
     expect({ ...test.retained(), failures: test.callbacks.failed.mock.calls.length }).toEqual({ framesRetained: false, schedulerMounted: false, failures: 1 });
     test.guard.dispose();
+  });
+
+  it.each([2_147_483_647, 2_147_483_648, 30 * 24 * 60 * 60 * 1000])("retains a valid long session with %s ms remaining without overflowing browser timers", async (remaining) => {
+    // #given a browser that overflows oversized delays to one millisecond
+    const context = { ...auth, expiresAt: (instant + remaining) / 1000 } as const;
+    const setTimer = vi.fn<ReplaySessionHost["setTimer"]>((callback, delay) => setTimeout(callback, delay > 2_147_483_647 ? 1 : delay));
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(response({ "x-replay-session-expires-at": String(context.expiresAt) })));
+    const test = harness(context, { setTimer });
+    // #when the initial access check and several polls finish
+    await vi.advanceTimersByTimeAsync(REPLAY_SESSION_POLL_MS * 2);
+    // #then every timer fits the browser limit and verified frames remain available
+    expect({ bounded: setTimer.mock.calls.every(([, delay]) => delay <= 2_147_483_647), ...test.retained(), failures: test.callbacks.failed.mock.calls.length })
+      .toEqual({ bounded: true, framesRetained: true, schedulerMounted: true, failures: 0 });
+    test.guard.dispose();
+  });
+
+  it("rearms a 30-day expiry and clears exactly at its deadline while hidden", async () => {
+    // #given a long-lived private session with its polling suspended in a hidden tab
+    const duration = 30 * 24 * 60 * 60 * 1000;
+    const context = { ...auth, expiresAt: (instant + duration) / 1000 } as const;
+    const setTimer = vi.fn<ReplaySessionHost["setTimer"]>((callback, delay) => setTimeout(callback, delay > 2_147_483_647 ? 1 : delay));
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(response({ "x-replay-session-expires-at": String(context.expiresAt) })));
+    const test = harness(context, { setTimer });
+    await vi.advanceTimersByTimeAsync(0);
+    test.event("suspend", false);
+    // #when the maximum timer elapses before the real expiry
+    await vi.advanceTimersByTimeAsync(2_147_483_647);
+    const failuresAtRearm = test.callbacks.failed.mock.calls.length;
+    const rearmedDelay = setTimer.mock.calls.at(-1)?.[1];
+    await vi.advanceTimersByTimeAsync(duration - 2_147_483_647 - 1);
+    const failuresBeforeExpiry = test.callbacks.failed.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(1);
+    // #then rearming never revokes early but the true expiry still fails closed once
+    expect({ failuresAtRearm, rearmedDelay, failuresBeforeExpiry, failuresAtExpiry: test.callbacks.failed.mock.calls.length })
+      .toEqual({ failuresAtRearm: 0, rearmedDelay: duration - 2_147_483_647, failuresBeforeExpiry: 0, failuresAtExpiry: 1 });
+    test.guard.dispose();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("clears on hide and requires a new authorisation before a visible resume", async () => {

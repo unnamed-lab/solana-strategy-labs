@@ -24,6 +24,7 @@ export type ReplayAuthContext = { scope: "public"; binding: null; expiresAt: nul
   | { scope: "private"; binding: string; expiresAt: number };
 export const REPLAY_SESSION_POLL_MS = 15_000;
 export const REPLAY_SESSION_TIMEOUT_MS = 5_000;
+const MAX_SESSION_TIMER_MS = 2_147_483_647;
 
 export class ReplaySessionError extends Error {
   constructor() {
@@ -71,6 +72,13 @@ export function createReplaySessionGuard(descriptor: ReplayDescriptor, auth: Rep
   function clearPoll(): void {
     if (poll !== null) host.clearTimer(poll);
     poll = null;
+  }
+  function scheduleExpiry(): void {
+    if (disposed || invalidated || auth.scope === "public") return;
+    const remaining = auth.expiresAt * 1000 - host.now();
+    if (remaining <= 0) { fail(); return; }
+    // Browser timers overflow above 2^31-1 ms; guest sessions last 30 days.
+    expiry = host.setTimer(scheduleExpiry, Math.min(remaining, MAX_SESSION_TIMER_MS));
   }
   function fail(): void {
     if (disposed || invalidated) return;
@@ -143,7 +151,7 @@ export function createReplaySessionGuard(descriptor: ReplayDescriptor, auth: Rep
     suspend();
     if (event !== "suspend") resume();
   });
-  if (auth.scope === "private") expiry = host.setTimer(fail, Math.max(0, auth.expiresAt * 1000 - host.now()));
+  scheduleExpiry();
   resume();
   return {
     revalidate,
@@ -272,7 +280,7 @@ export function validateReplayData(data: ReplayData): void {
     if (frame.positions.some((position) => position.entry_ts > frame.ts || position.mark_ts > frame.ts)) {
       throw new Error("The trace contains a position from a future candle.");
     }
-    if (frame.pending_signals.some((pending) => pending.signal.ts > frame.ts || pending.signal.known_at_ts > frame.close_ts)) {
+    if (frame.pending_signals.some((pending) => pending.signal !== null && (pending.signal.ts > frame.ts || pending.signal.known_at_ts > frame.close_ts))) {
       throw new Error("The trace contains a pending signal from a future candle.");
     }
     previousTs = frame.ts;
