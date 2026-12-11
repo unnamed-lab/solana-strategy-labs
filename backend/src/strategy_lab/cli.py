@@ -248,12 +248,13 @@ def _budget(args: argparse.Namespace) -> int:
         ledger.note(args.calls, args.reason)
         print(f"Recorded {args.calls} calls: {args.reason}")
 
-    total = ledger.total_calls()
-    print(f"CoinGecko calls recorded: {total:,}")
+    attempts = ledger.total_calls()
+    paid = ledger.budget_calls()
+    print(f"CoinGecko attempts recorded: {attempts:,} ({paid:,} paid-budget calls)")
     print(
         f"Budgets: soft {settings.coingecko_budget_soft:,}, "
         f"hard {settings.coingecko_budget_hard:,}, "
-        f"remaining {max(0, settings.coingecko_budget_hard - total):,}"
+        f"remaining {max(0, settings.coingecko_budget_hard - paid):,}"
     )
 
     by_endpoint = ledger.calls_by_endpoint()

@@ -13,7 +13,7 @@ from pydantic import ValidationError
 
 from strategy_lab.config import Settings, get_settings
 from strategy_lab.ingest.cache import CandleCache
-from strategy_lab.ingest.client import CoinGeckoClient
+from strategy_lab.ingest.client import CoinGeckoClient, CoinGeckoError
 from strategy_lab.ingest.ledger import ApiLedger
 from strategy_lab.ingest.twelvedata import TwelveDataClient, TwelveDataError, require_key
 from strategy_lab.markets.catalogue import parse_crypto
@@ -30,6 +30,7 @@ def _parser() -> argparse.ArgumentParser:
     catalogue = commands.add_parser("catalogue")
     catalogue.add_argument("--provider", choices=("crypto", "stocks", "forex"), required=True)
     catalogue.add_argument("--page", type=int, default=1)
+    catalogue.add_argument("--access", choices=("auto", "keyless", "configured"), default="auto")
     catalogue.add_argument("--yes", action="store_true")
     candles = commands.add_parser("candles")
     candles.add_argument("--asset", required=True)
@@ -48,7 +49,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not 1 <= args.page <= 1000 or (args.provider == "crypto" and args.page != 1):
             print("Catalogue page must be 1..1000; crypto has only page 1.", file=sys.stderr)
             return 2
-        print(f"Plan: import one {args.provider} catalogue page; up to three provider attempts.")
+        print(f"Plan: import one {args.provider} catalogue page; up to four provider attempts.")
     else:
         if not 1 <= args.limit <= 5000:
             print("History limit must be 1..5000.", file=sys.stderr)
@@ -60,10 +61,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         return asyncio.run(_import(args, get_settings()))
     except (ValueError, ValidationError, RuntimeError) as exc:
-        # Only TwelveDataError is safe to print; validation messages can echo provider input.
+        # CoinGeckoError and TwelveDataError contain fixed, sanitised operator advice.
         message = (
             str(exc)
-            if isinstance(exc, TwelveDataError)
+            if isinstance(exc, (CoinGeckoError, TwelveDataError))
             else ("Market import refused. Check asset, interval, range, credentials and budget.")
         )
         print(message, file=sys.stderr)
@@ -80,9 +81,9 @@ async def _import(args: argparse.Namespace, settings: Settings) -> int:
     now = int(time.time())
     settings = settings.model_copy(update={"coingecko_max_attempts": 3})
     if args.command == "catalogue":
-        if args.provider == "crypto":
+        if args.provider == "crypto" and args.access == "configured":
             settings.require_api_key()
-        else:
+        elif args.provider != "crypto":
             require_key(settings.twelvedata_api_key)
         connection = connect(settings.db_file)
         try:
@@ -92,7 +93,7 @@ async def _import(args: argparse.Namespace, settings: Settings) -> int:
                 async with CoinGeckoClient(
                     settings, CandleCache(connection), ApiLedger(connection)
                 ) as client:
-                    rows = await client.fetch_top_crypto()
+                    rows = await _crypto_catalogue(client, access=args.access, settings=settings)
                 assets = parse_crypto(rows, now)
                 store.save_assets(assets, replace_crypto=True)
             else:
@@ -120,7 +121,6 @@ async def _import(args: argparse.Namespace, settings: Settings) -> int:
     if asset is None:
         raise ValueError("Import this asset's catalogue before requesting history")
     if asset.kind == "crypto":
-        settings.require_api_key()
         if args.tf not in {"1h", "1d"}:
             raise ValueError("Crypto history supports explicit 1h and 1d only")
     else:
@@ -169,6 +169,24 @@ async def _import(args: argparse.Namespace, settings: Settings) -> int:
         return 0
     finally:
         connection.close()
+
+
+async def _crypto_catalogue(
+    client: CoinGeckoClient, *, access: str, settings: Settings
+) -> list[dict[str, object]]:
+    if access == "configured":
+        return await client.fetch_top_crypto()
+    try:
+        return await client.fetch_top_crypto(keyless=True)
+    except CoinGeckoError as exc:
+        if (
+            access != "auto"
+            or not settings.has_api_key
+            or exc.status not in {None, 401, 403, 429, 500, 502, 503, 504}
+        ):
+            raise
+        print("Keyless catalogue unavailable. Using the configured API with budget protection.")
+        return await client.fetch_top_crypto()
 
 
 def _crypto_candles(

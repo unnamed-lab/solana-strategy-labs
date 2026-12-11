@@ -312,7 +312,7 @@ def test_crypto_cli_imports_via_existing_client_with_bounded_daily_range(
     # given
     calls: list[tuple[str, str, int, int]] = []
 
-    async def top(_self: CoinGeckoClient) -> list[dict[str, object]]:
+    async def top(_self: CoinGeckoClient, *, keyless: bool = False) -> list[dict[str, object]]:
         return [
             {
                 "id": "synthetic-coin",
@@ -358,6 +358,6 @@ def test_crypto_cli_missing_key_does_not_create_database(
         market_cli, "get_settings", lambda: settings.model_copy(update={"coingecko_api_key": None})
     )
     # when
-    code = main(["catalogue", "--provider", "crypto", "--yes"])
+    code = main(["catalogue", "--provider", "crypto", "--access", "configured", "--yes"])
     # then
     assert code == 2 and not settings.db_file.exists()

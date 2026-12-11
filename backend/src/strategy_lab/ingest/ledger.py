@@ -12,6 +12,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Literal
 
 Clock = Callable[[], float]
 
@@ -82,6 +83,7 @@ class ApiLedger:
         hard_limit: int,
         essential: bool,
         allow_over_soft: bool = False,
+        source: Literal["rest", "keyless"] = "rest",
     ) -> int:
         """Commit an attempt before dispatch, serialised across SQLite connections."""
         if self._db.in_transaction:
@@ -89,11 +91,12 @@ class ApiLedger:
         guard = BudgetGuard(self, soft_limit=soft_limit, hard_limit=hard_limit)
         self._db.execute("BEGIN IMMEDIATE")
         try:
-            guard.check(essential=essential, allow_over_soft=allow_over_soft)
+            if source == "rest":
+                guard.check(essential=essential, allow_over_soft=allow_over_soft)
             cursor = self._db.execute(
                 "INSERT INTO api_ledger (ts, endpoint, params_hash, status, source) "
-                "VALUES (?, ?, ?, 'pending', 'rest')",
-                (int(self._now()), endpoint, params_hash),
+                "VALUES (?, ?, ?, 'pending', ?)",
+                (int(self._now()), endpoint, params_hash, source),
             )
             reservation = cursor.lastrowid
             assert reservation is not None
@@ -130,7 +133,8 @@ class ApiLedger:
     def budget_calls(self) -> int:
         """Paid attempts include pending reservations, but never fixture replays."""
         rest_row = self._db.execute(
-            "SELECT COUNT(*) AS n FROM api_ledger WHERE source != 'fixture'"
+            "SELECT COUNT(*) AS n FROM api_ledger "
+            "WHERE source NOT IN ('fixture', 'cache', 'keyless')"
         ).fetchone()
         note_row = self._db.execute(
             "SELECT COALESCE(SUM(calls), 0) AS n FROM budget_notes"

@@ -4,6 +4,34 @@ Updated 7 Dec 2026. A fresh session should be able to resume from this file alon
 
 ## State
 
+### Markets ingestion follow-up, 11 Dec
+
+- Keyless top-100 crypto catalogue imports and configured-key daily Bitcoin
+  imports have populated the local real-data cache (100 assets, 180 candles).
+  Public Markets routes remain cache-only; no synthetic fallback was added.
+- Fixed subagent review findings: operator CLI preserves sanitised provider
+  advice, and paid quota remaining excludes keyless/cache activity. Regression
+  coverage includes successful auto access, fallback authentication and ledger
+  provenance, explicit-keyless refusal, CLI error codes, and budget output.
+- Root `pnpm check` passed: 1,100 backend tests, lint, format, mypy, secret
+  and boundary scans, web typecheck/lint, 661 web tests and production build.
+  A later concurrent web run timed out on cold imports. The cache-selection
+  tests now mock decorative icon catalogues only; 33 tests pass at the original
+  timeout. Latest full web suite with two workers: 662 passed, eight skipped.
+  A separate build retry was refused by the existing build lock; no lock removed.
+- Fresh Playwright MCP: BTC daily candles, mobile instrument selection, missing
+  hourly history and disclosure interaction verified. Closed Markets has no
+  horizontal overflow at 1440, 1024, 820, 768, 390 or 320px. Evidence:
+  `.playwright-mcp/markets-{desktop,mobile}-verified.png` (ignored, local only).
+- Open gaps: only BTC daily history is seeded, not the other 99 crypto assets or
+  hourly history. TwelveData is unverified. Opening the existing Solana workspace
+  at 390px expands document width to 958px; the closed Markets view is unaffected.
+  Legacy replay probe still returns 404. No full accessibility conformance claim.
+- Next five: plan bounded imports for remaining crypto; add hourly coverage;
+  verify TwelveData access/terms; fix expanded-workspace mobile overflow in its
+  own slice; finish accessibility review. No push is authorised. Unrelated audit
+  and UI work is preserved.
+
 `pnpm check` is green: ruff check, ruff format check, mypy strict over `backend/src` and `backend/tests`, 615 tests, secret scan, boundary check. The `web/` half of the check is red in the other lane's uncommitted work, not in this one. Nothing is pushed.
 
 The HTTP surface now exists for everything except paper sessions, wallet sign-in and anchoring. `POST /api/runs`, the runs list and detail, trades, equity, intents, risk events, both exports, reproduce, and the reference reads (health, the indicator registry, risk presets, universes, pools, candles) all serve the shapes the web contract validates. A run created over HTTP on the demo's 23 real pools produced the same result hash as the CLI run (`714c03a61abf`), which is the proof that the two entry points cannot drift: both call `engine/runner`. Two contract mismatches remain on the read routes and are written up in `web/BACKEND-REPLIES.md`: the required `fixture` marker on documents about real data, and the portfolio `allocation` document carrying `declaration` and `symbols`. The risk engine now enforces the daily and weekly loss limits, halts at the configured drawdown and logs every decision to `risk_events`, so the risk screen has real rows instead of an empty list.

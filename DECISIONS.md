@@ -302,3 +302,9 @@ These are planned boundaries from the R1 audit, not claims of implemented replay
 212. Replay unavailable descriptors accept null recorder, origin, final metrics and effective-input metadata because absence is an honest backend state. Ready descriptors still require these fields; no placeholder evidence is generated to satisfy the web contract.
 213. Private replay authorisation gates controller actions rather than DOM clicks, so chart/equity keyboard navigation, the slider and pointer transport share the same revalidation path. Pause remains immediate. Polling, expiry and focus checks remain in place for already-running playback.
 214. Replay browser loading currently retains full snapshots and refuses beyond 10,000 frames, 100,000 events, 32 MiB, 120 chunks or one MiB per chunk. No LRU/checkpoint performance claim is made until implemented and measured. Exact stored results remain readable when replay is refused.
+
+## Keyless market catalogue, 11 Dec
+
+215. Crypto catalogue ingestion defaults to `--access auto`: try the keyless public endpoint once, then use the configured key only for access, rate-limit or service failures. Explicit `--access keyless` never spends configured credits. Both paths remain operator-only; public chart reads are cache-only.
+216. Catalogue responses are reused for 24 hours; identical historical coin OHLC requests reuse recorded raw responses for a year. Keyless attempts and cache reads remain in the ledger but do not reduce the configured paid budget. Exact hourly/daily coin OHLC remains on the configured API, not auto-granularity candles relabelled as daily.
+217. CoinGecko Docs MCP confirms refusal codes 10005 (plan restriction), 10010 (Pro key/host mismatch), and 10011 (Demo key/host mismatch). This corrects decision 78's earlier interpretation. Sanitised CLI advice never echoes the provider error message or credentials. No new dependency was added.

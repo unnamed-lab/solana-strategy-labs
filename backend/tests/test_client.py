@@ -720,7 +720,7 @@ async def test_a_demo_key_uses_the_demo_host_and_header(
     assert seen[0].url.host == "api.coingecko.com"
 
 
-async def test_a_plan_mismatch_names_the_plan_and_the_way_out(
+async def test_a_pro_key_host_mismatch_names_the_correct_host(
     settings: Settings, cache: CandleCache, ledger: ApiLedger
 ) -> None:
     # given
@@ -730,7 +730,7 @@ async def test_a_plan_mismatch_names_the_plan_and_the_way_out(
             json={
                 "status": {
                     "error_code": 10010,
-                    "error_message": "Your plan does not include this endpoint",
+                    "error_message": "Invalid API key",
                 }
             },
         )
@@ -742,11 +742,10 @@ async def test_a_plan_mismatch_names_the_plan_and_the_way_out(
         with pytest.raises(CoinGeckoError) as caught:
             await client.fetch_pool_ohlcv(POOL, Timeframe.M15, start=0, end=9000)
     message = str(caught.value)
-    assert "not included in the pro plan" in message
-    assert "Analyst" in message
+    assert "Pro key must use pro-api.coingecko.com" in message
 
 
-async def test_an_expired_key_says_so(
+async def test_a_demo_key_host_mismatch_names_the_correct_host(
     settings: Settings, cache: CandleCache, ledger: ApiLedger
 ) -> None:
     # given
@@ -759,7 +758,7 @@ async def test_an_expired_key_says_so(
     async with client:
         with pytest.raises(CoinGeckoError) as caught:
             await client.fetch_pool_ohlcv(POOL, Timeframe.M15, start=0, end=9000)
-    assert "expired" in str(caught.value)
+    assert "Demo key must use api.coingecko.com" in str(caught.value)
 
 
 async def test_discovery_is_refused_on_a_demo_key_without_spending_a_call(

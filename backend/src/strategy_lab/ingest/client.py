@@ -22,7 +22,7 @@ from pathlib import Path
 import httpx
 import structlog
 
-from strategy_lab.config import Settings
+from strategy_lab.config import DEMO_BASE_URL, DEMO_HOST, PRO_HOST, Settings
 from strategy_lab.ingest.cache import CandleCache
 from strategy_lab.ingest.ledger import ApiLedger, BudgetGuard
 from strategy_lab.ingest.limiter import RetryPolicy, TokenBucket, parse_retry_after
@@ -116,6 +116,12 @@ class RawStore:
             payload: object = json.load(handle)
         return payload
 
+    def load_recent(self, key: str, *, max_age: int, now: int) -> object | None:
+        target = self._directory / f"{key}.json.gz"
+        if not target.is_file() or max(0.0, now - target.stat().st_mtime) > max_age:
+            return None
+        return self.load(key)
+
 
 class FixtureStore:
     """Committed, synthetic-by-default fixtures for tests and offline runs."""
@@ -191,6 +197,7 @@ class CoinGeckoClient:
             hard_limit=settings.coingecko_budget_hard,
         )
         self._bucket = bucket or TokenBucket(settings.coingecko_max_rpm)
+        self._keyless_bucket = TokenBucket(5)
         self._retry = retry or RetryPolicy(max_attempts=settings.coingecko_max_attempts)
         self._semaphore = asyncio.Semaphore(settings.coingecko_max_concurrency)
         self._inflight: dict[str, asyncio.Task[list[list[float]]]] = {}
@@ -220,9 +227,8 @@ class CoinGeckoClient:
 
     # Public API ------------------------------------------------------------
 
-    async def fetch_top_crypto(self) -> list[dict[str, object]]:
+    async def fetch_top_crypto(self, *, keyless: bool = False) -> list[dict[str, object]]:
         """One operator-requested top-100 catalogue, not a pool or execution feed."""
-        self._guard.check(essential=False)
         path = "/coins/markets"
         params: dict[str, QueryValue] = {
             "vs_currency": "usd",
@@ -232,7 +238,12 @@ class CoinGeckoClient:
             "sparkline": "false",
         }
         payload = await self._request_payload(
-            path, params, RawStore.key_of(path, params), label="top crypto catalogue"
+            path,
+            params,
+            RawStore.key_of(path, params),
+            label="top crypto catalogue",
+            keyless=keyless,
+            cache_max_age=86_400,
         )
         if not isinstance(payload, list) or not 1 <= len(payload) <= 100:
             raise CoinGeckoError("Unexpected top crypto catalogue response")
@@ -255,6 +266,37 @@ class CoinGeckoClient:
                 raise CoinGeckoError("Invalid crypto catalogue identity or rank")
             seen.add(coin_id)
             rows.append({"id": coin_id, "symbol": symbol, "name": name, "market_cap_rank": rank})
+        return rows
+
+    async def fetch_coin_list(self, *, keyless: bool = True) -> list[dict[str, str]]:
+        """Canonical active coin identities only, never a market-cap ranking."""
+        path = "/coins/list"
+        params: dict[str, QueryValue] = {"include_platform": "false"}
+        payload = await self._request_payload(
+            path,
+            params,
+            RawStore.key_of(path, params),
+            label="coin identities",
+            keyless=keyless,
+            cache_max_age=86_400,
+        )
+        if not isinstance(payload, list) or len(payload) > 100_000:
+            raise CoinGeckoError("Unexpected coin identity catalogue")
+        rows: list[dict[str, str]] = []
+        seen: set[str] = set()
+        for item in payload:
+            if not isinstance(item, dict):
+                raise CoinGeckoError("Invalid coin identity")
+            values = {key: item.get(key) for key in ("id", "symbol", "name")}
+            if any(
+                not isinstance(value, str) or not 0 < len(value) <= 300 for value in values.values()
+            ):
+                raise CoinGeckoError("Invalid coin identity fields")
+            row = {key: str(value) for key, value in values.items()}
+            if row["id"] in seen:
+                raise CoinGeckoError("Duplicate coin identity")
+            seen.add(row["id"])
+            rows.append(row)
         return rows
 
     async def fetch_coin_ohlc(
@@ -281,7 +323,6 @@ class CoinGeckoClient:
             or end % step
         ):
             raise ValueError("Choose an aligned coin OHLC range within the provider limit")
-        self._guard.check(essential=False)
         path = f"/coins/{coin_id}/ohlc/range"
         params: dict[str, QueryValue] = {
             "vs_currency": "usd",
@@ -290,7 +331,11 @@ class CoinGeckoClient:
             "interval": "hourly" if timeframe == "1h" else "daily",
         }
         payload = await self._request_payload(
-            path, params, RawStore.key_of(path, params), label="coin OHLC history"
+            path,
+            params,
+            RawStore.key_of(path, params),
+            label="coin OHLC history",
+            cache_max_age=31_536_000,
         )
         if not isinstance(payload, list) or len(payload) > 745:
             raise CoinGeckoError("Unexpected coin OHLC response")
@@ -692,7 +737,13 @@ class CoinGeckoClient:
         label: str,
         essential: bool = False,
         allow_over_soft_budget: bool = False,
+        keyless: bool = False,
+        cache_max_age: int | None = None,
     ) -> object:
+        if keyless:
+            if path not in {"/coins/list", "/coins/markets"}:
+                raise ValueError("Only public coin catalogues use keyless access")
+            key = RawStore.key_of("keyless:" + path, params)
         if self._offline:
             payload = self._raw.load(key) or self._fixtures.load(key)
             if payload is None:
@@ -703,22 +754,33 @@ class CoinGeckoClient:
             self._ledger.record(endpoint=path, params_hash=key, status="offline", source="fixture")
             return payload
 
+        if cache_max_age is not None:
+            cached = self._raw.load_recent(key, max_age=cache_max_age, now=self._now())
+            if cached is not None:
+                self._ledger.record(endpoint=path, params_hash=key, status="cached", source="cache")
+                return cached
+
         attempt = 0
         last_error: Exception | None = None
 
-        while attempt < self._retry.max_attempts:
+        max_attempts = 1 if keyless else self._retry.max_attempts
+        while attempt < max_attempts:
             attempt += 1
-            await self._bucket.acquire()
+            await (self._keyless_bucket if keyless else self._bucket).acquire()
             async with self._semaphore:
-                headers = self._auth_header()
-                reservation = self._guard.reserve(
+                headers = {} if keyless else self._auth_header()
+                reservation = self._ledger.reserve(
                     endpoint=path,
                     params_hash=key,
+                    soft_limit=self._settings.coingecko_budget_soft,
+                    hard_limit=self._settings.coingecko_budget_hard,
                     essential=essential,
                     allow_over_soft=allow_over_soft_budget,
+                    source="keyless" if keyless else "rest",
                 )
                 try:
-                    response = await self._client.get(path, params=params, headers=headers)
+                    url = DEMO_BASE_URL + path if keyless else path
+                    response = await self._client.get(url, params=params, headers=headers)
                 except asyncio.CancelledError:
                     self._ledger.complete(reservation, status="cancelled")
                     raise
@@ -731,7 +793,7 @@ class CoinGeckoClient:
                         attempt=attempt,
                         error=type(exc).__name__,
                     )
-                    if attempt < self._retry.max_attempts:
+                    if attempt < max_attempts:
                         await self._retry.wait(attempt)
                     continue
 
@@ -753,7 +815,7 @@ class CoinGeckoClient:
                     status=response.status_code,
                     attempt=attempt,
                 )
-                if attempt < self._retry.max_attempts:
+                if attempt < max_attempts:
                     await self._retry.wait(attempt, retry_after=retry_after)
                 last_error = CoinGeckoError(
                     f"CoinGecko returned {response.status_code} after {attempt} attempts",
@@ -778,16 +840,14 @@ class CoinGeckoClient:
     def _refusal_message(self, response: httpx.Response, label: str) -> str:
         """Name the setup mistake behind a refusal, without echoing the key."""
         code, _message = _error_status(response)
-        plan = self._settings.coingecko_plan
         if code == 10002:
-            advice = "The API key was rejected. Check COINGECKO_API_KEY."
+            advice = "An API key is required. Check configured credentials or access mode."
+        elif code == 10005:
+            advice = "This endpoint is not included in the configured plan."
         elif code == 10010:
-            advice = (
-                f"The key is valid but this endpoint is not included in the {plan} plan. "
-                "On-chain pool discovery needs a Pro key on the Analyst plan or above."
-            )
+            advice = f"A Pro key must use {PRO_HOST}. Check the configured API host."
         elif code == 10011:
-            advice = "The API key has expired. Renew it, then update COINGECKO_API_KEY."
+            advice = f"A Demo key must use {DEMO_HOST}. Check the configured API host."
         else:
             advice = "Check the pool address, selected plan and provider availability."
         return f"CoinGecko refused the request for {label}: HTTP {response.status_code}. {advice}"

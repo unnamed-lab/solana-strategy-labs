@@ -15,6 +15,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PRO_BASE_URL = "https://pro-api.coingecko.com/api/v3"
 DEMO_BASE_URL = "https://api.coingecko.com/api/v3"
+PRO_HOST = "pro-api.coingecko.com"
+DEMO_HOST = "api.coingecko.com"
 
 
 def find_repo_root(start: Path | None = None) -> Path:

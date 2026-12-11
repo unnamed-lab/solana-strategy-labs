@@ -12,6 +12,10 @@ import type { InitialCandleWindow } from "@/lib/lab/use-candles";
 
 vi.mock("@/components/lab/lab-screen", () => ({ LabScreen: () => null }));
 vi.mock("@/components/markets/market-browser", () => ({ MarketBrowser: () => createElement("h1", null, "Markets") }));
+// Artwork is unrelated to cache selection; loading icon catalogues hides these tests behind cold transforms.
+vi.mock("@/components/ui/token-icon", () => ({ SolanaMark: () => null }));
+vi.mock("@hugeicons/core-free-icons", () => ({ ArrowRight01Icon: [], ChevronDownIcon: [] }));
+vi.mock("@hugeicons/react", () => ({ HugeiconsIcon: () => null }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock("@/components/shell/page-header", () => ({
   PageHeader: ({ title }: { title: string }) => createElement("h1", null, title),
