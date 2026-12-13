@@ -1,0 +1,11 @@
+# Strategy Lab session log
+
+Append checkpoints in order. Earlier notes remain in [PROGRESS.md](../../PROGRESS.md) and [task_plan.md](../../task_plan.md). [Current state](PROJECT_STATE.md) and [task ledger](TASK_LEDGER.md) supersede their scheduling notes. Technical decisions stay in the root [DECISIONS.md](../../DECISIONS.md).
+
+## 2026-12-13 · Recovery and baseline · ENG-001, FIN-01 to FIN-04, QA-001
+
+- Started `feat/coingecko-universe` at `970116c`, 187 modified and 405 untracked files, no staged changes. `git status --branch --untracked-files=all`, `git log --oneline --decorate -10`, `git branch -a`, `git worktree list`, `git diff` and `git show HEAD:...` distinguish 0.8.0 from the locally edited 0.9.0 and the separate Runs worktree. Earlier no-commit notes apply to earlier sessions. Only new owned changes are eligible here.
+- No state/ledger/log existed under `docs/implementation/`. Recovered from root progress, decisions, plan, notes, audit and feature documents. Updated `AGENTS.md` and `STRATEGY_LAB_ROADMAP.md`; added these three records. No database, dependency, provider or configuration change.
+- `pnpm check` exited 1: Ruff lint passed, format flagged mixed endings in `engine/runstore.py` and `strategy_lab/store.py` (210 other files formatted). The earlier SIM117 and web TS2353 reports do not describe this baseline. `pnpm --dir web typecheck` passed separately. No build or browser result from that command.
+- `.venv/Scripts/python.exe -m pytest backend/tests/test_costs.py backend/tests/test_sensitivity.py backend/tests/test_execution_integrity.py backend/tests/test_splits.py backend/tests/test_replay.py backend/tests/test_reproduce.py -o addopts= -q`: 233 passed, one Starlette/httpx deprecation warning. Includes timestamp attribution, delayed halt and missing-bar liquidation. The initial PowerShell brace-path query failed; explicit `git ls-files --eol` paths worked.
+- FIN-04 remains reproducible despite the passes: `CostModel` with `cpmmLiquidity`, liquidity 100000, order 500, prior volume 20000. At 1x/2x, entry 105/110 bps, sale 104.0099/109.0099 bps, capacity 5000 both times. Next: pin buy, sale and cover stress with independent arithmetic, preserve baseline and old report evidence, then recheck.

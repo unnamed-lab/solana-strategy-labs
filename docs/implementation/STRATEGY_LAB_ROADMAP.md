@@ -2,6 +2,8 @@
 
 Prioritised, file-specific implementation plan following Milestone 0. Each milestone is scoped to be independently testable without breaking existing passing checks.
 
+Use the [task ledger](TASK_LEDGER.md) for current status and the [state](PROJECT_STATE.md) for the next action. The milestones below describe scope. Earlier gate results are historical and may refer to a different working tree.
+
 ## Animated Backtest Replay, requested 7 Dec
 
 This is a separate seven-step feature track, prefixed R1 to R7 so it does not
@@ -73,7 +75,8 @@ tests with a 15-second budget. No push has been made.
 **Goal**: Strengthen Spot AMM vs Synthetic Cross-Margin separation and cost stress scenarios.
 
 - `backend/src/strategy_lab/engine/costs.py`, `runner.py`, `api/build.py`:
-  - Wire pool catalogue `liquidity_usd` snapshots into `cpmmLiquidity` runs when not explicitly overridden.
+  - Require an explicit liquidity assumption for `cpmmLiquidity`. Catalogue maxima and turnover cannot establish historical reserves. This supersedes the proposed catalogue fallback (execution contract, section 4 under Information and execution).
+  - FIN-04: verify fixed-notional price impact at 1x and 2x before adding named scenarios. Keep structural capacity, stored results and ordinary execution separate from stress reporting.
   - Add named cost/liquidity stress presets (`baseline`, `elevated`, `adverse`) alongside `CostModel.scaled`.
   - Ensure UI and API clearly distinguish Spot AMM vs Synthetic Margin (no fabricated perp funding).
 
