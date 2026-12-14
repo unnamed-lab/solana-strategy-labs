@@ -44,6 +44,7 @@ import {
 } from "@/components/ui/kit";
 import { Dialog } from "@/components/ui/overlay";
 import { ReplayLink } from "@/components/replay/replay-link";
+import { AnchorPanel } from "@/components/reports/anchor-panel";
 import { TokenPair } from "@/components/ui/token-icon";
 import {
   formatDate,
@@ -1057,6 +1058,7 @@ export function ReportsScreen({
                     Open in Runs
                   </Link>
                 </div>
+                <AnchorPanel runId={selected.id} anchored={selected.anchored} anchorSignature={selected.anchorSignature} />
               </Card>
             ) : null}
           </div>

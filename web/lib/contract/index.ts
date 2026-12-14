@@ -10,3 +10,4 @@ export * from "./runs";
 export * from "./api";
 export * from "./replay";
 export * from "./saved-strategies";
+export * from "./forward-paper";

@@ -2,39 +2,16 @@
 
 import { useEffect, useState } from "react";
 
-import { AccessSchema, NonceResponseSchema, type Access } from "@/lib/contract/api";
-import { StrategySessionSchema } from "@/lib/contract/saved-strategies";
+import type { Access } from "@/lib/contract/api";
+import {
+  WalletServiceError,
+  fetchAccess,
+  injectedWallet,
+  signInWithWallet,
+  signOutWalletSession,
+} from "@/lib/auth/wallet";
 
 import { TextLink } from "./primitives";
-
-interface MessageWallet {
-  connect(): Promise<{ publicKey: { toString(): string } }>;
-  signMessage(bytes: Uint8Array, encoding: "utf8"): Promise<{ signature: Uint8Array }>;
-}
-
-class ServiceError extends Error {}
-
-async function accountRequest(path: string, init?: RequestInit): Promise<unknown> {
-  const signal = init?.signal
-    ? AbortSignal.any([init.signal, AbortSignal.timeout(10000)])
-    : AbortSignal.timeout(10000);
-  const result = await fetch(path, { ...init, cache: "no-store", signal })
-    .catch(() => { throw new ServiceError(); });
-  if (!result.ok) throw new ServiceError();
-  return result.json();
-}
-
-async function signIn(wallet: MessageWallet): Promise<void> {
-  const address = (await wallet.connect()).publicKey.toString();
-  const post = (action: string, data: object) => accountRequest(`/api/auth/${action}`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data),
-  });
-  const { message } = NonceResponseSchema.parse(await post("nonce", { address }));
-  if (!message.startsWith(`${location.host} wants you to sign in with your Solana account:\n${address}\n`)
-      || !message.includes(`\nURI: ${location.origin}\n`)) throw new Error("Unexpected sign-in message");
-  const signed = await wallet.signMessage(new TextEncoder().encode(message), "utf8");
-  await post("verify", { address, message, signature: btoa(String.fromCharCode(...signed.signature)) });
-}
 
 export function ResearchAccess(): React.JSX.Element {
   const [access, setAccess] = useState<Access | null>(null);
@@ -44,9 +21,9 @@ export function ResearchAccess(): React.JSX.Element {
     let sequence = 0;
     const load = (announceError: boolean) => {
       const current = ++sequence;
-      accountRequest("/api/auth/access").then(value => {
+      fetchAccess().then(value => {
         if (current !== sequence) return;
-        setAccess(AccessSchema.parse(value));
+        setAccess(value);
         setError("");
       }).catch(() => {
         if (current === sequence && announceError) {
@@ -74,21 +51,20 @@ export function ResearchAccess(): React.JSX.Element {
     setError("");
     try {
       if (access?.address) {
-        const session = StrategySessionSchema.parse(await accountRequest("/api/strategies/session"));
-        await accountRequest("/api/auth/session", { method: "DELETE", headers: { "x-strategy-csrf": session.csrf_token } });
+        await signOutWalletSession();
       } else {
-        const wallet = (window as Window & { solana?: MessageWallet }).solana;
-        if (!wallet?.signMessage) {
+        const wallet = injectedWallet();
+        if (!wallet) {
           setError("No compatible wallet found. Open this page in a Solana wallet browser, or explore as a guest.");
           return;
         }
-        await signIn(wallet);
+        await signInWithWallet(wallet);
       }
       // Discard cached private pages when the browser changes identity.
       window.location.reload();
     } catch (failure) {
       if (access?.address) setError("Sign-out was not confirmed. Retry before leaving this device.");
-      else if (failure instanceof ServiceError) setError("The account service could not confirm sign-in. Please retry shortly.");
+      else if (failure instanceof WalletServiceError) setError("The account service could not confirm sign-in. Please retry shortly.");
       else setError("Sign-in was not confirmed. Unlock your wallet and try again.");
     } finally {
       setBusy(false);

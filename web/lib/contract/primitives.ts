@@ -75,6 +75,7 @@ export const TerminalReasonSchema = z.enum([
   "rejectedNotional",
   "rejectedNoVolume",
   "unfilledNoBar",
+  "unfilledLiquidity",
   "skippedHalted",
 ]);
 export type TerminalReason = z.infer<typeof TerminalReasonSchema>;
@@ -135,6 +136,7 @@ export const PaperStatusSchema = z.enum([
   "running",
   "paused",
   "killed",
+  "stopping",
   "stopped",
   "error",
 ]);

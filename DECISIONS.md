@@ -8,6 +8,7 @@
 
 - Keep the shared 0.9.0 terminal mark. Append verified trade, risk and equity suffixes; only positions are a replaceable account projection. A conflicting settled observation cannot replace an accepted candle. [Design and later release gates](docs/architecture/PAPER_TRADING_DESIGN.md).
 - Forward fill identity is session-scoped and corrections enter the keyed journal. Rollback holds the write lock across its empty check (SQLite `BEGIN IMMEDIATE`, PostgreSQL `ACCESS EXCLUSIVE`), and every SQLite connection enables recursive triggers so `REPLACE` cannot bypass history guards.
+- `@solana/web3.js` 1.99.0 (web) builds and sends the single SPL Memo anchoring transaction in the browser; the wallet signs, the server confirms by reading the transaction back. No backend key handling.
 
 ## Public evaluation, 13 December 2026
 
