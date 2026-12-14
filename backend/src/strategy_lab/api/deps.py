@@ -1,10 +1,7 @@
 """Per-request access to the cache, the run registry and the settings.
 
-A route opens one SQLite connection and closes it when the response is ready.
-One connection per request rather than a pooled global is the boring choice that
-survives the threadpool FastAPI runs synchronous handlers on: SQLite connections
-are not safe to share across threads, and a demo with a handful of readers does
-not need a pool.
+Each request holds its own SQLite connection or a lease on the PostgreSQL pool.
+SQLite schema work belongs to application startup, never to request handling.
 
 The engine stays untouched: a route that runs a backtest goes through
 `engine/runner`, never through the store.
@@ -52,7 +49,7 @@ def connection_dep() -> Iterator[sqlite3.Connection]:
     worker thread and run the endpoint on another. Only one request ever holds
     the connection, so the calls are sequential even when the threads differ.
     """
-    connection = connect(get_settings().db_file, check_same_thread=False)
+    connection = connect(get_settings().database, check_same_thread=False, initialise=False)
     try:
         yield connection
     finally:
@@ -74,7 +71,7 @@ def read_connection_dep(
     database snapshot. AuthStore.session is read-only too.
     """
     try:
-        connection = connect(settings.db_file, read_only=True, check_same_thread=False)
+        connection = connect(settings.database, read_only=True, check_same_thread=False)
     except (sqlite3.Error, FileNotFoundError) as exc:
         raise ApiError(503, "replay_unavailable", "Replay storage is unavailable.") from exc
     try:
@@ -83,8 +80,6 @@ def read_connection_dep(
     except sqlite3.Error as exc:
         raise ApiError(503, "replay_unavailable", "Replay storage is unavailable.") from exc
     finally:
-        if connection.in_transaction:
-            connection.execute("ROLLBACK")
         connection.close()
 
 

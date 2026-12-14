@@ -158,6 +158,23 @@ def test_frozen_dataset_survives_shared_cache_mutation_and_reproduces(
     assert frozen == original and replay.json()["match"] is True
 
 
+def test_complete_fetch_log_cannot_hide_an_unflagged_interior_gap(
+    client: TestClient, seeded: Settings
+) -> None:
+    # given a fetched period with both boundaries but a skipped interval
+    window = evidence(seeded)
+    connection = connect(seeded.db_file)
+    try:
+        connection.execute("DELETE FROM candle_provenance WHERE pool_id=? AND ts=?", (POOL, 9000))
+        connection.execute("DELETE FROM candles WHERE pool_id=? AND ts=?", (POOL, 9000))
+    finally:
+        connection.close()
+    # when
+    response = client.post("/api/runs", json=_body(dataset=window.model_dump()))
+    # then
+    assert response.status_code == 422 and response.json()["error"]["code"] == "history_quality"
+
+
 def test_partial_range_is_not_silently_shortened(client: TestClient, seeded: Settings) -> None:
     # given
     window = evidence(seeded)
@@ -173,6 +190,26 @@ def test_partial_range_is_not_silently_shortened(client: TestClient, seeded: Set
     )
     # then
     assert response.json()["error"]["code"] == "partial_history"
+
+
+def test_unfetched_trailing_history_names_the_stale_end_without_shortening(
+    client: TestClient, seeded: Settings
+) -> None:
+    # #given verified synthetic test evidence ending before the requested end
+    window = evidence(seeded)
+    # #when
+    response = client.get(
+        f"/api/pools/{POOL}/dataset",
+        params={"start": window.start, "end": window.end + 900, "timeframe": "15m"},
+    )
+    # #then
+    dataset = response.json()["dataset"]
+    assert (
+        dataset["requested_end"],
+        dataset["actual_end"],
+        dataset["coverage_complete"],
+        any("cache ends before the requested end" in warning for warning in dataset["warnings"]),
+    ) == (window.end + 900, window.end, False, True)
 
 
 def test_two_verified_candles_are_insufficient(client: TestClient, seeded: Settings) -> None:

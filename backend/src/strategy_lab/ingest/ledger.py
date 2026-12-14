@@ -95,11 +95,10 @@ class ApiLedger:
                 guard.check(essential=essential, allow_over_soft=allow_over_soft)
             cursor = self._db.execute(
                 "INSERT INTO api_ledger (ts, endpoint, params_hash, status, source) "
-                "VALUES (?, ?, ?, 'pending', ?)",
+                "VALUES (?, ?, ?, 'pending', ?) RETURNING id",
                 (int(self._now()), endpoint, params_hash, source),
             )
-            reservation = cursor.lastrowid
-            assert reservation is not None
+            reservation = int(cursor.fetchall()[0][0])
             self._db.execute("COMMIT")
         except BaseException:
             self._db.execute("ROLLBACK")
