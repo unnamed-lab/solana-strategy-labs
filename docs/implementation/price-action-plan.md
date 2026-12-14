@@ -12,9 +12,9 @@ and registry work below is an unfinished, separate slice, not a release claim.
 - [x] Define the shared specification contract and source policy.
 - [x] Author all requested families with versioned machine-readable entries.
 - [x] Add examples, validation tests, generated navigation and coverage report.
-- [ ] In progress: independently review, run gates and commit only owned paths.
+- [x] Independently review, run gates and commit only owned paths (`970116c`).
 
-### Paused application slice
+### Application continuation
 
 The owner authorised continuation on 11 December after the library checkpoint.
 Verify and commit the six-item library checklist first. Then implement runtime
@@ -24,12 +24,14 @@ Registration alone is not detector implementation. No profitability claim is
 authorised without actual held-out evidence including costs and evaluation count.
 
 - [x] Audit the existing implementation and define integration points.
-- [ ] Implement and test the smallest deterministic pattern foundation (paused).
-- [ ] Integrate the verified detector into canonical rules and recorded research.
+- [x] Implement and test the separate deterministic pattern foundation.
+- [ ] Reference-aligned manual chart drawings and restrained tool motion (partial, preserved).
+- [ ] In progress: integrate the verified fixed-v1 native-timeframe detector and test an actual strategy run.
+- [ ] Improve New strategy layout alongside the execution work, preserving semantics.
 - [ ] Exercise chart/playback/report behaviour and review compatibility.
 - [ ] Run release gates and record delivered capabilities and remaining gaps.
 
-Only one item is in progress. This plan does not declare the requested release
+The library checkpoint precedes application delivery. This plan does not declare the requested release
 complete. Existing staged and unstaged work is preserved.
 
 ## Constraints
@@ -92,9 +94,9 @@ Manual annotations and their ownership/persistence remain separate later work.
   warning remains. These are validator/foundation tests, not154 detector tests.
 - Targeted ruff and strict mypy: passed. Staged secret scan and git whitespace
   check: passed. Independent review findings are closed. Full repository gate
-  passed before final review fixes: 1,395 backend and791 web tests, eight
-  skips, typechecks, lint, scans and production build. Final corrections passed
- 126 focused tests and targeted lint/typechecking separately.
+  passed before the final review corrections: 1,395 backend and791 web tests,
+  eight skips, typechecks, lint, scans and production build. Final corrections
+  separately passed126 focused tests, targeted lint/typechecking and --check.
 - No rendered UI changed. Drawing studio, executable family implementations,
   pattern backtests/replay, ML training and profitability validation are not
   established by this checkpoint.
@@ -112,3 +114,14 @@ detector parameters with legacy hash compatibility, cursor-safe recorded evidenc
 and truthful batch-refold paper capability. Then implement and test catalogue
 families in dependency order. Do not turn all154 specification records into
 selectable stubs or infer that a deterministic shape is profitable.
+
+## Active runnable hypothesis
+
+`pa_resistance_breakout_v1` pins span2, maximum age100 and a0.1% buffered upward
+close cross. Use only on native execution candles. Parameters are intentionally
+fixed by its versioned name, not disguised as EMA/RSI parameters or silently
+added to every legacy strategy document. Reject coarser operands until incomplete
+bucket semantics are tested. Rule: output>0.5; risk/stop/costs and next-open fills
+remain the existing engine's responsibility. A resistance breakout is not proof
+of an ascending triangle, ML confidence or an edge. Synthetic known-answer tests
+precede any cached-data evaluation. Public routes never fetch to make a test pass.

@@ -54,7 +54,7 @@ not by convention.
 
 Build doc 5.4 listed six controls. The deltas adopted here are section 2 to section 10:
 portfolio heat, a weekly window, the drawdown ladder, a six-state machine, the risk-budget
-breach metrics, and the rule that exits are never refused by the participation cap.
+breach metrics, and the full-exit capacity rule in section 6.4.
 Everything else in 5.4 stands.
 
 ---
@@ -367,16 +367,10 @@ Do not add a config flag that pretends intrabar resolution is available. `R2`.
 
 ### 6.4 Costs and participation
 
-`core`, and a live defect in the current `engine/costs.py`:
-
-`CostModel.participation()` raises `OrderRejected` above `max_participation`. Applied to an
-exit, a stop on a thin bar cannot fill and the position stays open to the end of the
-series, which corrupts both the stop logic and the dead-pool logic.
-
-**Rule: entries may be refused by the participation cap. Exits never are.** An exit fills
-at the model's slippage for the intended size, and if that size is above the cap the
-excess is recorded as `participation_exceeded_usd` on the trade so the assumption is
-visible. Test: `test_exit_is_not_refused_by_participation_cap`.
+**0.9.0:** Risk approval does not guarantee execution. Use only the immediately
+preceding completed interval for participation. Partial entry is possible. An
+unsupported full exit leaves the position open, with no cash movement or fee.
+See the [execution contract](execution-integrity.md) and `test_execution_integrity.py`.
 
 ### 6.5 Event order within a bar
 
@@ -579,7 +573,7 @@ structural test. These are invariants, not features of one strategy.
 
 Additional invariants this file adds:
 
-- `test_exit_is_not_refused_by_participation_cap`
+- `test_thin_prior_bar_retains_inventory_and_rejects_exit_once`
 - `test_risk_config_hash_is_separate_from_strategy_hash`
 - `test_every_approved_and_rejected_order_writes_a_risk_decision`
 - `test_null_correlated_limit_is_rejected_at_boot`

@@ -23,6 +23,11 @@ coverage.xml
 node_modules/
 .pnpm-store/
 .next/
+.next-*/
+.next-drawings/
+.next-builder/
+.next-research/
+.next-research-build/
 .next-e2e/
 out/
 next-env.d.ts

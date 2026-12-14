@@ -3,6 +3,10 @@
   "private": true,
   "packageManager": "pnpm@12.11.2",
   "scripts": {
+    "test:e2e": "pnpm --dir web test:e2e",
+    "test:e2e:demo": "pnpm --dir web test:e2e:demo",
+    "test:e2e:diagnostic": "pnpm --dir web test:e2e:diagnostic",
+    "test:e2e:report": "pnpm --dir web test:e2e:report",
     "setup": "node scripts/run.mjs setup",
     "check": "node scripts/run.mjs check",
     "test": "node scripts/run.mjs test",
@@ -13,6 +17,7 @@
     "api": "node scripts/run.mjs api",
     "worker": "node scripts/run.mjs worker",
     "seed": "node scripts/run.mjs seed",
+    "seed:universe": "node scripts/run.mjs seed-universe",
     "universe": "node scripts/run.mjs universe",
     "cli": "node scripts/run.mjs cli",
     "budget": "node scripts/run.mjs budget",

@@ -1,0 +1,22 @@
+{
+  "schema": "strategy/v1",
+  "name": "Resistance trendline breakout hypothesis",
+  "version": "1.0.0",
+  "baseTimeframe": "1h",
+  "entry": {
+    "left": { "ind": "pa_resistance_breakout_v1", "tf": "1h" },
+    "op": ">",
+    "right": 0.5
+  },
+  "exit": {
+    "left": { "ind": "rsi", "tf": "1h", "period": 14 },
+    "op": ">",
+    "right": 70
+  },
+  "stops": {
+    "stopLoss": { "type": "percent", "pct": 3 },
+    "takeProfit": { "type": "rMultiple", "r": 2 },
+    "maxHoldBars": 96
+  },
+  "sizing": { "type": "riskPct", "pct": 0.25 }
+}

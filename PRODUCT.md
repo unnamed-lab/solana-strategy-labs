@@ -1,17 +1,26 @@
-# Strategy Lab
+# Strategy Labs
 
-Source: project AGENTS.md, existing implementation and the owner's replay brief,
-8 Dec 2026. No additional product assumptions are introduced here.
+Source: project AGENTS.md, existing implementation and the owner's product
+positioning clarification, 12 Dec 2026.
 
-Strategy Lab is a simulation-only research tool for traders testing rule-based
-setups against Solana DEX pool history, including dead pools. It compares training,
-validation and out-of-sample outcomes with explicit costs and risk assumptions.
-Spot and synthetic margin use one deterministic engine. No live orders are placed.
+Strategy Labs helps rule-based Solana spot traders decide whether to revise
+a setup after checking costs, drawdown and unfilled exits. The Strategy Lab
+workspace uses indexed CoinGecko pool history. Inactive records can remain in
+the cache, but missing and delisted pools may be absent. This is survivorship-aware
+research. Engine 0.9.0 uses prior volume for participation and reports unsold
+inventory at its last close separately from cash. Synthetic margin is an engine
+model. No live orders are placed. See [feature status](README.md#feature-status).
 
-Historical Replay explains an already-computed run. Users inspect market context,
-signals, fills, stops, exits and account state at a historical close. Recorded
-engine evidence is authoritative. Missing data or unsupported events remain
-explicitly unavailable. Playback settings cannot change simulation outcomes.
+Historical Replay explains an already-computed run. Users inspect signals, fills,
+stops, exits and account state at a historical close. Recorded engine evidence is
+authoritative. Missing data or unsupported events remain explicitly unavailable.
+Playback settings cannot change simulation outcomes.
 
-Primary replay action: play, step or select a reached event to understand a decision.
-Advanced evidence stays available without dominating the beginner's first view.
+The current public workflow is historical simulation and recorded replay. Paper
+session code is experimental and has no supported public workflow. Wallet sign-in
+and result anchoring are in development. Live market integration, live execution,
+multi-account coordination and automated stop management are planned, not
+available. Nothing in the roadmap is a delivery or profitability promise.
+
+The marketing identity is Strategy Labs. The operational research application
+retains the visible workspace name Strategy Lab.

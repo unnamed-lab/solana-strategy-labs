@@ -1,5 +1,7 @@
 # Runbook
 
+**Public evaluation:** follow [the PostgreSQL runbook](docs/deployment/PUBLIC_ACCESS_ARCHITECTURE.md), [migration and recovery](docs/deployment/SUPABASE_MIGRATION_PLAN.md) and [judge checklist](docs/deployment/JUDGE_ACCESS_PLAN.md). The SQLite service and paper worker below are for the separate local workflow.
+
 Everything an operator needs, in the order they would need it. Written for one
 instance: a single API process and a single paper worker over one SQLite file.
 Two replicas would double the rate limits and contend for the write lock, so
@@ -30,10 +32,37 @@ rebuilding them costs CoinGecko calls.
 ```bash
 pnpm setup                                   # .venv plus the package in editable mode
 pnpm api                                     # uvicorn on :8000
-pnpm worker                                  # a tick every ten seconds
+pnpm --dir web install --frozen-lockfile     # separate terminal
+pnpm --dir web dev                           # browser on :3000/lab
 ```
 
 ## Seed the data a demo needs
+
+### Public users do not run ingestion commands
+
+Engine 0.9.0 changes participation, exit execution and terminal valuation. Old
+results remain immutable. Current `reproduce` explicitly refuses a different
+engine version rather than silently recomputing under the new fill semantics.
+For historical reproduction, use the original engine build and the stored
+inputs. Create a new run for corrected fills; never replace an old result hash.
+
+Visitors use the deployed browser UI. The administrator prepares market history
+in the server's persistent database using the private tools below. A local import
+does not populate a different deployed database. Ship the service with verified
+coverage for the advertised pools and intervals, then maintain that coverage.
+
+In Lab, open the cached experiment when available. In New Strategy, visitors
+can use **View available history**, explicitly select
+cached dates, validate, save and run. Calendar-month requests end at the latest
+settled interval, so an older cache can leave an unfetched trailing range. The UI
+must refuse that request, not invent candles. Choosing the available range is an
+explicit alternative, not an automatic shortening of the original request.
+
+There is no new general history-refresh scheduler or public ingestion queue in
+this change. The existing paper worker is not a catalogue-wide refresh service.
+Until a bounded maintenance scheduler is implemented, arrange administrator
+refreshes using the private tooling and review each dry-run budget. Do not expose
+an arbitrary import endpoint or give visitors the server's provider key.
 
 The public app never fetches arbitrary CoinGecko data. Seeding is an operator
 action, and it prints the call plan before it spends anything:
@@ -78,36 +107,41 @@ Restoring is the reverse, then `curl localhost:8000/api/health`. A restored
 database keeps every run's manifest, so `pnpm cli reproduce <runId>` still proves
 a stored result after a move.
 
-## Stop, pause or kill a paper session
+## Experimental backend only: stop, pause or kill a paper session
 
-The Paper screen does this with buttons; the same calls work from a shell.
+There is no supported Paper screen. `pnpm worker` is optional and can consume
+provider quota. These route examples require the authorised session context.
 
 ```bash
 curl -s localhost:8000/api/paper/sessions/current            # what is running
-curl -sX POST localhost:8000/api/paper/sessions/<id>/pause   # stop new entries
+curl -sX POST localhost:8000/api/paper/sessions/<id>/pause   # pause all processing
 curl -sX POST localhost:8000/api/paper/sessions/<id>/resume
-curl -sX POST localhost:8000/api/paper/sessions/<id>/kill    # flatten at the next open
+curl -sX POST localhost:8000/api/paper/sessions/<id>/kill    # request flattening
 curl -sX POST localhost:8000/api/paper/sessions/<id>/verify  # recompute and compare
 ```
 
-A kill is terminal for the session. It closes every open position at the first
-open after the request, through the normal exit cost, and it never invents a
-price: a pool with no bar after the kill closes on its own next bar. The worker
-keeps ticking a killed session until that close has landed.
+A kill blocks entries. An exit requires capacity and a new bar. Check remaining
+positions rather than treating a killed session as flat. Keep old sessions on
+their original build. Late backfills that change a published prefix require a
+separate experiment. On resume the experimental worker catches up on missed
+bars. It does not manage stops while paused. See the [continuity decision](docs/architecture/PAPER_TRADING_DESIGN.md)
+for the distinction between stored bars and published account history.
 
 ## When the feed is stale
 
-The banner appears when the newest stored bar is older than twice the base
-timeframe. The session keeps its position and takes no new entry; it does not
-invent bars. Fix it by letting the worker fetch, or by seeding the pools again:
+The experimental API reports stale when the newest stored bar's opening time
+is older than twice the base timeframe. This can include the settlement grace
+period. The flag is computed after simulation and does not enforce an entry
+halt. Check each pool, the worker heartbeat and the provider budget before any
+operator refresh. A dry run shows the intended work:
 
 ```bash
-pnpm seed -- --pool <address> --tf 15m --days 7 --yes
+pnpm seed -- --pool <address> --tf 15m --days 7
 ```
 
-If the calls fail, check `pnpm budget` first: past the soft limit the client asks
-for confirmation before bulk work, and past the hard limit it refuses everything
-that is not essential. The reserve is for the demo and the judges.
+Check `pnpm budget` first. The hard limit also applies to essential refreshes.
+Re-seeding the shared cache does not replace a session's accepted bars. If a
+discrepancy persists, preserve the original and investigate in a separate session.
 
 ## Deploy behind a proxy
 

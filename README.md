@@ -1,164 +1,92 @@
 # Solana Strategy Lab
 
-Survivorship-bias-free backtesting and 24/7 paper trading for Solana DEX pools.
-Define a setup in plain rules, test it against pools that died as well as pools
-that survived, and see fees, slippage and hard risk limits next to every number.
+Test a rule-based Solana spot setup against cached pool candles. Inspect what
+filled, what costs changed and what remained unsold before revising the rules.
+**Historical simulation only.** No live orders. No wallet required for this path.
 
-**Simulation only.** No code path places a live order, holds a broker or exchange
-key, or imports a swap SDK. The UI says so on every screen.
+## Run locally
 
-## Status
-
-Built in public during the Superteam x CoinGecko "Long Tail" hackathon, from
-2 December 2026. This README is honest about what exists today:
-
-| Area | State |
-| --- | --- |
-| Data layer: CoinGecko client, limiter, ledger, budget guard, cache, validation | Built and run against the live API (189 calls) |
-| Universe builder, survivorship aware, frozen and hashed | Built; a 59-pool September universe froze in 3 calls and a 23-pool demo portfolio is cached |
-| Indicator registry (20 indicators), rule DSL, single-pool engine, risk engine | Built, tested offline |
-| Portfolio engine: several pools on one timeline, shared cash, allocator | Built and run on 12,008 real 15m bars, 54 trades, exact replay |
-| Account models: spot and a synthetic margin account (long or short, carry, liquidation) | Built, tested offline; a margin portfolio run replays exactly |
-| Risk control: sizing, portfolio limits, stops, daily and weekly loss halts, drawdown halt, liquidation, event log | Built and tested; 511 tests, every threshold pinned |
-| Run registry: manifest, stored trades and equity, `reproduce` | Built; a real-data run reproduced from cache |
-| Splits, cost sensitivity, portfolio runs through the runner and CLI | Built, tested offline |
-| HTTP API: runs, exports, reproduce, indicators, universes, pools | Built and tested; a run created over HTTP produced the same hashes as the CLI |
-| Paper trading loop, dashboard, wallet sign-in, onchain anchoring | Not started |
-
-There are no performance numbers in this README yet, and there will be none that
-a `reproduce` command cannot recompute from a stored run.
-
-## Quick start
+Use Python 3.12+, current Node LTS and pnpm 12.11.2. From the repository root:
 
 ```bash
-docker compose up --build -d   # API on :8000, worker ticking sessions, one volume
-pnpm setup          # or locally: creates .venv and installs the backend with dev tools
-cp .env.example .env   # add your own CoinGecko key, set COINGECKO_PLAN
-pnpm check          # lint, types, tests, secret scan, boundary check
-pnpm universe -- --days 90   # dry run: prints the discovery plan and stops
-pnpm seed -- --pool <solana pool address> --tf 15m --days 30   # dry run first
-pnpm budget         # what the ledger says you have spent
-pnpm cli backtest --strategy fixtures/strategies/ema-trend-pullback.json --pool <address>
-pnpm cli backtest --strategy fixtures/strategies/ema-trend-pullback.json --pool <a> --pool <b> --market-mode margin --max-leverage 3   # one cash account
-pnpm cli reproduce <runId>   # re-runs from cache, asserts the result hash
-pnpm api            # FastAPI on :8000, docs at /docs
-pnpm worker         # ticks paper sessions every ten seconds
+pnpm install
+pnpm setup
+pnpm --dir web install --frozen-lockfile
+pnpm api                     # terminal 1, FastAPI on port 8000
+pnpm --dir web dev           # terminal 2, Next.js on port 3000
 ```
 
-`RUNBOOK.md` has the deploy, the key rotation, the backup and the two ways to
-stop a paper session. `docker-compose.yml` runs the API and the worker over one
-volume; the image is built and probed in CI.
+Open [Lab](http://localhost:3000/lab) in cache-backed mode. Inspect the cached
+experiment, check the pool, exact UTC dates, rules and costs, then run it.
+Open the report and recorded replay where available. Return to setup to change
+one rule and compare a separate run in Runs. Guest access depends on retaining
+the browser session. A starter does not require saving a strategy first.
 
-`pnpm universe` and `pnpm seed` print the planned API call count and stop. Add
-`--yes` to spend it. Nothing is fetched without a key; the client can replay
-recorded responses with `--offline`.
+An empty database cannot run a historical experiment. Operators should follow
+[RUNBOOK.md](RUNBOOK.md) and the example environment settings. Prepare verified
+CoinGecko history in the API's persistent database. `pnpm seed -- --pool
+<address> --tf 1h --days 30` previews an import; review `pnpm budget` before
+authorising provider calls. Never put credentials in browser code. Cached
+history remains usable without a provider refresh while the application has
+access to the database. The paper worker is unnecessary for this workflow.
 
-The API serves the same runs the CLI writes: `POST /api/runs` takes a strategy
-document with a universe or an explicit pool list, and an `id` from the response
-opens every read route, from trades and the marked equity curve to the JSON and
-CSV exports and `POST /api/runs/{id}/reproduce`. It is read-mostly: nothing
-places an order and there is no venue credential anywhere in the service. A run
-needs bars in the local cache, so `GET /api/pools?timeframe=15m` is the honest
-way to ask which pools are ready.
+## Feature status
+
+Status describes this build and local evidence, not deployed availability.
+
+| Feature | Evidence | Status | Dependencies | Public description |
+|---|---|---|---|---|
+| Builder and Lab | `web/components/strategies/strategy-builder.tsx`, `api/runs.py` | Implemented | API, session, eligible dataset | Edit, validate and test historical rules |
+| Execution and costs | `engine/loop.py`, `test_execution_integrity.py` | Verified offline | Closed candles, configured risk and fees | Simulated spot fills, refused orders, marked exposure |
+| Portfolio and margin | `test_portfolio_loop.py`, `test_margin.py` | Engine/API | Risk profile, aligned data | Synthetic borrowing and maintenance, no venue funding |
+| Coverage | `api/research.py`, `ingest/datasets.py` | Cache-dependent | Operator imports and provenance | Inspect indexed pools and available history |
+| Reports and comparisons | `engine/report.py`, `web/components/reports` | Implemented | Stored runs | Compare results, chronological segments and execution costs |
+| Historical replay | `engine/replaystore.py`, `api/replay.py` | Implemented for admitted traces | Recorded frames, matching hashes, access | Inspect a completed simulation |
+| Paper sessions | `paper/fold.py`, `paper/tick.py` | Experimental | Private worker, authorised session, maintained feed | No supported continuous public service |
+| Wallet and memo | `api/auth.py`, `api/anchor.py` | In development | Wallet, RPC and public integration | Optional infrastructure; hashes do not verify fill accuracy |
+| Notifications | Settings preferences | Delivery not verified | Delivery service | No alert delivery promise |
+| Live orders, account coordination, automated live stops | [Roadmap](docs/implementation/PRODUCT_EVOLUTION_ROADMAP.md) | Planned only | Separate future integrations | Unavailable |
+
+Backend paths above are relative to `backend/src/strategy_lab`; tests live in
+`backend/tests`. See [product scope](PRODUCT.md) and [capabilities](docs/marketing/capabilities.md).
 
 ## How the CoinGecko API is used
 
-- **Pool OHLCV** (`/onchain/networks/solana/pools/{address}/ohlcv/{timeframe}`) is
-  the input to backtests and to paper trading bars. History pages backwards with
-  `before_timestamp`, `limit=1000` per page, one range capped at six months. Only
-  bars that have closed are requested and stored, so a partial bar can never enter
-  a run.
-- **Pool discovery** (`/onchain/pools/megafilter`, newest first) resolves the
-  universe, including pools that later died. Survivorship bias is the problem this
-  project exists to remove, so the universe is frozen with the criteria that
-  produced it and hashed into every run. The API's reserve and volume filters are
-  deliberately not sent: they filter on today and would drop exactly those pools.
-  A creation window goes to the API as a pool-age band, because Solana creates
-  about 43,000 pools a day and paging back three months would cost about 195,000
-  calls. Age is a fact about the past, so the band keeps dead pools too.
-- **WebSocket** (`OnchainOHLCV`) is planned for the live display only. Closed REST
-  bars remain the source of truth for decisions.
-- **Token metadata** (market cap, pool age) will supply context filters.
+The server caches USD pool OHLCV and source evidence. Public research validates
+15m, 1h, 4h and 1d where supported by the selected pool. Missing intervals stay
+missing. Chart display options do not confer execution support.
 
-Attribution: data by [CoinGecko](https://www.coingecko.com), shown with the badge
-on every screen and in every export once those screens exist.
-
-### Call discipline
-
-The key is personal and non-shareable. Every request goes through one module, is
-rate limited to 400 requests per minute, is recorded in an `api_ledger` table, and
-is refused once the call budget is exhausted. Raw responses are stored locally so
-a parser fix never needs the network again. Closed candles are immutable and are
-never refetched.
+Research is **survivorship-aware**. Creation-window discovery can retain indexed
+inactive pools. The cache cannot reconstruct all delistings, missing markets or
+past index membership. A frozen selection records the pools chosen then. A run
+identifies the pools and candles actually used. Check exclusions from discovery
+limits, current filters, missing coverage, quality flags and warm-up before
+comparing cohorts. Historical inactivity alone does not prove termination.
 
 ## How Solana is used
 
-- Solana pool data from CoinGecko drives the universe, the backtests and the paper feed.
-- Wallet sign-in (Sign In With Solana) will scope saved strategies and runs to a
-  wallet address. No private key is ever requested or stored.
-- A finished run will be anchored onchain as a memo containing its result hash,
-  with a public verify page that recomputes the hash and reports match or
-  mismatch. Devnet by default.
+The inputs describe Solana DEX pools. Rules, risk checks, accounting and storage
+run locally on the server. No swap or exchange trading account is involved.
 
-## Architecture
-
-```
-CoinGecko REST / WebSocket
-        |
-  ingest/      client, limiter, ledger, budget guard, cache, validation
-        |
-  strategy/    indicators, rule DSL schema, compiler
-  engine/      event loop, fills, costs, portfolio, metrics, manifest
-  risk/        sizing, pre-trade gate, portfolio limits
-  paper/       24/7 loop over closed bars                       (next)
-        |
-  api/         FastAPI
-  web/         Next.js dashboard                                (next)
+```text
+CoinGecko REST -> ingestion and SQLite cache -> historical validation
+  -> compiled rules + risk + execution -> stored run and optional trace
+  -> FastAPI -> Next.js Lab, Reports, Runs and Replay
 ```
 
-Rule that keeps the numbers trustworthy: the engine is a pure function of
-`(config, data)`. No clock, no network, no randomness inside it. A run manifest
-records the strategy hash, universe hash, per-pool candle hash, cost model, risk
-config and call count, so `reproduce` can recompute any published number.
+## Methodology and reproduction
 
-## Methodology and honest limits
+Engine **0.9.0** attempts signals at the next open using prior completed volume.
+Participation is a proxy. A failed exit leaves inventory exposed. Equity includes
+last-close marks; closed-trade statistics exclude open positions. Default splits
+are chronological 60/20/20 slices of one simulation, not independent fits.
+Read [execution assumptions and compatibility](docs/execution-integrity.md).
 
-- A signal is evaluated on a bar close and can only fill at the next bar's open.
-- A coarser timeframe is read only after its last base bar has closed.
-- A missing bar means no trades. Gaps are flagged and never forward-filled.
-- Costs are explicit: fee basis points per side, a flat network fee, and a
-  slippage model that rejects orders above a share of bar volume.
-- Two account models share one engine. Spot is long only and cannot borrow.
-  Margin is a simulated account marked against the same real pool candles: it
-  can go long or short, pays a modelled daily rate on what it borrows, and is
-  liquidated when equity at a position's adverse extreme falls to maintenance.
-  There is no funding rate, no order book and no mark price beyond the pool's own
-  close, and no screen presents it as venue data. At one times leverage, long
-  only, it reproduces the spot result exactly.
-- Splits are time based, and train and out-of-sample results are always shown
-  side by side, never blended.
-- Known limits today: single-venue fills, bar granularity, and USD candles that
-  mix a token's move with SOL's on SOL-quoted pools.
+`pnpm cli reproduce <runId>` checks compatible inputs and results. To compare a
+legacy run, reopen its strategy and validate the same market and dates before
+running again. Check fingerprints before attributing differences to the engine.
+Use the original build to reproduce older methodology. `pnpm test` runs offline
+backend tests; `pnpm --dir web test` runs Vitest; `pnpm check` is the combined gate.
 
-## Reproducibility
-
-Every run is stored with a manifest: the engine version, the strategy document
-and its hash, the risk config, the allocation, the universe hash, a hash of the
-cached candles, the bar window, the cost model, the git state and the result
-hash. `pnpm cli reproduce <runId>` re-reads those candles, refuses if their hash
-no longer matches, re-runs the engine and asserts the same result hash. The
-engine has no randomness to seed. When the hashes disagree, the command names
-the first differing trade or equity point rather than just reporting a mismatch.
-
-A run made from a dirty or uncommitted tree records `code_dirty: true` and no
-commit, so a result never claims provenance it does not have.
-
-## Attribution, licence and disclaimer
-
-- Data by CoinGecko.
-- Licence: to be added before submission.
-- Not financial advice. Nothing here is a promise of future performance.
-
-## Built during the hackathon
-
-All code in this repository was written from 2 December 2026.
+Data by [CoinGecko](https://www.coingecko.com). Simulation only, not financial
+advice. Built during the December 2026 hackathon. Licence pending.

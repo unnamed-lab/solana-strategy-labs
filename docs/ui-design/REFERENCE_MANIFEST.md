@@ -1,5 +1,21 @@
 # Reference manifest
 
+## Extended inventory, inspected 11 December 2026
+
+All ten images below were opened in the product evolution audit. The original
+six-page mapping and measurements below remain historical specifications, not
+claims of current data or pixel-exact verification.
+
+| Additional file | Role | Authority |
+|---|---|---|
+| `Neon Solana Historical Replay Dashboard.webp` | Recorded replay, 1672 × 941 | Replay composition; never sample trades or isolated-margin claims |
+| `Solana Strategy Lab Dashboard Mockup.webp` | 1536 × 1024 multi-state sheet | Market-first desktop/mobile, separate pool workspace, unavailable/stale/error states |
+| `Solana Strategy Lab Dashboard.webp` | Expanded Lab, 1672 × 941 | Pool identity, dates/base, compact ticket, execution/data disclosures |
+| `Strategy Lab Chart Architecture.webp` | Chart anatomy, 1672 × 941 | Toolbar/OHLCV/indicators/price/volume/panes; numbered explanations are not shipped UI |
+
+Marketing reference is studied separately in `docs/audit/UI_FIDELITY.md`. Oren
+does not supersede the supplied Strategy Lab design, data or simulation limits.
+
 The six screenshots in this directory are the design specification. They were
 drawn at 1672 x 941 CSS pixels. Every measurement below was taken from those
 files, not estimated, with `web/scripts/measure-references.mjs`,
