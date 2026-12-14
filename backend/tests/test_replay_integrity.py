@@ -58,6 +58,16 @@ def test_authoritative_observations_pass_semantic_parity(name: str) -> None:
     assert artifact.descriptor["status"] == "ready"
 
 
+def test_intermediate_inventory_must_match_the_marked_account() -> None:
+    # #given
+    manifest, payload, source, trace, risk = authoritative_case(scenarios()["spot-golden"])
+    # #when
+    trace["frames"][3]["positions"][0]["quantity"] *= 2
+    # #then
+    with pytest.raises(ReplayError, match="resultMismatch"):
+        prepare_artifact(RUN_ID, manifest, payload, risk, trace=trace, inputs=source)
+
+
 @pytest.mark.parametrize("corruption", ["trade", "price", "omission", "side", "reason"])
 def test_exit_evidence_must_equal_the_exact_stored_trade(corruption: str) -> None:
     # given

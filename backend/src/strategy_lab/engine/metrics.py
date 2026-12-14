@@ -12,7 +12,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from strategy_lab.engine.types import EquityPoint, ExitReason, Trade
+from strategy_lab.engine.types import EquityPoint, ExitReason, OpenPosition, Trade
 
 LOW_CONFIDENCE_TRADES = 30
 STOP_REASONS = (ExitReason.STOP_LOSS, ExitReason.TRAILING_STOP)
@@ -104,6 +104,7 @@ def compute_metrics(
     bars_in_market: int,
     total_bars: int,
     ambiguous_bars: int = 0,
+    open_positions: Sequence[OpenPosition] = (),
 ) -> Metrics:
     if initial_equity_usd <= 0:
         raise ValueError("initial equity must be positive")
@@ -186,6 +187,17 @@ def compute_metrics(
     filled_total = sum(
         trade.entry_notional_usd for trade in trades if trade.planned_notional_usd is not None
     )
+    total_fees += sum(p.entry_fees_usd for p in open_positions)
+    total_slippage += sum(p.entry_slippage_usd for p in open_positions)
+    for position in open_positions:
+        executed = position.entry_price * position.quantity
+        traded_notional += executed
+        gross_before_costs += (
+            position.unrealised_pnl_usd + position.entry_slippage_usd - position.financing_usd
+        )
+        if position.planned_notional_usd is not None:
+            planned_total += position.planned_notional_usd
+            filled_total += executed
     plan_vs_fill: float | None = filled_total / planned_total if planned_total > 0 else None
 
     return Metrics(
@@ -223,6 +235,7 @@ def compute_metrics(
         longest_losing_streak=longest_streak,
         ambiguous_bars=ambiguous_bars,
         forced_exit_count=sum(1 for trade in trades if trade.exit_reason is ExitReason.POOL_ENDED),
-        financing_usd=sum(trade.financing_usd for trade in trades),
+        financing_usd=sum(trade.financing_usd for trade in trades)
+        + sum(p.financing_usd for p in open_positions),
         liquidation_count=sum(1 for trade in trades if trade.exit_reason is ExitReason.LIQUIDATION),
     )

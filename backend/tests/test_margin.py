@@ -366,10 +366,12 @@ def test_a_second_entry_does_not_borrow_the_first_entrys_deficit_again() -> None
     # then: both enter at bar one and are charged on their own borrowing alone
     per_bar = 0.001 * (900 / 86_400)
     held_bars = len(flat) - 1
-    by_pool = {trade.pool_id: trade for trade in result.trades}
+    assert result.trades == ()
+    by_pool = {position.pool_id: position for position in result.open_positions}
     assert by_pool["pool-a"].financing_usd == pytest.approx(500.0 * per_bar * held_bars)
     assert by_pool["pool-b"].financing_usd == pytest.approx(1_500.0 * per_bar * held_bars)
     # and: on flat prices the only loss is carry, so the two borrows are the whole
     # of it; a double count would show up here as well as in the per-pool figure
     total_financing = 2_000.0 * per_bar * held_bars
+    assert result.metrics.financing_usd == pytest.approx(total_financing)
     assert result.equity[-1].equity_usd == pytest.approx(1_000.0 - total_financing)

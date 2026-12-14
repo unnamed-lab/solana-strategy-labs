@@ -3,11 +3,9 @@
 Every indicator here is hand-verified. Warm-up is explicit: the implementation
 returns `None` until it can produce a real value, and nothing is zero-padded.
 
-Streaming is `BATCH_ONLY` for now, which is the honest label: a full-series
-computation is exact and cheap in a backtest, while the paper worker needs an
-incremental state machine per indicator. The paper engine refuses a BATCH_ONLY
-spec until that state machine exists, rather than recomputing a whole series
-every tick and pretending it is incremental.
+Streaming is `BATCH_ONLY`: both backtests and the paper worker's full-history
+refolding use the same exact full-series computation. No incremental state
+machine is claimed.
 """
 
 from __future__ import annotations
@@ -47,6 +45,7 @@ from strategy_lab.strategy.registry.base import (
     StreamingMode,
     register,
 )
+from strategy_lab.timeframes import Timeframe
 
 __all__ = ["register_core"]
 
@@ -161,92 +160,122 @@ def _warmup_one(_params: Mapping[str, ParamValue]) -> int:
     return 1
 
 
-def _sma_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
-    return _single(sma(_closes(bars), _int_param(params, "period")))
+def _sma_batch(
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
+) -> dict[str, Series]:
+    return _single(sma(_closes(candles), _int_param(params, "period")))
 
 
-def _ema_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
-    return _single(ema(_closes(bars), _int_param(params, "period")))
+def _ema_batch(
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
+) -> dict[str, Series]:
+    return _single(ema(_closes(candles), _int_param(params, "period")))
 
 
-def _rsi_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
-    return _single(rsi(_closes(bars), _int_param(params, "period")))
+def _rsi_batch(
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
+) -> dict[str, Series]:
+    return _single(rsi(_closes(candles), _int_param(params, "period")))
 
 
-def _atr_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
-    return _single(atr(_highs(bars), _lows(bars), _closes(bars), _int_param(params, "period")))
+def _atr_batch(
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
+) -> dict[str, Series]:
+    return _single(
+        atr(_highs(candles), _lows(candles), _closes(candles), _int_param(params, "period"))
+    )
 
 
-def _vol_sma_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
-    return _single(volume_sma(_volumes(bars), _int_param(params, "period")))
+def _vol_sma_batch(
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
+) -> dict[str, Series]:
+    return _single(volume_sma(_volumes(candles), _int_param(params, "period")))
 
 
-def _vwap_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
+def _vwap_batch(
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
+) -> dict[str, Series]:
     return _single(
         vwap(
-            _highs(bars),
-            _lows(bars),
-            _closes(bars),
-            _volumes(bars),
+            _highs(candles),
+            _lows(candles),
+            _closes(candles),
+            _volumes(candles),
             _int_param(params, "period"),
         )
     )
 
 
-def _returns_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
-    return _single(returns(_closes(bars), _int_param(params, "period")))
+def _returns_batch(
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
+) -> dict[str, Series]:
+    return _single(returns(_closes(candles), _int_param(params, "period")))
 
 
-def _wma_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
-    return _single(wma(_closes(bars), _int_param(params, "period")))
+def _wma_batch(
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
+) -> dict[str, Series]:
+    return _single(wma(_closes(candles), _int_param(params, "period")))
 
 
-def _roc_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
-    return _single(roc(_closes(bars), _int_param(params, "period")))
+def _roc_batch(
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
+) -> dict[str, Series]:
+    return _single(roc(_closes(candles), _int_param(params, "period")))
 
 
-def _obv_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
-    return _single(obv(_closes(bars), _volumes(bars)))
+def _obv_batch(
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
+) -> dict[str, Series]:
+    return _single(obv(_closes(candles), _volumes(candles)))
 
 
-def _mfi_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
+def _mfi_batch(
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
+) -> dict[str, Series]:
     return _single(
         mfi(
-            _highs(bars),
-            _lows(bars),
-            _closes(bars),
-            _volumes(bars),
+            _highs(candles),
+            _lows(candles),
+            _closes(candles),
+            _volumes(candles),
             _int_param(params, "period"),
         )
     )
 
 
-def _cmf_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
+def _cmf_batch(
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
+) -> dict[str, Series]:
     return _single(
         cmf(
-            _highs(bars),
-            _lows(bars),
-            _closes(bars),
-            _volumes(bars),
+            _highs(candles),
+            _lows(candles),
+            _closes(candles),
+            _volumes(candles),
             _int_param(params, "period"),
         )
     )
 
 
 def _realised_vol_batch(
-    bars: Sequence[Candle], params: Mapping[str, ParamValue]
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
 ) -> dict[str, Series]:
-    return _single(realised_vol(_closes(bars), _int_param(params, "period")))
+    return _single(realised_vol(_closes(candles), _int_param(params, "period")))
 
 
-def _donchian_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
-    channel = donchian(_highs(bars), _lows(bars), _int_param(params, "period"))
+def _donchian_batch(
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
+) -> dict[str, Series]:
+    channel = donchian(_highs(candles), _lows(candles), _int_param(params, "period"))
     return {"upper": channel.upper, "lower": channel.lower}
 
 
-def _macd_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
+def _macd_batch(
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
+) -> dict[str, Series]:
     values = macd(
-        _closes(bars),
+        _closes(candles),
         _int_param(params, "fast"),
         _int_param(params, "slow"),
         _int_param(params, "signal"),
@@ -254,29 +283,33 @@ def _macd_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dic
     return {"line": values.line, "signal": values.signal, "histogram": values.histogram}
 
 
-def _bollinger_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
+def _bollinger_batch(
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
+) -> dict[str, Series]:
     envelopes = bollinger(
-        _closes(bars), _int_param(params, "period"), _float_param(params, "deviations")
+        _closes(candles), _int_param(params, "period"), _float_param(params, "deviations")
     )
     return {"upper": envelopes.upper, "middle": envelopes.middle, "lower": envelopes.lower}
 
 
 def _stochastic_batch(
-    bars: Sequence[Candle], params: Mapping[str, ParamValue]
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
 ) -> dict[str, Series]:
     values = stochastic(
-        _highs(bars),
-        _lows(bars),
-        _closes(bars),
+        _highs(candles),
+        _lows(candles),
+        _closes(candles),
         _int_param(params, "period"),
         _int_param(params, "smoothing"),
     )
     return {"k": values.k, "d": values.d}
 
 
-def _ema_cross_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
-    fast = ema(_closes(bars), _int_param(params, "fast"))
-    slow = ema(_closes(bars), _int_param(params, "slow"))
+def _ema_cross_batch(
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
+) -> dict[str, Series]:
+    fast = ema(_closes(candles), _int_param(params, "fast"))
+    slow = ema(_closes(candles), _int_param(params, "slow"))
     state: Series = [None] * len(fast)
     for index, (fast_value, slow_value) in enumerate(zip(fast, slow, strict=True)):
         if fast_value is None or slow_value is None:
@@ -287,8 +320,10 @@ def _ema_cross_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -
     return {"state": state}
 
 
-def _ema_slope_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
-    values = ema(_closes(bars), _int_param(params, "period"))
+def _ema_slope_batch(
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
+) -> dict[str, Series]:
+    values = ema(_closes(candles), _int_param(params, "period"))
     slope: Series = [None] * len(values)
     for index in range(1, len(values)):
         current = values[index]
@@ -299,15 +334,17 @@ def _ema_slope_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -
     return {"pct": slope}
 
 
-def _adx_batch(bars: Sequence[Candle], params: Mapping[str, ParamValue]) -> dict[str, Series]:
-    values = adx(_highs(bars), _lows(bars), _closes(bars), _int_param(params, "period"))
+def _adx_batch(
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
+) -> dict[str, Series]:
+    values = adx(_highs(candles), _lows(candles), _closes(candles), _int_param(params, "period"))
     return {"adx": values.adx, "plus_di": values.plus_di, "minus_di": values.minus_di}
 
 
 def _bollinger_pos_batch(
-    bars: Sequence[Candle], params: Mapping[str, ParamValue]
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
 ) -> dict[str, Series]:
-    closes = _closes(bars)
+    closes = _closes(candles)
     envelopes = bollinger(closes, _int_param(params, "period"), _float_param(params, "deviations"))
     position: Series = [None] * len(closes)
     for index, value in enumerate(closes):
@@ -321,9 +358,9 @@ def _bollinger_pos_batch(
 
 
 def _volume_spike_batch(
-    bars: Sequence[Candle], params: Mapping[str, ParamValue]
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
 ) -> dict[str, Series]:
-    volumes = _volumes(bars)
+    volumes = _volumes(candles)
     average = volume_sma(volumes, _int_param(params, "period"))
     ratio: Series = [None] * len(volumes)
     for index, value in enumerate(volumes):

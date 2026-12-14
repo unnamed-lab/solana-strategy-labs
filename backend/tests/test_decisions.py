@@ -22,7 +22,6 @@ from strategy_lab.engine.decisions import (
     TerminalReason,
 )
 from strategy_lab.engine.loop import BacktestResult, run_backtest
-from strategy_lab.engine.types import ExitReason
 from strategy_lab.ingest.models import Candle
 
 
@@ -56,9 +55,9 @@ def test_every_fill_has_exactly_one_proposal_and_one_decision() -> None:
 
 
 def test_a_refused_entry_records_the_reason_and_no_fill() -> None:
-    # given: no volume on the bar the first entry would fill on
+    # given: no volume in the last completed bar before the first entry
     bars = trending_bars()
-    bars[2] = bar(bars[2].ts, bars[2].o, bars[2].h, bars[2].l, bars[2].c, v=0.0)
+    bars[1] = bar(bars[1].ts, bars[1].o, bars[1].h, bars[1].l, bars[1].c, v=0.0)
 
     # when
     result = run(bars)
@@ -113,7 +112,8 @@ def test_a_pending_exit_without_a_next_bar_is_unfilled() -> None:
     ]
     assert len(unfilled) == 1
     assert unfilled[0].filled_fraction == 0.0
-    assert result.trades[-1].exit_reason is ExitReason.POOL_ENDED
+    assert not result.trades and result.open_positions[0].mark_price == 12.5
+    assert result.terminal[0].reason == "windowEnd"
 
 
 def test_every_trade_is_explained_by_ledger_rows() -> None:

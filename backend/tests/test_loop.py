@@ -178,25 +178,26 @@ def test_truncating_mid_position_cannot_change_the_entry_or_earlier_equity() -> 
     short = run(golden_strategy(), golden_bars()[:5])
 
     # then: everything decided before the cut is identical
-    assert short.equity[:4] == full.equity[:4]
-    assert short.trades[0].entry_index == full.trades[0].entry_index == 2
-    assert short.trades[0].entry_price == pytest.approx(full.trades[0].entry_price)
-    assert short.trades[0].quantity == pytest.approx(full.trades[0].quantity)
+    assert short.equity == full.equity[:5]
+    assert short.open_positions[0].entry_ts == full.trades[0].entry_ts == 1800
+    assert short.open_positions[0].entry_price == pytest.approx(full.trades[0].entry_price)
+    assert short.open_positions[0].quantity == pytest.approx(full.trades[0].quantity)
 
 
-def test_a_pool_that_ends_mid_position_is_force_closed() -> None:
+def test_a_window_that_ends_mid_position_is_marked_without_exit_costs() -> None:
     # given
     result = run(golden_strategy(), golden_bars()[:5])
 
     # when
-    trade = result.trades[-1]
+    position = result.open_positions[0]
 
-    # then: closed at the last close of 11.80, less 1% slippage
-    assert trade.exit_reason is ExitReason.POOL_ENDED
-    assert trade.exit_index == 4
-    assert trade.exit_price == pytest.approx(11.682)
-    assert result.metrics.forced_exit_count == 1
-    assert result.equity[-1].position_usd == 0.0
+    # then: mark the last close of 11.80 without a sale
+    assert not result.trades and position.mark_price == 11.80
+    assert position.unrealised_pnl_usd == pytest.approx(170)
+    assert result.metrics.forced_exit_count == 0
+    assert result.metrics.fees_usd == pytest.approx(10.1)
+    assert result.equity[-1].position_usd == pytest.approx(1180)
+    assert result.equity[-1].cash_usd == pytest.approx(8979.9)
 
 
 def test_a_bar_that_touches_stop_and_target_resolves_to_the_stop_and_is_counted() -> None:
@@ -288,7 +289,7 @@ def test_cash_never_goes_negative_under_an_adverse_sequence() -> None:
     assert all(point.equity_usd > 0 for point in result.equity)
 
 
-def test_an_exit_is_not_refused_by_the_participation_cap() -> None:
+def test_an_open_exit_is_not_refused_by_future_volume() -> None:
     # given: a position far larger than the exit bar's volume
     sized = strategy(above(0), exit_={"left": {"price": "close"}, "op": ">=", "right": 100})
     bars = [
@@ -304,15 +305,16 @@ def test_an_exit_is_not_refused_by_the_participation_cap() -> None:
     assert len(result.trades) == 1
     trade = result.trades[0]
     assert trade.exit_index == 2
-    assert trade.participation_exceeded_usd == pytest.approx(1_000.0 - 0.05 * 100.0, rel=0.01)
+    assert trade.participation_exceeded_usd == 0
+    assert trade.exit_price == pytest.approx(99.9489905)
 
 
 def test_entry_is_clamped_to_participation_cap_and_records_fraction() -> None:
     # given: 1,010 USD planned into a bar that traded 1,000 USD, so 50 USD of capacity
-    sized = strategy(above(0))
+    sized = strategy(above(0), exit_=above(0))
     bars = [
-        bar(0, 100, 100, 100, 100),
-        bar(900, 100, 100, 100, 100, v=1_000.0),
+        bar(0, 100, 100, 100, 100, v=1_000.0),
+        bar(900, 100, 100, 100, 100),
         bar(1_800, 100, 100, 100, 100),
     ]
 
@@ -337,6 +339,40 @@ def test_entry_is_clamped_to_participation_cap_and_records_fraction() -> None:
     assert fills[0].filled_fraction == pytest.approx(50.0 / 1_010.0)
 
 
+def test_repricing_an_entry_never_fills_more_than_its_approved_notional() -> None:
+    # #given sizing and execution reprice an impact-sensitive risk-percent entry
+    sized = strategy(
+        above(0),
+        exit_=above(0),
+        stops={"stopLoss": {"type": "percent", "pct": 2}, "maxHoldBars": 100},
+        sizing={"type": "riskPct", "pct": 0.5},
+    )
+    bars = [bar(index * 900, 100, 100, 100, 100, v=100_000) for index in range(3)]
+    config = BacktestConfig(costs=CostModel(impact_bps=10_000, base_slippage_bps=5))
+    # #when
+    result = run(sized, bars, config)
+    # #then
+    assert result.trades
+    trade = result.trades[0]
+    assert trade.planned_notional_usd is not None
+    assert trade.entry_notional_usd == pytest.approx(trade.quantity * trade.entry_price)
+    assert trade.entry_notional_usd <= trade.planned_notional_usd + 1e-9
+    assert trade.entry_notional_usd <= config.costs.entry_capacity_usd(bars[1].v) + 1e-9
+    assert trade.filled_fraction == pytest.approx(
+        trade.entry_notional_usd / trade.planned_notional_usd
+    )
+    fill = next(
+        record
+        for record in result.intents
+        if record.kind is IntentKind.ENTRY and record.stage is IntentStage.FILLED
+    )
+    assert fill.filled_fraction == pytest.approx(trade.filled_fraction)
+    approved = next(row.decision for row in result.decisions if row.decision.approved)
+    assert trade.planned_notional_usd == pytest.approx(approved.notional_usd)
+    assert fill.approved_notional_usd == pytest.approx(approved.notional_usd)
+    assert all(point.cash_usd >= 0 for point in result.equity)
+
+
 def test_a_strategy_with_no_defined_risk_is_refused() -> None:
     # given
     naked = strategy(above(0), stops={})
@@ -349,7 +385,7 @@ def test_a_strategy_with_no_defined_risk_is_refused() -> None:
 def test_a_bar_with_no_volume_records_a_rejection_rather_than_a_fill() -> None:
     # given
     sized = strategy(above(0), sizing={"type": "fixedUsd", "usd": 1_000})
-    bars = [bar(0, 100, 100, 100, 100), bar(900, 100, 100, 100, 100, v=0.0)]
+    bars = [bar(0, 100, 100, 100, 100, v=0.0), bar(900, 100, 100, 100, 100)]
 
     # when
     result = run(sized, bars)
@@ -362,7 +398,7 @@ def test_a_bar_with_no_volume_records_a_rejection_rather_than_a_fill() -> None:
 def test_clamped_entry_below_min_notional_is_rejected() -> None:
     # given: a bar that traded 10 USD
     sized = strategy(above(0), sizing={"type": "fixedUsd", "usd": 1_000})
-    bars = [bar(0, 100, 100, 100, 100), bar(900, 100, 100, 100, 100, v=10.0)]
+    bars = [bar(0, 100, 100, 100, 100, v=10.0), bar(900, 100, 100, 100, 100)]
 
     # when
     result = run(sized, bars)

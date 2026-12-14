@@ -61,8 +61,9 @@ class RunRow:
 
 
 class RunStore:
-    def __init__(self, connection: sqlite3.Connection) -> None:
+    def __init__(self, connection: sqlite3.Connection, *, job: str | None = None) -> None:
         self._db = connection
+        self._job = job
 
     def save(
         self,
@@ -138,44 +139,63 @@ class RunStore:
                         json.dumps([asdict(bar) for bar in bars], sort_keys=True, allow_nan=False),
                     ),
                 )
-            for seq, trade in enumerate(result.get("trades", [])):
-                self._db.execute(
-                    "INSERT INTO trades (run_id, seq, pool_id, payload_json) VALUES (?, ?, ?, ?)",
+            # Psycopg pipelines each batch. Keep it in the job's single transaction.
+            self._db.executemany(
+                "INSERT INTO trades (run_id, seq, pool_id, payload_json) VALUES (?, ?, ?, ?)",
+                (
                     (
                         run_id,
                         seq,
                         str(trade.get("pool_id", "")),
                         json.dumps(trade, sort_keys=True, ensure_ascii=True),
-                    ),
-                )
-            for point in result.get("equity", []):
-                self._db.execute(
-                    "INSERT INTO equity_points (run_id, ts, equity) VALUES (?, ?, ?)",
-                    (run_id, int(point["ts"]), float(point["equity_usd"])),
-                )
-            for seq, event in enumerate(risk_events):
-                self._db.execute(
-                    "INSERT INTO risk_events (run_id, seq, payload_json) VALUES (?, ?, ?)",
+                    )
+                    for seq, trade in enumerate(result.get("trades", []))
+                ),
+            )
+            self._db.executemany(
+                "INSERT INTO equity_points (run_id, ts, equity) VALUES (?, ?, ?)",
+                (
+                    (run_id, int(point["ts"]), float(point["equity_usd"]))
+                    for point in result.get("equity", [])
+                ),
+            )
+            self._db.executemany(
+                "INSERT INTO risk_events (run_id, seq, payload_json) VALUES (?, ?, ?)",
+                (
                     (
                         run_id,
                         seq,
                         json.dumps(dict(event), sort_keys=True, ensure_ascii=True, allow_nan=False),
-                    ),
-                )
-            for seq, intent in enumerate(result.get("intents", [])):
-                self._db.execute(
-                    "INSERT INTO intents (run_id, seq, intent_id, stage, payload_json) "
-                    "VALUES (?, ?, ?, ?, ?)",
+                    )
+                    for seq, event in enumerate(risk_events)
+                ),
+            )
+            self._db.executemany(
+                "INSERT INTO intents (run_id, seq, intent_id, stage, payload_json) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (
                     (
                         run_id,
                         seq,
                         str(intent.get("intent_id", "")),
                         str(intent.get("stage", "")),
                         json.dumps(intent, sort_keys=True, ensure_ascii=True),
-                    ),
-                )
+                    )
+                    for seq, intent in enumerate(result.get("intents", []))
+                ),
+            )
             if artifact is not None:
                 ReplayStore(self._db).save(run_id, artifact)
+            if self._job is not None:
+                import time
+
+                linked = self._db.execute(
+                    "UPDATE backtest_jobs SET state='complete',run_id=? "
+                    "WHERE id=? AND owner=? AND state='running' AND deadline>?",
+                    (run_id, self._job, owner, int(time.time())),
+                )
+                if linked.rowcount != 1:
+                    raise ValueError("This run no longer holds an execution slot")
             self._db.execute("COMMIT")
         except sqlite3.IntegrityError as exc:
             self._rollback()
@@ -271,6 +291,7 @@ class RunStore:
         offset: int = 0,
         owner_filter: str | None = None,
         public_run_ids: Sequence[str] = (),
+        include_unowned: bool = True,
     ) -> list[RunRow]:
         """Newest first, with just the numbers a run summary shows."""
         rows = self._db.execute(
@@ -296,12 +317,12 @@ class RunStore:
                     LIMIT 1
                 ) AS anchor_signature
             FROM runs r
-            WHERE r.owner IS NULL OR r.owner = ?
+            WHERE (? = 1 AND r.owner IS NULL) OR r.owner = ?
                 OR r.id IN (SELECT value FROM json_each(?))
             ORDER BY r.started_at DESC, r.id
             LIMIT ? OFFSET ?
             """,
-            (owner_filter, json.dumps(list(public_run_ids)), limit, offset),
+            (int(include_unowned), owner_filter, json.dumps(list(public_run_ids)), limit, offset),
         ).fetchall()
         return [
             RunRow(

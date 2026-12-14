@@ -51,7 +51,6 @@ __all__ = [
 # A cap applied as an exact equality against the cost model's ceiling can tip over
 # it through floating point, so caps are multiplied by this factor.
 _CAP_HEADROOM = 1 - 1e-9
-_INC_TOLERANCE = 1 + 1e-12
 
 
 class SizingRejection(StrEnum):
@@ -94,8 +93,13 @@ def _rejected(reason: SizingRejection, detail: str) -> SizingDecision:
 def round_down_to_increment(quantity: float, increment: float) -> float:
     if quantity <= 0:
         return 0.0
-    steps = math.floor((quantity / increment) * _INC_TOLERANCE)
-    return steps * increment
+    steps = quantity / increment
+    if not math.isfinite(steps):
+        raise ValueError("quantity outside increment range")
+    # At most one representational step of tolerance, never a relative
+    # tolerance that grows to several whole tokens on a large position.
+    rounded = math.floor(math.nextafter(steps, math.inf)) * increment
+    return min(rounded, quantity)
 
 
 def affordable_quantity(
@@ -154,6 +158,13 @@ def _unit_risk(
     Slippage is already inside both fill prices, so it is not added again. A long
     exits with a sale and a short exits with a cover, so the adverse fill differs.
     """
+    # Estimate costs on the executable slice. Keep the original requested size
+    # for allocation and fill-fraction reporting. A future stop is not guaranteed.
+    # A short's adverse cover is larger than its entry. Price only the slice
+    # supported on both legs; actual exits still require the entire position.
+    larger_price = max(entry_fill, stop_price)
+    estimate = _capped_notional(quantity * larger_price, volume_usd, costs)
+    quantity = min(quantity, estimate / larger_price)
     if side is PositionSide.LONG:
         stop_fill = costs.sell_price(stop_price, quantity * stop_price, volume_usd)
         distance = entry_fill - stop_fill
@@ -194,7 +205,7 @@ def size_entry(
     if bar_volume_usd <= 0:
         return _rejected(
             SizingRejection.NO_VOLUME,
-            "this bar traded nothing, so an order cannot be sized against it",
+            "no usable volume in the prior completed interval",
         )
     margin = config.market_mode is MarketMode.MARGIN
     if cash_usd <= 0 and not margin:
@@ -282,12 +293,7 @@ def size_entry(
             if distance is not None and distance > 0
             else None
         )
-        unit_risk = (
-            _unit_risk(entry_fill, stop_price, quantity, bar_volume_usd, costs, side)
-            if stop_price is not None
-            else None
-        )
-        planned_risk = unit_risk * quantity if unit_risk is not None else None
+        unit_risk = planned_risk = None
         passes = 1
 
     # Order of caps is the contract (section 4.3, steps 5 and 6).
@@ -328,7 +334,9 @@ def size_entry(
             "USD minimum",
         )
 
-    if stop_price is not None and unit_risk is not None:
+    if stop_price is not None:
+        if unit_risk is None:
+            unit_risk = _unit_risk(entry_fill, stop_price, quantity, bar_volume_usd, costs, side)
         planned_risk = unit_risk * quantity
 
     return SizingDecision(

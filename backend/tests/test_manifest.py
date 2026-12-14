@@ -115,6 +115,18 @@ def test_a_working_tree_without_git_is_recorded_as_dirty(tmp_path: Path) -> None
     assert dirty is True
 
 
+def test_an_unreadable_working_tree_status_cannot_claim_a_clean_commit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # #given a readable HEAD but a failed or timed-out status command
+    monkeypatch.setattr(
+        "strategy_lab.engine.manifest._git_output",
+        lambda _directory, *args: "a" * 40 if args == ("rev-parse", "HEAD") else None,
+    )
+    # #when / #then
+    assert git_state() == (None, True)
+
+
 def test_the_document_hash_is_stable_across_key_order() -> None:
     # given
     first = {"b": 2, "a": [1, 2]}

@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import replace
+from inspect import Parameter, signature
 
 import pytest
 
 from strategy_lab.ingest.models import Candle
+from strategy_lab.strategy.compile import Evaluator
 from strategy_lab.strategy.registry import (
     IMPLEMENTATIONS,
     REGISTRY,
@@ -23,7 +26,9 @@ from strategy_lab.strategy.registry import (
     warmup_bars,
 )
 from strategy_lab.strategy.registry import base as registry_base
-from strategy_lab.strategy.registry.probe import causality_mismatches, probe_params
+from strategy_lab.strategy.registry.probe import PROBE_CUTS, causality_mismatches, probe_params
+from strategy_lab.strategy.schema import IndicatorRef
+from strategy_lab.timeframes import Timeframe
 
 LAUNCH_SET = {
     "adx",
@@ -66,10 +71,18 @@ def closes_bars(closes: Sequence[float], volumes: Sequence[float] | None = None)
     return bars
 
 
-def batch(name: str, bars: Sequence[Candle], **params: ParamValue) -> dict[str, list[float | None]]:
+def batch(
+    name: str, bars: Sequence[Candle], *, timeframe: Timeframe, **params: ParamValue
+) -> dict[str, list[float | None]]:
     spec = get(name)
     resolved = resolve_params(spec, params)
-    return implementation_for(spec).batch(bars, resolved)
+    return implementation_for(spec).batch(bars, resolved, timeframe=timeframe)
+
+
+def empty_batch(
+    candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
+) -> dict[str, list[float | None]]:
+    return {"value": []}
 
 
 @pytest.fixture
@@ -104,7 +117,7 @@ def test_a_batch_returns_exactly_the_declared_outputs(name: str) -> None:
     bars = probe_bars()
 
     # when
-    outputs = implementation_for(spec).batch(bars, probe_params(spec))
+    outputs = implementation_for(spec).batch(bars, probe_params(spec), timeframe=Timeframe.M15)
 
     # then
     assert set(outputs) == set(spec.outputs)
@@ -118,7 +131,7 @@ def test_the_causality_probe_passes_for_every_spec(name: str) -> None:
     spec = get(name)
 
     # when
-    problems = causality_mismatches(spec, probe_bars())
+    problems = causality_mismatches(spec, probe_bars(), timeframe=Timeframe.M15)
 
     # then
     assert problems == []
@@ -199,7 +212,7 @@ def test_a_duplicate_registration_is_refused(isolated_registry: None) -> None:
 
     # when
     with pytest.raises(ValueError) as caught:
-        register(spec, Implementation(batch=lambda bars, params: {"value": []}))
+        register(spec, Implementation(batch=empty_batch))
 
     # then
     assert "duplicate indicator" in str(caught.value)
@@ -218,7 +231,7 @@ def test_an_incremental_spec_without_an_update_is_refused(isolated_registry: Non
 
     # when
     with pytest.raises(ValueError) as caught:
-        register(spec, Implementation(batch=lambda bars, params: {"value": []}))
+        register(spec, Implementation(batch=empty_batch))
 
     # then
     assert "update()" in str(caught.value)
@@ -236,7 +249,7 @@ def test_a_core_spec_without_a_passed_audit_is_refused(isolated_registry: None) 
 
     # when
     with pytest.raises(ValueError) as caught:
-        register(spec, Implementation(batch=lambda bars, params: {"value": []}))
+        register(spec, Implementation(batch=empty_batch))
 
     # then
     assert "causality audit not passed" in str(caught.value)
@@ -247,9 +260,9 @@ def test_the_probe_catches_an_indicator_that_reads_the_next_bar(
 ) -> None:
     # given: a spec that publishes tomorrow's close
     def peeking(
-        bars: Sequence[Candle], params: Mapping[str, ParamValue]
+        candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
     ) -> dict[str, list[float | None]]:
-        closes = [bar.c for bar in bars]
+        closes = [bar.c for bar in candles]
         return {
             "value": [
                 closes[index + 1] if index + 1 < len(closes) else None
@@ -268,7 +281,7 @@ def test_the_probe_catches_an_indicator_that_reads_the_next_bar(
     register(spec, Implementation(batch=peeking))
 
     # when
-    problems = causality_mismatches(spec, probe_bars())
+    problems = causality_mismatches(spec, probe_bars(), timeframe=Timeframe.M15)
 
     # then
     assert problems
@@ -280,7 +293,7 @@ def test_ema_cross_reports_which_leg_is_on_top() -> None:
     bars = closes_bars([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
 
     # when
-    state = batch("ema_cross", bars, fast=2, slow=4)["state"]
+    state = batch("ema_cross", bars, timeframe=Timeframe.M15, fast=2, slow=4)["state"]
 
     # then
     assert state == [None, None, None, 1.0, 1.0, 1.0]
@@ -291,7 +304,7 @@ def test_ema_slope_is_flat_on_a_flat_series() -> None:
     bars = closes_bars([1.0, 1.0, 1.0])
 
     # when
-    slope = batch("ema_slope", bars, period=2)["pct"]
+    slope = batch("ema_slope", bars, timeframe=Timeframe.M15, period=2)["pct"]
 
     # then
     assert slope == [None, None, 0.0]
@@ -302,7 +315,7 @@ def test_bollinger_position_is_the_middle_when_the_bands_have_no_width() -> None
     bars = closes_bars([5.0, 5.0, 5.0])
 
     # when
-    position = batch("bollinger_pos", bars, period=3)["pos"]
+    position = batch("bollinger_pos", bars, timeframe=Timeframe.M15, period=3)["pos"]
 
     # then
     assert position == [None, None, 0.5]
@@ -313,7 +326,7 @@ def test_volume_spike_is_volume_over_its_average() -> None:
     bars = closes_bars([10.0, 10.0, 10.0], volumes=[50.0, 100.0, 150.0])
 
     # when
-    ratio = batch("volume_spike", bars, period=3)["ratio"]
+    ratio = batch("volume_spike", bars, timeframe=Timeframe.M15, period=3)["ratio"]
 
     # then
     assert ratio == [None, None, 1.5]
@@ -328,7 +341,7 @@ def test_every_output_first_appears_within_its_declared_warmup(name: str) -> Non
     warmup = warmup_bars(spec, params)
 
     # when
-    outputs = implementation_for(spec).batch(bars, params)
+    outputs = implementation_for(spec).batch(bars, params, timeframe=Timeframe.M15)
 
     # then: an output that appeared after the declared warm-up would leave the chart
     # short of a value the engine already uses, and an output at bar zero would be
@@ -347,7 +360,7 @@ def test_no_indicator_publishes_a_non_finite_number_on_a_flat_zero_volume_series
     bars = closes_bars([1.0] * 30, volumes=[0.0] * 30)
 
     # when
-    outputs = implementation_for(spec).batch(bars, probe_params(spec))
+    outputs = implementation_for(spec).batch(bars, probe_params(spec), timeframe=Timeframe.M15)
 
     # then: zero division must surface as `None`, never as `nan` or `inf`, because
     # one non-finite value breaks the JSON column the runs list reads.
@@ -364,8 +377,89 @@ def test_every_indicator_has_a_value_after_a_long_enough_series(name: str) -> No
     bars = probe_bars(2 * warmup_bars(spec, params) + 10)
 
     # when
-    outputs = implementation_for(spec).batch(bars, params)
+    outputs = implementation_for(spec).batch(bars, params, timeframe=Timeframe.M15)
 
     # then
     for output, series in outputs.items():
         assert any(value is not None for value in series), f"{name}.{output}"
+
+
+@pytest.mark.parametrize("name", names())
+def test_batch_timeframe_is_required_keyword_context(name: str) -> None:
+    # #given
+    implementation = implementation_for(get(name))
+
+    # #when
+    parameter = signature(implementation.batch).parameters["timeframe"]
+
+    # #then
+    assert (parameter.kind, parameter.default) == (Parameter.KEYWORD_ONLY, Parameter.empty)
+
+
+@pytest.mark.parametrize(
+    ("base", "requested"),
+    [
+        (Timeframe.M15, None),
+        (Timeframe.H1, None),
+        (Timeframe.M15, Timeframe.M15),
+        (Timeframe.M15, Timeframe.H1),
+        (Timeframe.H1, Timeframe.H4),
+    ],
+)
+def test_compiler_passes_the_resolved_candle_timeframe_to_the_batch(
+    monkeypatch: pytest.MonkeyPatch, base: Timeframe, requested: Timeframe | None
+) -> None:
+    # #given
+    spec = get("ema")
+    implementation = implementation_for(spec)
+    received: list[Timeframe] = []
+
+    def recording_batch(
+        candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
+    ) -> dict[str, list[float | None]]:
+        received.append(timeframe)
+        return implementation.batch(candles, params, timeframe=timeframe)
+
+    monkeypatch.setitem(
+        registry_base.IMPLEMENTATIONS,
+        (spec.name, spec.version),
+        replace(implementation, batch=recording_batch),
+    )
+    bars = [replace(bar, ts=index * base.seconds) for index, bar in enumerate(probe_bars())]
+    evaluator = Evaluator(base, bars)
+
+    # #when
+    evaluator.series(IndicatorRef(ind="ema", tf=requested, period=2))
+
+    # #then
+    assert received == [requested or base]
+
+
+@pytest.mark.parametrize("count", [0, 1, 24])
+def test_causality_prefixes_keep_explicit_timeframe_even_when_bars_are_sparse(
+    monkeypatch: pytest.MonkeyPatch, count: int
+) -> None:
+    # #given
+    spec = get("ema")
+    implementation = implementation_for(spec)
+    received: list[tuple[Timeframe, int]] = []
+
+    def recording_batch(
+        candles: Sequence[Candle], params: Mapping[str, ParamValue], *, timeframe: Timeframe
+    ) -> dict[str, list[float | None]]:
+        received.append((timeframe, len(candles)))
+        return implementation.batch(candles, params, timeframe=timeframe)
+
+    monkeypatch.setitem(
+        registry_base.IMPLEMENTATIONS,
+        (spec.name, spec.version),
+        replace(implementation, batch=recording_batch),
+    )
+    bars = probe_bars(count * 2)[::2]
+
+    # #when
+    causality_mismatches(spec, bars, timeframe=Timeframe.M15)
+
+    # #then
+    lengths = [len(bars), *(cut for cut in PROBE_CUTS if cut < len(bars))]
+    assert received == [(Timeframe.M15, length) for length in lengths]

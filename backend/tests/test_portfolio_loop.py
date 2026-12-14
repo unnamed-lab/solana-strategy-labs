@@ -14,7 +14,6 @@ from helpers import bar, simple_strategy, trending_bars
 from strategy_lab.engine.allocate import AllocationConfig, AllocationPolicy
 from strategy_lab.engine.decisions import TerminalReason
 from strategy_lab.engine.loop import BacktestConfig, PoolSpec, run_portfolio
-from strategy_lab.engine.types import ExitReason
 from strategy_lab.ingest.models import Candle
 from strategy_lab.risk.config import RiskConfig
 from strategy_lab.risk.portfolio import PortfolioConstraint
@@ -130,7 +129,7 @@ def test_a_refused_entry_is_recorded_in_the_ledger() -> None:
     assert refused[0].pool_id == second.pool_id
 
 
-def test_a_pool_that_ends_mid_position_is_force_closed() -> None:
+def test_a_pool_that_ends_mid_position_keeps_its_mark() -> None:
     # given: one pool whose data stops while the position is still open
     strategy = simple_strategy()
     truncated = PoolSpec(pool_id="pool-a", candles=tuple(trending_bars()[:4]))
@@ -139,9 +138,9 @@ def test_a_pool_that_ends_mid_position_is_force_closed() -> None:
     result = run_portfolio(strategy, [truncated])
 
     # then
-    assert len(result.trades) == 1
-    assert result.trades[0].exit_reason is ExitReason.POOL_ENDED
-    assert result.equity[-1].position_usd == 0.0
+    assert result.trades == () and len(result.open_positions) == 1
+    assert result.terminal[0].reason == "windowEnd"
+    assert result.equity[-1].position_usd == result.open_positions[0].notional_usd > 0
 
 
 def test_a_gap_on_one_pool_does_not_shift_another_pool_bar() -> None:

@@ -188,14 +188,25 @@ def test_cookie_owned_run_creation_requires_the_existing_origin_and_csrf_guard(
     assert runs == 0
 
 
-def test_guest_strategy_session_does_not_make_an_unowned_run_public(
+def test_guest_can_read_their_recorded_replay_without_publishing_it(
     flow_client: TestClient, settings: Settings
 ) -> None:
-    # given / when
+    # given
     run_id = create(flow_client, settings)
+    # when
     response = flow_client.get(f"/api/runs/{run_id}/replay/v1")
+    descriptor = response.json()
+    chunk = flow_client.get(
+        f"/api/runs/{run_id}/replay/v1/frames",
+        params={"artifact_hash": descriptor["artifact_hash"]},
+    )
     # then
-    assert response.status_code == 404
+    assert (
+        response.status_code,
+        descriptor["status"],
+        chunk.status_code,
+        response.headers["x-replay-access"],
+    ) == (200, "ready", 200, "private")
 
 
 def test_rest_coverage_alone_never_labels_synthetic_cache_rows_as_coingecko(
@@ -215,6 +226,88 @@ def test_rest_coverage_alone_never_labels_synthetic_cache_rows_as_coingecko(
     descriptor = flow_client.get(f"/api/runs/{run_id}/replay/v1").json()
     # then
     assert descriptor["data_origin"] == "unknown"
+
+
+@pytest.mark.parametrize("visitor", ["different_guest", "signed_out", "expired", "invalid"])
+def test_guest_run_and_replay_refuse_other_or_expired_sessions(
+    flow_client: TestClient,
+    settings: Settings,
+    visitor: str,
+) -> None:
+    # given
+    from strategy_lab.api.run_access import GUEST_COOKIE_NAME
+
+    run_id = create(flow_client, settings)
+    descriptor = flow_client.get(f"/api/runs/{run_id}/replay/v1").json()
+    if visitor == "expired":
+        connection = connect(settings.db_file)
+        try:
+            connection.execute("UPDATE strategy_guest_sessions SET expires_at = 1")
+        finally:
+            connection.close()
+    else:
+        flow_client.cookies.clear()
+        if visitor == "different_guest":
+            mutation_headers(flow_client, settings)
+        elif visitor == "invalid":
+            flow_client.cookies.set(GUEST_COOKIE_NAME, "synthetic-invalid-guest")
+    # when
+    responses = [
+        flow_client.get(f"/api/runs/{run_id}{suffix}")
+        for suffix in (
+            "",
+            "/replay/v1",
+            "/replay/v1/frames?artifact_hash=" + descriptor["artifact_hash"],
+        )
+    ]
+    listing = flow_client.get("/api/runs").json()
+    # then
+    assert (
+        [response.status_code for response in responses],
+        run_id in {row["id"] for row in listing["runs"]},
+    ) == ([404, 404, 404], False)
+
+
+@pytest.mark.parametrize("guard", ["missing_origin", "wrong_csrf", "missing_csrf", "cross_site"])
+def test_guest_run_creation_needs_origin_and_csrf(
+    flow_client: TestClient,
+    settings: Settings,
+    guard: str,
+) -> None:
+    # given
+    headers = mutation_headers(flow_client, settings)
+    if guard == "missing_origin":
+        del headers["origin"]
+    elif guard == "missing_csrf":
+        del headers["x-strategy-csrf"]
+    elif guard == "wrong_csrf":
+        headers["x-strategy-csrf"] = "synthetic-wrong-csrf"
+    else:
+        headers["sec-fetch-site"] = "cross-site"
+    # when
+    response = flow_client.post("/api/runs", json=body(), headers=headers)
+    # then
+    assert response.status_code == 403
+
+
+def test_guest_can_read_list_export_and_reproduce_their_private_run(
+    flow_client: TestClient,
+    settings: Settings,
+) -> None:
+    # given
+    run_id = create(flow_client, settings)
+    # when
+    detail = flow_client.get(f"/api/runs/{run_id}")
+    listing = flow_client.get("/api/runs").json()
+    exported = flow_client.get(f"/api/runs/{run_id}/export?format=json")
+    reproduced = flow_client.post(f"/api/runs/{run_id}/reproduce").json()
+    # then
+    assert (
+        detail.status_code,
+        run_id in {row["id"] for row in listing["runs"]},
+        exported.status_code,
+        reproduced["match"],
+    ) == (200, True, 200, True)
 
 
 @pytest.mark.parametrize(
@@ -302,7 +395,11 @@ def test_only_unowned_legacy_or_explicit_demo_runs_remain_public(
     # given
     if public_kind == "approved_demo":
         signed_in_client(flow_client)
-    run_id = create(flow_client, settings)
+    run_id = (
+        create(flow_client, settings)
+        if public_kind == "approved_demo"
+        else flow_client.post("/api/runs", json=body()).json()["run_id"]
+    )
     if public_kind == "approved_demo":
         monkeypatch.setattr(settings, "replay_public_run_ids", (run_id,))
     flow_client.cookies.clear()
@@ -320,7 +417,7 @@ def test_private_rows_are_filtered_in_sql_before_pagination(
     flow_client: TestClient, settings: Settings
 ) -> None:
     # given
-    public_id = create(flow_client, settings)
+    public_id = flow_client.post("/api/runs", json=body()).json()["run_id"]
     signed_in_client(flow_client)
     create(flow_client, settings)
     connection = connect(settings.db_file)

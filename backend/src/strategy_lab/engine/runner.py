@@ -30,7 +30,13 @@ from strategy_lab.engine.loop import (
     run_backtest,
     run_portfolio,
 )
-from strategy_lab.engine.manifest import Manifest, build_manifest, hash_document
+from strategy_lab.engine.manifest import (
+    EXECUTION_MODEL,
+    TERMINAL_POLICY,
+    Manifest,
+    build_manifest,
+    hash_document,
+)
 from strategy_lab.engine.replay_inputs import DataOrigin, admission_reason, capture_inputs
 from strategy_lab.engine.report import result_payload
 from strategy_lab.engine.runstore import RunStore
@@ -41,7 +47,7 @@ from strategy_lab.engine.sensitivity import (
     cost_sensitivity,
     sensitivity_document,
 )
-from strategy_lab.engine.splits import SplitConfig, split_report
+from strategy_lab.engine.splits import SPLIT_REPORT_VERSION, SplitConfig, split_report
 from strategy_lab.ingest.client import candle_checksum
 from strategy_lab.ingest.models import Candle, Timeframe
 from strategy_lab.risk.config import RiskConfig
@@ -310,8 +316,11 @@ def _record(
         initial_equity_usd=initial_equity_usd,
         costs=costs,
         validation={
+            "execution_model": EXECUTION_MODEL,
+            "terminal_policy": TERMINAL_POLICY,
             "candles": quality,
             "splits": split.document(),
+            "split_report_version": SPLIT_REPORT_VERSION,
             "cost_sensitivity": {
                 "multipliers": [row.multiplier for row in rows],
                 **(
