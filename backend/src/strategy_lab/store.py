@@ -9,8 +9,33 @@ from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
+from typing import cast
+
+from pydantic import SecretStr
+
+from strategy_lab.paper_schema import install_paper_schema
 
 SCHEMA_VERSION = 4
+
+ACCESS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS accounts (address TEXT PRIMARY KEY, created_at BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS judge_grants (
+    address TEXT PRIMARY KEY REFERENCES accounts(address), expires_at BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS request_usage (
+    bucket TEXT PRIMARY KEY, window_start BIGINT NOT NULL, hits BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS usage_age ON request_usage(window_start);
+CREATE TABLE IF NOT EXISTS backtest_jobs (
+    id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES accounts(address),
+    digest TEXT NOT NULL, started_at BIGINT NOT NULL, deadline BIGINT NOT NULL,
+    work BIGINT NOT NULL, state TEXT NOT NULL CHECK(state IN ('running','complete','failed')),
+    run_id TEXT UNIQUE REFERENCES runs(id), CHECK((state='complete') = (run_id IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS job_owner ON backtest_jobs(owner, started_at);
+CREATE INDEX IF NOT EXISTS job_status ON backtest_jobs(state, deadline);
+CREATE INDEX IF NOT EXISTS job_time ON backtest_jobs(started_at);
+"""
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -351,10 +376,11 @@ def _migrate(connection: sqlite3.Connection) -> None:
 
 
 def connect(
-    path: Path | str,
+    path: Path | str | tuple[SecretStr, int],
     *,
     read_only: bool = False,
     check_same_thread: bool = True,
+    initialise: bool = True,
 ) -> sqlite3.Connection:
     """Open the database, creating parent directories and applying the schema.
 
@@ -363,29 +389,47 @@ def connect(
     two calls never overlap, so nothing is shared concurrently; one connection per
     request is what keeps that true.
     """
-    if read_only and not Path(path).is_file():
-        raise FileNotFoundError("The read-only database does not exist")
-    if not read_only and str(path) != ":memory:":
+    if isinstance(path, tuple):
+        from strategy_lab.postgres import PgSession
+
+        # The stores use the sqlite3 DB-API subset implemented by PgSession.
+        return cast(sqlite3.Connection, PgSession(*path, read_only=read_only))
+    existing = read_only or not initialise
+    if existing and not Path(path).is_file():
+        raise FileNotFoundError("The configured database does not exist")
+    if not existing and str(path) != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
 
     # A read-only connection really is read-only: no schema script, no pragma that
     # writes, and SQLite refuses an insert. The health probe uses it so a liveness
     # check cannot create or migrate the database it is checking.
+    mode = "ro" if read_only else "rw"
     connection = sqlite3.connect(
-        f"{Path(path).resolve().as_uri()}?mode=ro" if read_only else str(path),
-        uri=read_only,
+        f"{Path(path).resolve().as_uri()}?mode={mode}" if existing else str(path),
+        uri=existing,
         isolation_level=None,
         check_same_thread=check_same_thread,
     )
     connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA busy_timeout = 5000")
+    # REPLACE resolves conflicts by deleting rows. Recursive triggers make the
+    # immutable-history guards see those implicit deletes instead of letting
+    # them bypass BEFORE DELETE triggers on a fresh request connection.
+    connection.execute("PRAGMA recursive_triggers = ON")
     if read_only:
-        connection.execute("PRAGMA busy_timeout = 5000")
+        return connection
+    connection.execute("PRAGMA foreign_keys = ON")
+    if not initialise:
         return connection
     connection.execute("PRAGMA journal_mode = WAL")
-    connection.execute("PRAGMA foreign_keys = ON")
-    connection.execute("PRAGMA busy_timeout = 5000")
     connection.executescript(SCHEMA_SQL)
+    connection.executescript(ACCESS_SCHEMA)
     _migrate(connection)
+    try:
+        install_paper_schema(connection)
+    except (ValueError, sqlite3.Error):
+        connection.close()
+        raise
     connection.execute(
         "INSERT INTO schema_meta (key, value) VALUES ('version', ?) "
         "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
