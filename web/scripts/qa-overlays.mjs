@@ -123,6 +123,30 @@ try {
     fail("the drawer opened at 1440 where the run rail is already visible");
   }
 
+  // The New run dialog re-runs a stored strategy and is honest about fixtures.
+  await wide.getByRole("button", { name: "New run", exact: true }).click();
+  await wide.locator("dialog[open]").waitFor({ timeout: 5000 });
+  const newRun = wide.getByRole("dialog", { name: "New run" });
+  const newRunText = await newRun.innerText();
+  for (const field of ["Strategy", "Pool", "Starting capital", "Leverage", "Label"]) {
+    if (!newRunText.toLowerCase().includes(field.toLowerCase())) {
+      fail(`the new run dialog has no ${field} field`);
+    }
+  }
+  if (!/fixtures mode cannot execute/i.test(newRunText)) {
+    fail("the new run dialog does not explain what fixtures mode does");
+  }
+  await wide.screenshot({ path: path.join(OUT_DIR, "runs-new-run-1440.png"), fullPage: false });
+  await newRun.getByRole("button", { name: "Create run", exact: true }).click();
+  await wide
+    .waitForFunction(() => document.querySelectorAll("dialog[open]").length === 0, {
+      timeout: 20000,
+    })
+    .catch(() => {});
+  if ((await wide.locator("dialog[open]").count()) !== 0) {
+    fail(`the new run dialog stayed open: ${(await newRun.innerText()).slice(0, 240)}`);
+  }
+
   // The mobile drawer fills the width and stays inside the viewport.
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
   watch(phone, "runs 390");

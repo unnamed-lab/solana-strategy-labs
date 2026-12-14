@@ -109,6 +109,9 @@ switch (task) {
   case "seed":
     run(python(), ["-m", "strategy_lab.cli", "seed", ...args]);
     break;
+  case "seed-universe":
+    run(python(), ["-m", "strategy_lab.ingest.seed_universe", ...args]);
+    break;
   case "universe":
     run(python(), ["-m", "strategy_lab.cli", "universe", ...args]);
     break;
@@ -126,6 +129,6 @@ switch (task) {
     break;
   default:
     fail(
-      `Unknown task "${task ?? ""}". Try: setup, check, test, lint, typecheck, web, api, worker, seed, cli.`,
+      `Unknown task "${task ?? ""}". Try: setup, check, test, lint, typecheck, web, api, worker, seed, seed-universe, cli.`,
     );
 }
