@@ -14,14 +14,16 @@ from strategy_lab.engine.allocate import AllocationConfig
 from strategy_lab.engine.costs import CostModel
 from strategy_lab.engine.manifest import EXECUTION_MODEL, TERMINAL_POLICY
 from strategy_lab.ingest.cache import CandleCache
-from strategy_lab.ingest.client import CLOSE_GRACE_SECONDS
+from strategy_lab.ingest.client import CLOSE_GRACE_SECONDS, candle_checksum
 from strategy_lab.ingest.datasets import DatasetWindow, describe_dataset
 from strategy_lab.ingest.models import Candle
 from strategy_lab.ingest.provenance import verified_candle_source
+from strategy_lab.paper.fold import fold_session
 from strategy_lab.paper.models import (
     ForwardSnapshot,
     ForwardStart,
     ForwardState,
+    PaperAccount,
     PaperConfig,
     PaperSession,
     PaperStatus,
@@ -30,6 +32,7 @@ from strategy_lab.paper.models import (
     session_id,
 )
 from strategy_lab.paper.store import PaperStore
+from strategy_lab.paper.sync import settled_bars
 from strategy_lab.risk.config import RiskConfig
 from strategy_lab.strategy.compile import compile_strategy
 from strategy_lab.strategy.saved import SavedStrategyStore, owner_key
@@ -94,6 +97,46 @@ def _validate_strategy(strategy: Strategy, risk: RiskConfig, bars: list[Candle])
         or any(sample["value"] is None for sample in compiled.replay_indicators(last))
     ):
         raise ForwardError("This strategy needs more indicator history than paper supports.")
+
+
+def _recorded_windows(events: list[dict[str, Any]]) -> list[tuple[int, int]]:
+    """Pause windows from control events plus recorded feed suspensions."""
+    windows: list[tuple[int, int]] = []
+    paused_at: int | None = None
+    for event in events:
+        if event["kind"] == "paused":
+            paused_at = int(event["recorded_at"])
+        elif event["kind"] == "resumed" and paused_at is not None:
+            windows.append((paused_at, int(event["recorded_at"])))
+            paused_at = None
+        elif event["kind"] == "entries_suspended":
+            windows.append((int(event["payload"]["from_ts"]), int(event["payload"]["to_ts"])))
+    if paused_at is not None:
+        windows.append((paused_at, 1 << 62))
+    return windows
+
+
+def _merge_windows(windows: list[tuple[int, int]]) -> tuple[tuple[int, int], ...]:
+    merged: list[tuple[int, int]] = []
+    for start, end in sorted(windows):
+        if merged and start < merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    return tuple(merged)
+
+
+def _data_status(*, last_processed_ts: int | None, previous: str, gap: bool, now: int) -> str:
+    if last_processed_ts is None:
+        return previous
+    if gap:
+        return "gap"
+    age = now - last_processed_ts
+    if age > 2 * STEP + CLOSE_GRACE_SECONDS:
+        return "stale"
+    if age > STEP + CLOSE_GRACE_SECONDS:
+        return "delayed"
+    return "current"
 
 
 class ForwardSessions:
@@ -297,6 +340,277 @@ class ForwardSessions:
             result = Receipt(session.id, session.status, 1)
             self.store.save_command(self.owner, key, digest, result)
             return result
+
+    def advance_from_cache(self, sid: str, *, now: int) -> ForwardState:
+        """Process settled cache bars beyond the cursor, verifying provenance."""
+        state = self.get(sid)
+        if state is None:
+            raise ForwardError("Paper session unavailable", 404)
+        forward = state.session.config.forward
+        if forward is None:
+            raise ForwardError("Paper session unavailable", 404)
+        start = (
+            state.last_processed_ts + STEP
+            if state.last_processed_ts is not None
+            else forward.first_open_ts
+        )
+        bars = settled_bars(CandleCache(self.db), forward.market.pool_id, TF, start=start, now=now)
+        if bars:
+            _observations(self.db, forward.market, bars, now)
+        return self.advance(sid, now=now, candles=bars)
+
+    def advance(self, sid: str, *, now: int, candles: list[Candle]) -> ForwardState:
+        """Append settled bars and fold them in one transaction.
+
+        Evidence, derived rows, account projection and cursor commit together;
+        a retry with the same bars appends nothing and journals nothing twice.
+        """
+        ordered = sorted(candles, key=lambda candle: candle.ts)
+        if any(
+            candle.ts % STEP != 0 or candle.ts + STEP + CLOSE_GRACE_SECONDS > now
+            for candle in ordered
+        ) or len({candle.ts for candle in ordered}) != len(ordered):
+            raise ForwardError("Only settled, aligned, unique candles can be processed")
+        with self.store.transaction():
+            state = self.store.forward(self.owner, sid)
+            if state is None:
+                raise ForwardError("Paper session unavailable", 404)
+            forward = state.session.config.forward
+            if forward is None:
+                raise ForwardError("Paper session unavailable", 404)
+            if state.session.status is PaperStatus.STOPPED:
+                return state
+            pool = forward.market.pool_id
+            events = self._all_events(sid)
+            windows = _recorded_windows(events)
+            cursor = state.last_processed_ts
+            expected = cursor + STEP if cursor is not None else forward.first_open_ts
+            recorded = {
+                (int(event["payload"]["from_ts"]), int(event["payload"]["to_ts"]))
+                for event in events
+                if event["kind"] == "entries_suspended"
+            }
+            gap_windows: list[tuple[int, int]] = []
+            probe = expected
+            for candle in ordered:
+                if candle.ts < probe:
+                    continue
+                if candle.ts > probe:
+                    gap_windows.append((probe, candle.ts + STEP))
+                probe = candle.ts + STEP
+            for window in gap_windows:
+                if window not in recorded:
+                    self.store.journal(
+                        sid,
+                        recorded_at=now,
+                        kind="entries_suspended",
+                        phase="observation",
+                        candle_ts=window[0],
+                        payload={"from_ts": window[0], "to_ts": window[1], "reason": "gap"},
+                    )
+                windows.append(window)
+            merged = _merge_windows(windows)
+            if ordered:
+                self.store.append_bars(sid, pool, ordered, observed_at=now)
+                self.db.executemany(
+                    "INSERT INTO paper_observations(session_id,pool_id,ts,observed_at,candle_hash) "
+                    "VALUES (?,?,?,?,?) ON CONFLICT(session_id,pool_id,ts) DO NOTHING",
+                    [(sid, pool, candle.ts, now, candle_checksum([candle])) for candle in ordered],
+                )
+            bars_by_pool = self.store.read_bars(sid)
+            stored_ts = [candle.ts for candle in bars_by_pool.get(pool, [])]
+            processed_to = max(
+                (ts for ts in stored_ts if ts >= forward.first_open_ts), default=None
+            )
+            new_status = _data_status(
+                last_processed_ts=processed_to,
+                previous=state.data_status,
+                gap=bool(gap_windows),
+                now=now,
+            )
+            if processed_to is None or (cursor is not None and processed_to <= cursor):
+                if new_status != state.data_status:
+                    self.db.execute(
+                        "UPDATE paper_forward SET data_status=? WHERE session_id=?",
+                        (new_status, sid),
+                    )
+                    self.store.journal(
+                        sid,
+                        recorded_at=now,
+                        kind="data_status",
+                        phase="observation",
+                        candle_ts=processed_to,
+                        payload={"status": new_status, "last_processed_ts": processed_to},
+                    )
+                refreshed = self.store.forward(self.owner, sid)
+                if refreshed is None:
+                    raise ForwardError("Paper session unavailable", 404)
+                return refreshed
+
+            session = state.session
+            fold = fold_session(session, bars_by_pool, blocked_windows=merged)
+            equity = tuple(
+                point for point in fold.equity if int(point["ts"]) >= forward.first_open_ts
+            )
+            risk_events = tuple(
+                event
+                for event in fold.risk_events
+                if int(event.get("ts", 0)) >= forward.first_open_ts
+            )
+            existing_trades = len(self.store.read_trades(sid))
+            existing_risk = len(self.store.read_risk_events(sid))
+            existing_decisions = sum(1 for event in events if event["kind"] == "decision")
+            for ordinal, decision in enumerate(
+                fold.decisions[existing_decisions:], start=existing_decisions
+            ):
+                self.store.journal(
+                    sid,
+                    recorded_at=now,
+                    kind="decision",
+                    phase="open",
+                    candle_ts=int(decision["ts"]),
+                    ordinal=ordinal,
+                    payload=decision,
+                )
+            for ordinal, trade in enumerate(fold.trades[existing_trades:], start=existing_trades):
+                common = {
+                    "order_id": f"order-{ordinal}",
+                    "position_id": f"position-{ordinal}",
+                    "trade_id": f"trade-{ordinal}",
+                }
+                self.store.journal(
+                    sid,
+                    recorded_at=now,
+                    kind="fill",
+                    phase="open",
+                    candle_ts=int(trade["entry_ts"]),
+                    market_ts=int(trade["entry_ts"]),
+                    ordinal=ordinal,
+                    fill_id=f"fill-{ordinal}-open",
+                    payload={
+                        "entry_ts": trade["entry_ts"],
+                        "entry_price": trade["entry_price"],
+                        "quantity": trade["quantity"],
+                        "entry_notional_usd": trade["entry_notional_usd"],
+                    },
+                    **common,
+                )
+                self.store.journal(
+                    sid,
+                    recorded_at=now,
+                    kind="fill",
+                    phase="close",
+                    candle_ts=int(trade["exit_ts"]),
+                    market_ts=int(trade["exit_ts"]),
+                    ordinal=ordinal,
+                    fill_id=f"fill-{ordinal}-close",
+                    payload={
+                        "exit_ts": trade["exit_ts"],
+                        "exit_price": trade["exit_price"],
+                        "exit_notional_usd": trade["exit_notional_usd"],
+                        "pnl_usd": trade["pnl_usd"],
+                        "fees_usd": trade["fees_usd"],
+                        "exit_reason": str(trade["exit_reason"]),
+                    },
+                    **common,
+                )
+            for ordinal, event in enumerate(risk_events[existing_risk:], start=existing_risk):
+                self.store.journal(
+                    sid,
+                    recorded_at=now,
+                    kind="risk_event",
+                    phase="risk",
+                    candle_ts=int(event.get("ts", processed_to)),
+                    ordinal=ordinal,
+                    payload=event,
+                )
+            self.store.publish_derived(
+                sid,
+                trades=fold.trades,
+                equity=equity,
+                risk_events=risk_events,
+                positions=fold.positions,
+            )
+            last_equity = equity[-1] if equity else None
+            account = PaperAccount(
+                cash_usd=float(last_equity["cash_usd"]) if last_equity else state.account.cash_usd,
+                equity_usd=float(last_equity["equity_usd"])
+                if last_equity
+                else state.account.equity_usd,
+                peak_usd=max(
+                    state.account.peak_usd,
+                    max((float(point["equity_usd"]) for point in fold.equity), default=0.0),
+                ),
+                realised_usd=sum(float(trade["pnl_usd"]) for trade in fold.trades),
+                fees_usd=sum(float(trade["fees_usd"]) for trade in fold.trades)
+                + fold.open_fees_usd,
+                risk_state=fold.state,
+                pending=fold.pending,
+            )
+            observed = self.db.execute(
+                "SELECT MAX(observed_at) FROM paper_observations WHERE session_id=?", (sid,)
+            ).fetchone()[0]
+            self.db.execute(
+                "UPDATE paper_forward SET last_processed_ts=?, last_data_at=?, data_status=?, "
+                "account_json=? WHERE session_id=?",
+                (
+                    processed_to,
+                    int(observed) if observed is not None else state.last_data_at,
+                    new_status,
+                    account.model_dump_json(),
+                    sid,
+                ),
+            )
+            if new_status != state.data_status:
+                self.store.journal(
+                    sid,
+                    recorded_at=now,
+                    kind="data_status",
+                    phase="observation",
+                    candle_ts=processed_to,
+                    payload={"status": new_status, "last_processed_ts": processed_to},
+                )
+            if (
+                state.session.status is PaperStatus.STOPPING
+                and not fold.positions
+                and session.kill_at_ts is not None
+                and fold.last_bar_ts is not None
+                and fold.last_bar_ts >= session.kill_at_ts
+            ):
+                revision_after = state.revision + 1
+                self.db.execute(
+                    "UPDATE paper_sessions SET status=? WHERE id=? AND owner=?",
+                    (PaperStatus.STOPPED.value, sid, self.owner),
+                )
+                self.db.execute(
+                    "UPDATE paper_forward SET revision=?, stopped_at=?, active_owner=NULL "
+                    "WHERE session_id=?",
+                    (revision_after, now, sid),
+                )
+                self.store.journal(
+                    sid,
+                    recorded_at=now,
+                    kind="stopped",
+                    payload={
+                        "revision": revision_after,
+                        "status": PaperStatus.STOPPED.value,
+                        "reason": state.stop_reason,
+                    },
+                )
+            refreshed = self.store.forward(self.owner, sid)
+            if refreshed is None:
+                raise ForwardError("Paper session unavailable", 404)
+            return refreshed
+
+    def _all_events(self, sid: str) -> list[dict[str, Any]]:
+        collected: list[dict[str, Any]] = []
+        after = -1
+        while True:
+            page = self.store.journal_page(self.owner, sid, after=after, limit=100)
+            if not page:
+                return collected
+            collected.extend(page)
+            after = int(page[-1]["seq"])
 
     def _snapshot(self, request: ForwardStart, now: int) -> tuple[PaperConfig, list[Candle]]:
         saved = SavedStrategyStore(self.db).get(self.owner, request.saved_id)

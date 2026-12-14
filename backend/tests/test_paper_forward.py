@@ -18,7 +18,9 @@ from helpers import bar as helper_bar
 from helpers import simple_strategy, trending_bars
 from strategy_lab.engine.allocate import AllocationConfig
 from strategy_lab.engine.costs import CostModel
-from strategy_lab.ingest.models import Candle
+from strategy_lab.ingest.cache import CandleCache
+from strategy_lab.ingest.models import Candle, Timeframe
+from strategy_lab.ingest.provenance import record_candle_provenance
 from strategy_lab.paper import PaperConfig, PaperSession, PaperStatus, PaperStore
 from strategy_lab.paper import service as paper
 from strategy_lab.paper.models import Receipt
@@ -698,3 +700,170 @@ def test_forward_correction_is_journalled_once(
     assert corrections[0]["candle_ts"] == original.ts
     assert corrections[0]["payload"]["accepted_hash"] != corrections[0]["payload"]["observed_hash"]
     assert sessions.store.read_bars(sid)[POOL][0] == original
+
+
+def post_bars(count: int = 30) -> list[Candle]:
+    source = trending_bars()
+    return [replace(source[i % len(source)], ts=END + STEP * (i + 1)) for i in range(count)]
+
+
+def test_processing_trades_only_after_start_and_journals_fills(
+    connection: sqlite3.Connection, saved: SavedStrategy
+) -> None:
+    # given settled post-start bars in the cache with CoinGecko provenance
+    bars = post_bars(20)
+    with sessions_store(connection).transaction():
+        CandleCache(connection).upsert_candles(POOL, Timeframe.M15, bars)
+        record_candle_provenance(
+            connection, POOL, Timeframe.M15, bars, source="coingecko", observed_at=NOW + 30 * STEP
+        )
+    sessions = service(connection)
+    sid = sessions.start(request(saved), now=NOW, key="start").session_id
+    # when the cache is advanced
+    state = sessions.advance_from_cache(sid, now=NOW + 30 * STEP)
+    # then warm-up produced no trade and the cursor reflects post-start bars only
+    trades = sessions.store.read_trades(sid)
+    assert trades and trades[0]["entry_ts"] == END + 3 * STEP
+    assert trades[0]["exit_ts"] == END + 7 * STEP
+    assert state.last_processed_ts == END + 20 * STEP
+    assert state.account.realised_usd == pytest.approx(sum(t["pnl_usd"] for t in trades))
+    assert state.account.fees_usd > 0
+    equity = sessions.store.read_equity(sid)
+    assert equity and equity[0]["ts"] == END + STEP
+    fills = [e for e in sessions.events(sid, limit=100) if e["kind"] == "fill"]
+    assert [e["fill_id"] for e in fills] == ["fill-0-open", "fill-0-close"]
+    assert (
+        connection.execute(
+            "SELECT count(*) FROM paper_observations WHERE session_id=?", (sid,)
+        ).fetchone()[0]
+        == 96 + 20
+    )
+
+
+def sessions_store(db: sqlite3.Connection) -> PaperStore:
+    return PaperStore(db)
+
+
+def test_advance_retry_changes_nothing(
+    connection: sqlite3.Connection, saved: SavedStrategy
+) -> None:
+    # given one processed batch
+    sessions = service(connection)
+    sid = sessions.start(request(saved), now=NOW, key="start").session_id
+    bars = post_bars(8)
+    first = sessions.advance(sid, now=END + 9 * STEP + 15, candles=bars)
+    event_count = connection.execute(
+        "SELECT count(*) FROM paper_events WHERE session_id=?", (sid,)
+    ).fetchone()[0]
+    # when the same bars are processed again
+    second = sessions.advance(sid, now=END + 9 * STEP + 15, candles=bars)
+    # then state, trades and journal are unchanged
+    assert second == first
+    assert len(sessions.store.read_trades(sid)) == 1
+    assert (
+        connection.execute(
+            "SELECT count(*) FROM paper_events WHERE session_id=?", (sid,)
+        ).fetchone()[0]
+        == event_count
+    )
+
+
+def test_pause_blocks_entries_but_exits_still_fill(
+    connection: sqlite3.Connection, saved: SavedStrategy
+) -> None:
+    # given a filled position, then a pause before the exit signal
+    sessions = service(connection)
+    sid = sessions.start(request(saved), now=NOW, key="start").session_id
+    bars = post_bars(30)
+    sessions.advance(sid, now=END + 4 * STEP + 15, candles=bars[:3])
+    assert sessions.store.read_positions(sid)
+    sessions.control(sid, "pause", revision=1, key="pause", now=END + 4 * STEP + 15)
+    # when the exit bar and a second entry cycle pass while paused
+    sessions.advance(sid, now=END + 9 * STEP + 15, candles=bars[3:8])
+    sessions.advance(sid, now=END + 26 * STEP + 15, candles=bars[8:25])
+    # then the exit filled, no new entry did, and nothing is pending
+    assert len(sessions.store.read_trades(sid)) == 1
+    paused = sessions.get(sid)
+    assert paused is not None and paused.account.pending is None
+    # when the session resumes on current data and processing continues
+    sessions.control(sid, "resume", revision=2, key="resume", now=END + 26 * STEP + 10)
+    sessions.advance(sid, now=END + 32 * STEP, candles=bars[25:])
+    # then the next eligible cycle trades again
+    assert len(sessions.store.read_trades(sid)) == 2
+
+
+def test_gap_drops_pending_entry_and_records_suspension(
+    connection: sqlite3.Connection, saved: SavedStrategy
+) -> None:
+    # given an armed entry whose fill bar never arrives
+    sessions = service(connection)
+    sid = sessions.start(request(saved), now=NOW, key="start").session_id
+    bars = post_bars(10)
+    armed = sessions.advance(sid, now=END + 3 * STEP + 15, candles=bars[:2])
+    assert armed.account.pending == "entry"
+    # when the next bars jump over the fill bar
+    sessions.advance(sid, now=END + 7 * STEP + 15, candles=bars[4:6])
+    # then the suspension is journalled and no fill happened at the gap bar
+    suspensions = [e for e in sessions.events(sid, limit=100) if e["kind"] == "entries_suspended"]
+    assert suspensions and suspensions[0]["payload"]["reason"] == "gap"
+    # then the pre-gap pending entry never filled at the gap bar, while the
+    # first eligible close after it filled at the following open
+    assert sessions.store.read_trades(sid) == []
+    positions = sessions.store.read_positions(sid)
+    assert positions and positions[0]["entry_ts"] == END + 6 * STEP
+
+
+def test_stop_stays_stopping_until_flat_then_frees_the_slot(
+    connection: sqlite3.Connection, saved: SavedStrategy
+) -> None:
+    # given an open position
+    sessions = service(connection)
+    sid = sessions.start(request(saved), now=NOW, key="start").session_id
+    bars = post_bars(10)
+    sessions.advance(sid, now=END + 4 * STEP + 15, candles=bars[:3])
+    # when stop is requested with exposure held
+    receipt = sessions.control(sid, "stop", revision=1, key="stop", now=END + 4 * STEP + 15)
+    assert receipt.status is PaperStatus.STOPPING
+    with pytest.raises(paper.ForwardError, match="active paper session"):
+        sessions.start(request(saved), now=NOW + 1, key="second")
+    # when the exit bar processes
+    stopped = sessions.advance(sid, now=END + 9 * STEP + 15, candles=bars[3:8])
+    # then the session is stopped, flat and the owner slot is free
+    assert stopped.session.status is PaperStatus.STOPPED
+    assert stopped.account.pending is None
+    assert sessions.start(request(saved), now=NOW + 2, key="second").session_id != sid
+
+
+def test_processing_fault_rolls_back_bars_journal_and_cursor(
+    connection: sqlite3.Connection, saved: SavedStrategy
+) -> None:
+    # given a failure injected at the cursor/account write
+    sessions = service(connection)
+    sid = sessions.start(request(saved), now=NOW, key="start").session_id
+    connection.execute(
+        "CREATE TEMP TRIGGER fail_forward BEFORE UPDATE ON paper_forward "
+        "BEGIN SELECT RAISE(ABORT, 'interrupted'); END"
+    )
+    # when processing is attempted
+    with pytest.raises(sqlite3.IntegrityError, match="interrupted"):
+        sessions.advance(sid, now=END + 4 * STEP + 15, candles=post_bars(3))
+    # then no bar, event or cursor survived the failed transaction
+    assert (
+        connection.execute("SELECT count(*) FROM paper_bars WHERE session_id=?", (sid,)).fetchone()[
+            0
+        ]
+        == 96
+    )
+    assert (
+        connection.execute(
+            "SELECT count(*) FROM paper_events WHERE session_id=?", (sid,)
+        ).fetchone()[0]
+        == 2
+    )
+    state = sessions.get(sid)
+    assert state is not None and state.last_processed_ts is None
+    connection.execute("DROP TRIGGER fail_forward")
+    assert (
+        sessions.advance(sid, now=END + 4 * STEP + 15, candles=post_bars(3)).last_processed_ts
+        == END + 3 * STEP
+    )

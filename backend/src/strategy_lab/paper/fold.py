@@ -16,8 +16,9 @@ import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
-from typing import Any
+from typing import Any, Literal
 
+from strategy_lab.engine.decisions import IntentKind, TerminalReason
 from strategy_lab.engine.loop import (
     ENGINE_VERSION,
     BacktestConfig,
@@ -30,6 +31,7 @@ from strategy_lab.engine.types import OpenPosition
 from strategy_lab.ingest.models import Candle
 from strategy_lab.paper.models import PaperSession
 from strategy_lab.risk.config import RiskState
+from strategy_lab.strategy.compile import compile_strategy
 
 __all__ = ["PaperFold", "fold_session", "replay_hash"]
 
@@ -42,6 +44,10 @@ class PaperFold:
     equity: tuple[dict[str, Any], ...] = ()
     risk_events: tuple[dict[str, Any], ...] = ()
     positions: tuple[dict[str, Any], ...] = ()
+    decisions: tuple[dict[str, Any], ...] = ()
+    open_fees_usd: float = 0.0
+    open_slippage_usd: float = 0.0
+    pending: Literal["entry", "exit"] | None = None
     state: RiskState = RiskState.ACTIVE
     bars: int = 0
     last_bar_ts: int | None = None
@@ -58,15 +64,22 @@ class PaperFold:
         return replay_hash(self.trades, self.equity, self.risk_events, self.positions)
 
 
-def fold_session(session: PaperSession, bars: dict[str, list[Candle]]) -> PaperFold:
+def fold_session(
+    session: PaperSession,
+    bars: dict[str, list[Candle]],
+    *,
+    blocked_windows: tuple[tuple[int, int], ...] = (),
+) -> PaperFold:
     """Run the session's strategy over the bars it has stored.
 
     A pool with no bars yet is left out of the fold rather than filled with
     nothing: the engine refuses a pool it cannot compile, and inventing a bar
     would be the one mistake this project exists to avoid.
+
+    A forward session adds its frozen eligibility boundary and the caller's
+    recorded entry-blocked windows (pause, gap and stale suspensions) as
+    engine inputs, so a rebuild from the same inputs reproduces the same fold.
     """
-    if session.config.forward is not None:
-        raise ValueError("A forward session requires its recorded entry eligibility")
     if session.config.engine_version != ENGINE_VERSION:
         raise ValueError("Use the original engine for this session or start a new experiment")
     present = [
@@ -81,11 +94,14 @@ def fold_session(session: PaperSession, bars: dict[str, list[Candle]]) -> PaperF
     if not runnable:
         return PaperFold()
 
+    forward = session.config.forward
     config = BacktestConfig(
         initial_equity_usd=session.config.initial_equity_usd,
         costs=session.config.costs,
         risk=session.config.risk,
         kill_at_ts=session.kill_at_ts,
+        entries_from_ts=forward.first_open_ts if forward is not None else None,
+        entry_blocked_windows=blocked_windows,
     )
     result = _run(session, runnable, config=config)
     return PaperFold(
@@ -96,10 +112,53 @@ def fold_session(session: PaperSession, bars: dict[str, list[Candle]]) -> PaperF
             for event in result.risk_events
         ),
         positions=tuple(_position_document(position) for position in result.open_positions),
+        decisions=tuple(asdict(decision) for decision in result.decisions),
+        open_fees_usd=sum(position.entry_fees_usd for position in result.open_positions),
+        open_slippage_usd=sum(position.entry_slippage_usd for position in result.open_positions),
+        pending=_pending(session, runnable, result, blocked_windows=blocked_windows),
         state=result.risk_state,
         bars=result.bars,
         last_bar_ts=result.end_ts,
     )
+
+
+def _pending(
+    session: PaperSession,
+    runnable: list[PoolSpec],
+    result: BacktestResult,
+    *,
+    blocked_windows: tuple[tuple[int, int], ...],
+) -> Literal["entry", "exit"] | None:
+    """The intent armed at the newest close, if entries are eligible there."""
+    if result.open_positions:
+        exits = [
+            intent
+            for intent in result.intents
+            if intent.kind is IntentKind.EXIT and intent.reason is not None
+        ]
+        if exits and exits[-1].reason in {
+            TerminalReason.UNFILLED_NO_BAR,
+            TerminalReason.UNFILLED_LIQUIDITY,
+        }:
+            return "exit"
+        return None
+    if len(runnable) != 1:
+        return None
+    candles = runnable[0].candles
+    if not candles:
+        return None
+    last = candles[-1]
+    forward = session.config.forward
+    if forward is not None and last.ts < forward.first_open_ts:
+        return None
+    seconds = session.config.strategy.base_timeframe.seconds
+    close_ts = last.ts + seconds
+    if any(start <= close_ts < end for start, end in blocked_windows):
+        return None
+    compiled = compile_strategy(session.config.strategy, list(candles))
+    if compiled.entry_at(len(candles) - 1) is True:
+        return "entry"
+    return None
 
 
 def _position_document(position: OpenPosition) -> dict[str, Any]:
