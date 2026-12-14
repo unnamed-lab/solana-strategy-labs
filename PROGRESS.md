@@ -4,6 +4,189 @@ Historical notes. Resume from [current state](docs/implementation/PROJECT_STATE.
 
 ## State
 
+### Synthetic formation replay and captures, 13 December 2026
+
+- The isolated Synthetic Market Lab generated seed 42 at native 15m: 17,568
+  candles, `candle-formations/1.1.0`, 195 structurally confirmed events. The
+  browser report identifies the synthetic candle hash and exact frame/event IDs.
+- Headless Chromium at 1600×900 captured candle 2257 forming, 2258 confirmed,
+  2262 invalidated, plus ascending triangle candle 2390 and descending channel
+  candle 16855. At the confirmed wedge close the inspector time matches
+  `known_at_ts`, both boundaries are solid and frozen, and the formation label
+  agrees. Rewind clears selected and reached overlays. Captures are ignored under
+  `.cache/playwright/confirmed/`; they use generated data and no provider.
+- Web Vitest, the focused formation/API suites, Ruff and strict mypy pass. The
+  full current-checkout `pnpm check` stopped before tests at unrelated SIM117 in
+  `backend/integration_tests/test_paper_forward_migration.py:105`; run it against
+  the isolated feature snapshot before committing. Real-market accuracy is not
+  measured. Full app accessibility and independent review are not complete.
+- Next: verify the feature-only patch, review the staged diff, then commit only
+  the formation research feature. Do not include ongoing API, paper, editor,
+  chart-drawing or indicator-colour work.
+
+### Public evaluation, 13 December 2026
+
+Local PostgreSQL 17.9 migration, recovery, SIWS login, signed browser backtest, judge API run, owner isolation, replay and two-client checks passed. Public cutover is on hold. See [results and changed paths](docs/deployment/PUBLIC_EVALUATION_RESULTS.md). Next: (1) isolate the 12 remaining SQLite browser failures, (2) repeat full checks on a stable source snapshot, (3) verify an approved private Supabase staging project, TLS and grants, (4) rehearse hosted restore and ingress limits, (5) verify the judge checklist before requesting release approval. No live provider calls or production changes for this work.
+
+### Paper continuity: first correction, 13 December 2026
+
+- Reproduced the synthetic `poolEnded` mutation on `970116c` (engine 0.8.0).
+  The existing working 0.9.0 marks unsold inventory. The paper store now checks
+  and appends history, rather than deleting even identical closed trades.
+  Creation and refresh use the same close plus 15s cutoff. The existing SQLite
+  worker rechecks state before staging, publishing and recording an error.
+- 148 focused offline tests passed. Five fresh worker processes matched the
+  uninterrupted reference exactly. Two FastAPI test processes preserved paused
+  state, ID, equity and candle time. Backend lint, typing and boundaries passed.
+- `pnpm check`: 1,846 backend tests passed and scans clean. Blocked at web
+  typecheck by TS2353 in `web/tests/lab/synthetic-replay.test.ts:182`
+  (`SyntheticVisibility.confirmed`). No web build or browser acceptance. No commit.
+- [Audit](docs/implementation/PAPER_TRADING_CURRENT_STATE.md), [design](docs/architecture/PAPER_TRADING_DESIGN.md),
+  [roadmap and checks](docs/implementation/PAPER_TRADING_ROADMAP.md), [offline reproduction](docs/implementation/PAPER_TRADING_TEST_PLAN.md).
+  No provider spend or migration. Keep current public copy and router restrictions.
+- Next: (1) version the forward snapshot and saved revision, (2) add stable
+  execution event IDs and a durable processing cursor, (3) enforce warm-up and
+  paused/stale entry eligibility in the shared engine, (4) prove a budgeted
+  fresh-data path on the target host, (5) enforce owner-scoped API admission
+  before wiring Lab and Runs. Hosting, browser and public acceptance are open.
+
+### Active handoff: self-service web history and execution integrity, 13 December 2026
+
+- **User priority:** Select a market or paste a Solana pool address in Lab, choose interval and period, load missing CoinGecko history without a CLI, then validate and run. Reuse cached candles and enforce request limits. Provider coverage determines how far back each pool can be tested. See `task_plan.md` before resuming.
+- **Acceptance:** $1,000 initial equity, six calendar months of native 15m SOL/USDC, EMA 20/50 spot starter. Address `58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2`. Verified `[1781336700,1797147900)` has 17,568 consecutive bars, zero flags and gaps; fingerprint `6e7873a19ae92720a5cc7245f965da1b628194aedcdb90c48c23b07321be0558`. The history import timed out during row-by-row autocommit; the original 18 responses were recovered against ledger evidence and the final three days loaded in one additional call. Do not refetch this range.
+- **Next:** 1. Atomic ingestion and bounded guest POST. 2. Lab selection/address, period and interval form. 3. Run the requested experiment through the web in an isolated cache copy; reconcile export and evidence. 4. Verify backend, frontend and browser gates. 5. Write `docs/research/first-user-validation.md`. The 720-hour starter check is separate from the requested six-month experiment.
+- Keep working-tree edits intact. The user explicitly prohibits commits/pushes. API credentials stay in server configuration only.
+
+### Synthetic continuous boundaries and geometric evidence, 12 December 2026
+
+- Root cause: shared SVG dashed every boundary and dotted every interpolated bar;
+  default playback kept superseded lines and all swing labels. Fixed with solid
+  clipped strokes, no sampling dots, bounded relevance, independent controls and
+  synchronised reached snapshot inspection. Stable dataset frame identity and
+  opt-in tail following preserve zoom/pan. Other dirty work remains untouched.
+- Separate experimental candle-only geometry recognises triangles, wedges,
+  channels, levels, directional trendlines and four reversal morphologies. Strict
+  production pivots, ATR/bar tolerances and append-only lifecycle snapshots.
+  Original resistance detector/benchmark and synthetic labels remain unchanged.
+  Rules: docs/implementation/formation-rules.md and reversal-rules.md.
+- In progress: final root gate/browser regression. Earlier full web: 943 passed,
+  eight skips; typecheck, targeted lint and production build passed. Focused
+  backend integration completed; later formation/reversal suite 112 passed.
+  Independent frontend findings fixed; backend reviews found no confirmed defect.
+- MCP browser: real six-month generated data, selected rising wedge, solid lines,
+  zero boundary dots, labels/swings/forming controls and rewind exercised; zero
+  document overflow at 1440/1024/820/768/390/320. No console error. Full AA or
+  real-market pattern accuracy not claimed. No push or commit yet.
+- Next: complete root gate; close browser regressions; record final evidence;
+  add benchmarked flag/pennant pole rules later; curate independent multi-family
+  truth before making recognition-accuracy claims. Plan: synthetic-overlay-plan.md.
+
+### Stable chart series styling, 12 December 2026
+
+- Fixed separate list-index Lab and sorted-slot Replay colour paths with a
+  shared semantic registry. Distinct EMA/BB/RSI/stochastic outputs, exact legend
+  colours/patterns, custom-style preservation and tested light-surface variants.
+  Optional low-opacity Lab band fill is off by default. No engine/data changes.
+- Final full web suite with one worker: 924 passed, eight skipped. All 16 new
+  colour tests pass. A prior two-worker run hit an unchanged candle-route cold
+  import timeout; its 17 tests passed alone, then the entire suite passed without
+   changing deadlines. Typecheck, targeted lint and final production build passed;
+   root gate subsequently passed: 1,550 backend tests, 937 web tests, eight web
+   skips, lint/typechecks, secret/boundary scans and production build.
+   Independent code/security/test-gap
+  reviews identified legend and theme annotation mismatches, now addressed.
+- Playwright MCP drove the actual Lab/Replay components in an explicitly
+  synthetic fixture harness; exact canvas colours, theme switches, add/remove,
+  reorder, rewind, modes, oscillator toggles and keyboard inspection exercised.
+  Automated browser regression passed at six widths including 390 and 320px,
+  with no console/page/request errors. QA route is temporary and removed.
+  Existing fixture-mode Universe chart rendered too. Real saved-run research
+  flow and full WCAG/screen-reader audit remain unverified. No provider calls.
+- Details and repeatable commands: `docs/implementation/chart-series-styling.md`.
+  No push. Existing unrelated working-tree changes are preserved. No isolated
+  chart commit: the shared price-chart file includes pre-existing drawing and
+  research changes that this task must not stage as its own.
+
+### Public history recovery and final gate, 12 December 2026
+
+- Latest production rerun: history recovery fully passed again. Backtest journey
+  passed creation, execution, result reload and 87-row trade ledger, then reached
+  report and exceeded the total 180-second deadline before export verification.
+  No successful report-export or complete-browser-gate claim. Stop repeated broad
+  retries under shared load; isolate/freeze the candidate and agree a measured
+  long-journey budget before another attempt. Root gate still active; no commit.
+  Evidence: `.cache/continuation-backtest-report.log` and its diagnostics stages.
+
+- Engine correction now versioned 0.8.1. Reproduction refuses older execution
+  versions without mutating their rows; original replay oracle unchanged.
+  Independent execution/versioning review closed. Targeted replay/reproduce/
+  loop/margin tests passed (130 progress dots). Production backtest completed
+  after fill fix and reloaded; audit then hit an outdated ledger selector.
+  Updated journey uses actual current table and report link. Rerun and fresh
+  `pnpm check` underway. No complete gate or commit claimed. Focused web rerun
+  exceeded a 300-second deadline; preserve its failed status, not a pass.
+
+- Continuation: production recovery/save/reopen/backtest now passes, alongside
+  delayed availability, legacy mismatch refusal and 3% imported sizing in Lab.
+  Lab separates run metadata from visual caps and shows canonical rules rather
+  than a misleading flat summary. Independent follow-up review found no remaining
+  actionable defect in that bounded slice. New desktop/mobile captures inspected.
+- Latest web checkpoint: 944 passed, eight skipped; lint/typecheck and production
+  build passed. Fresh backend suite exit 0 predates final provenance/fill fixes.
+  Former full root gate failed one ambient-Git allocation identity assertion:
+  1,549 passed. Failed status now means unknown/dirty, allocation tests use fixed
+  code state. Manifest/allocation suite: 23 passed. Full gate not yet green.
+- Production backtest found overfilled notional after impact repricing, not a UI
+  schema bug. Regression failed before a quantity cap to fillable/fill. Targeted
+  engine/replay and backtest browser reruns in progress. No schema relaxation or
+  recorded-ratio clamping. Synthetic UI is concurrently changing; preserve it.
+- Bounded axe-core 4.10.3 checks on Lab configuration and editor market region
+  have zero violations, with ARIA/contrast incomplete findings. Keyboard passes;
+  full screen-reader conformance is not claimed. No staging/commit/push.
+
+- Replaced the visitor-facing Python import instruction with available-history
+  inspection, explicit exact UTC selection, retry/empty states and saved date
+  metadata. Review shows the actual selected dates. No ingestion or provider
+  request was added. Missing trailing cache coverage is named explicitly.
+- MCP browser proved 4,400 verified SOL/USDC hourly candles, exact selection,
+  validation, save and completed default-strategy run: 86 trades, final equity
+  $9,543.02 in an isolated cache-only sandbox. Not a Hybrid v2 result or production
+  database write. Six widths including 320px have no document overflow; keyboard
+  disclosure works and controls are labelled. Full AA conformance is not claimed.
+- Independent review is complete after inherited-model routing became available;
+  the earlier free reviewer was quota-blocked. Three findings fixed and statically
+  re-reviewed: unsupported history intervals, coarser/lag warm-up estimate and
+  competing synthetic predictions. Authoritative backend compilation still gates
+  execution. Benchmark version 1.0.1; no production detector change.
+- Gate in progress, no staging/commit/push. Full web suite: 920 passed, eight
+  skipped; Python scorer 23 passed and dataset suite 21 passed. Production build,
+  typecheck, lint and mypy passed separately. Baseline root gate passed 1,548
+  backend tests but lint encountered generated Next output and a real results
+  try/JSX issue; narrow fixes applied. Latest full gate and isolated production
+  browser audit are running. Canonical ledger: docs/ai-strategy/VERIFICATION.md.
+- Concurrent chart-colour work is changing the shared tree/browser. Do not stage
+  it or claim an immutable candidate. Automatic general history refresh remains
+  unimplemented; deployment needs administrator-populated persistent coverage.
+
+### Strategy editor JSON synchronisation, 12 December 2026
+
+- Root cause reproduced in MCP browser: validation only staged a proposal while
+  form and textarea displayed different names. JSON application now explicitly
+  updates the entire supported builder in one reducer transition. Clean JSON
+  follows visual edits, pending text is preserved and blocks save/run. Undo/redo
+  includes ordinary edits; stable row IDs and functional nested edits prevent
+  stale list updates. Native form labels now have explicit ID associations.
+- Import/conversion and saved load compare engine meaning before accepting form
+  settings. Unknown fields and valid but unrepresentable features are refused,
+  never dropped. Pool/history/description/capital/costs remain separate metadata.
+  All validation and export paths share the page's registry. Plan and controls
+  contract: `docs/implementation/strategy-editor-sync.md`.
+- Verification in progress. Root `pnpm check` stopped on 19 unrelated synthetic
+  Python lint findings. Web suite with two workers: 848 passed, eight skipped;
+  default-worker run had one unrelated cold-import timeout. Web production build
+  and typecheck passed. Expanded E2E, independent review follow-ups and final
+  accessibility checks are still running. No commit or push claimed.
+
 ### Price action specification library, 11 December 2026
 
 - Product is Strategy Labs, not Argus. The owner authorised runtime continuation,
@@ -26,16 +209,30 @@ Historical notes. Resume from [current state](docs/implementation/PROJECT_STATE.
   ruff and strict mypy passed; assembler --check
   passed for all14 generated artefacts. Staged paths passed the secret scan and
   git whitespace check. Independent review findings are closed, including terminal
-  lifecycle ordering and pivot-free range features. Root `pnpm check` passed
-  before the final review fixes: 1,395 backend and791 web tests, eight skips,
-  typechecks, lint, scans and production build. Final fixes passed126 focused
-  tests separately. No UI changed in this library checkpoint.
+  lifecycle ordering and pivot-free range features. Root `pnpm check` is still
+  running; no root pass or commit is claimed yet. No UI changed in this slice.
 - Next five: close independent review; complete root gate; commit only library,
   foundation and matching state sections; add tested runtime families through the
   canonical engine; implement recorded drawing/playback then evaluate ML on
   held-out real data. No profitability evidence exists and no push is authorised.
 - StockCharts' fetched page contained generic agent-directed query instructions;
   treated as untrusted page content and not followed. No private context sent.
+
+### Requested demo recording, 11 Dec
+
+- Recorded the real UI in an isolated cache-only SQLite sandbox at ports
+  3135/8135. Strategy creation, save/reopen, market search and validation of
+  2,187 verified hourly SOL/USDC candles were reached. No provider calls or
+  developer database writes were made.
+- Delivered local MP4: `.cache/playwright/2026-12-11T15-55-05-070Z-demo-54c8dca6/strategy-lab-demo.mp4`.
+  ffprobe confirms H.264, 800 by 500, 25 fps, 101.24 seconds, 1,237,268 bytes.
+  A sampled contact sheet was inspected. The recording ends with a backtest
+  failure, not results. It is a partial walkthrough, not a submission-ready demo.
+- Narrow recorder fixes use role-based comparison/strategy selectors and a
+  bounded 180-second run-response wait. The extended attempt exceeded its shell
+  deadline; no clean end-to-end pass is claimed. Production logs show a response
+  status RangeError. Product remediation and a successful results/report take
+  remain follow-ups. No commit or push from this recording task.
 
 ### AI strategy workflow slice, 11 Dec
 
@@ -115,7 +312,30 @@ Historical notes. Resume from [current state](docs/implementation/PROJECT_STATE.
   lanes, rerun the gate at that checkpoint, commit research, finish axe and
   screen-reader checks, re-open the original run in its owning guest session.
 
-### Markets ingestion follow-up, 11 Dec
+### Historical builder and searchable pools, 11 Dec
+
+- Form builder, registry-backed indicator library, saved `builder/v1` settings,
+  explicit history validation and frozen run datasets are implemented. Pool
+  search is cache-only by pair, symbol, token/pool address and DEX; opt-in ranking
+  prioritises non-stablecoin base symbols, then observed volume/liquidity maxima.
+- Browser proof: 1,464 verified SOL/USDC hourly candles; saved/reopened strategy;
+  `run_15493200c5bdb3f1` has 30 simulated trades and $9,647.15 ending equity.
+  Frozen chart/ledger and Reports load. One-year daily history is correctly
+  blocked at 225 available candles. Off-page linked pools, empty/error search,
+  save locking, keyboard focus and six responsive widths were exercised.
+- Root backend: 1,249 passed. Latest focused backend: 160 passed. Builder tests:
+  11 passed. Web typecheck, lint and production build pass. Root web suite has
+  670 passes, 8 skips and 3 failures caused by the unrelated existing removal of
+  `<MarketBrowser />` in `web/app/lab/page.tsx`. This work did not restore it.
+- No green root gate, commit or push. Reports' replay probe still returns 404;
+  full screen-reader/automated accessibility verification remains open. Details:
+  `docs/audit/REMEDIATION_SUMMARY.md` and `HISTORICAL_WORK_PLAN.md`.
+- Next five: resolve the Lab page/test conflict with the owner; re-run root check;
+  close replay availability probe; finish accessibility and component race tests;
+  commit only the verified owned changes after green. Popular-token discovery
+  stays separate and must verify Solana mints, never symbols alone.
+
+### Prior Markets ingestion evidence
 
 - Keyless top-100 crypto catalogue imports and configured-key daily Bitcoin
   imports have populated the local real-data cache (100 assets, 180 candles).
@@ -463,6 +683,28 @@ Next five actions for replay:
 5. Add bounded, authorised, cache-only reads and dedicated replay fixtures, then
     proceed to the pure controller after R2 gates pass.
 
+## Product audit baseline, 9 Dec evidence / 11 Dec documentation
+
+- Stage 1 audit saved in `docs/audit/`: seven requested reports, requirement
+  matrix, 68 screenshots, five comparisons, check logs and synthetic probes.
+  No application remediation performed; original references unchanged.
+- Baseline: design 70, functionality 58, data correctness/reliability 52;
+  weighted alignment 61.0/100. Internal testing only, target not met.
+- P0 findings: portfolio split trade/cost attribution, pending-entry halt bypass,
+  missing-bar liquidation not latched, CPMM sensitivity impact not doubled.
+- Sandbox browser/API proved run creation/export/reproduce; also anonymous
+  result disclosure and creator replay 404. Guest saved strategy persistence
+  and isolation and recorded synthetic replay QA passed.
+- Recorded root/backend/web gates remain red. Audit work uncommitted, no push;
+  concurrent user changes preserved. See reports for exact executed results.
+- Next five: timestamp split regression/fix; fill-time halt gate; deferred
+  liquidation fix; CPMM scaling regression/fix; consistent private guest run
+  ownership. Preserve old runs and version corrected results.
+- No wallet/chain write, deliberate paid refresh, physical-device, screen-reader,
+  axe or deployed pass. First ordinary tests may have fetched a keyless catalogue;
+  later Python runs denied external sockets. Later MCP navigation found stopped
+  audit servers, so no fresh runtime/MCP pass of the changed tree is claimed.
+
 ## Shared candlestick reference, 9 Dec
 
 - Applied the owner's chart-anatomy reference to Lab, Universe previews, Markets
@@ -494,3 +736,23 @@ Next five actions for replay:
   push is authorised. This supersedes the earlier decision to leave this slice
   uncommitted, not the recorded verification failures.
 
+- Market discovery slice (DATA-003): the owner's TSLA and SpaceX strings are
+  token mints, not pools. Tesla now resolves through the Raydium CLMM
+  `13bqzHGwkap8E4R9J7XCiZCM3zi5jhHBzRp6jM3aef8J` pool and SpaceX through the Orca
+  `CN32jwmQBFHM4NYrgkxefihRK8boR8M9n4RUBvgLe816` SPCXx/SOL pool. Cache search
+  reports a hidden cache hit separately from per-rule exclusions, CoinGecko
+  discovery sits behind its own authenticated bounded route, and selecting a pool
+  binds both mints to the history request.
+- Verified in a real browser against an isolated cache: default list, `TSLA`
+  exclusion counts, relaxed thresholds, mint binding, refusal of the verified
+  range shortcut on 188 gaps, a three-month range that reported 1,652 missing
+  intervals without shortening the dates, and a SOL/USDC control that reached
+  review with 720 verified candles. No overflow at 1024, 820, 768, 390 or 320 and
+  no console errors. Screenshots are temp evidence only.
+- Not proven: a live discovery answer and any executed backtest. The SpaceX
+  xStock Orca pool `CN32jwmQBFHM4NYrgkxefihRK8boR8M9n4RUBvgLe816` does hold the
+  exact requested window, 2,184 verified hourly candles from 2026-09-13 17:00 to
+  2026-12-13 17:00 exclusive with no gaps or flags, and reached review in the
+  browser. The Tesla pool covers one month only, with 188 gaps and 108 flags at
+  $148 peak liquidity, so the three-month window predates it. No provider call was
+  spent, no run was submitted, and no commit or push was made.

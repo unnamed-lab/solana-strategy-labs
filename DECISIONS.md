@@ -4,10 +4,104 @@
 
 - Version the derived table in `validation.cost_sensitivity`, not the baseline engine. Method 2 stresses the adverse price move at fixed reserves. Changing liquidity would also change participation and, for a fixed quantity, the shape of the order's price curve. Reproduce unversioned CPMM reports with the original method and a legacy notice. No backfill.
 
+## Paper continuity, 13 December 2026
+
+- Keep the shared 0.9.0 terminal mark. Append verified trade, risk and equity suffixes; only positions are a replaceable account projection. A conflicting settled observation cannot replace an accepted candle. [Design and later release gates](docs/architecture/PAPER_TRADING_DESIGN.md).
+
+## Public evaluation, 13 December 2026
+
+- Use `psycopg[binary]` 3.2.13 for PostgreSQL wire types and COPY and `psycopg-pool` 3.2.8 for bounded session pooling. Direct SQL is already the persistence contract. Keep SQLite for local development. No browser database access or second auth provider.
+- Rehearse on isolated local PostgreSQL 17; hosted Supabase, TLS and restore checks require operator access. Judges use the existing SIWS identity and verified preloaded history.
+
 One line each. A new dependency or a changed assumption gets an entry here the
 day it happens.
 
+## Execution integrity, 13 December 2026
+
+- Engine 0.9.0 supersedes earlier unlimited exit, fill-bar volume and pool-end
+  assumptions (including decisions 42 and 57). `prior-bar/v1` bounds entry and
+  full exit participation by the adjacent completed interval. A rejected exit
+  leaves exposure. `mark-last-close/v1` values inventory without a trade.
+  See [execution contract](docs/execution-integrity.md) for formulae and limits.
+- Store version tags inside hashed manifest validation and inventory in result
+  JSON. Do not backfill old records. Legacy builds reproduce their own results.
+- Experimental paper folds reject incompatible versions and changed published
+  prefixes. No public paper workflow or recovery guarantee. Historical replay
+  reads recorded checkpoints, including final positions.
+- Use an explicit cache-validated experiment and existing Lab controls for first
+  use. No new dependencies. Discovery is bounded and never a coverage promise.
+
+## Synthetic geometry overlays, 12 December 2026
+
+- Preserve production resistance detector/benchmark versions and synthetic truth;
+  attach separate candle-only formation events with frozen anchors, availability,
+  effective ATR/bar thresholds and deterministic quality, never probability.
+- Keep the shared chart-coordinate SVG architecture; solid clipped subpaths have
+  no sampled circles. Only explicit forming boundaries are dashed. Relevance and
+  independent controls are presentation-only; exports retain every snapshot.
+- Experimental triangles, wedges, channels, levels, directional lines and reversal
+  morphology are not catalogue conformance or real-market accuracy. Flags and
+  pennants remain unsupported without pole validation. No dependency/provider call.
+
+## Chart series styling, 12 December 2026
+
+- Presentation-only series colours derive from indicator name, canonical
+  parameters and output, independent of list order, timeframe, pool or session.
+  One registry serves Lab and Replay, including visual studies and legends.
+  Explicit custom styles win; no preference/store migration, dependency or
+  calculation change. Dark/light chart variants are tested, not a new app theme.
+  Optional Bollinger fill defaults off and draws below candles at 6% opacity.
+
+## Marketing research site, 12 December 2026
+
+- GSAP 3.13.0 is pinned for the marketing-only hero timeline, chart/ridge reveal,
+  count-up metrics and one reversible ScrollTrigger progress stroke. Imports are
+  client-only and lazy; site copy and chart data render complete without motion.
+  No image-generation dependency or generated financial-result art was added.
+- The owner clarified the marketing brand is Strategy Labs. Keep the in-product
+  workspace label Strategy Lab so the live preview continues to match the actual
+  application. No operational app-wide rename is included in this marketing task.
+
 ## AI strategy workflow, 11 December 2026
+
+- 12 December continuation: engine 0.8.1 bounds repriced entry quantity by both
+  its approved quantity and fillable notional divided by actual fill price.
+  Fees/cash/ledger use the actual bounded quantity; fractions are not clamped.
+  Changed fills require a version bump. Reproduction refuses other engine
+  versions without recomputing or rewriting stored runs. Use the original build
+  for historical execution; no legacy engine emulation or data migration added.
+  The original 0.8.0 replay oracle file remains unchanged and its unaffected
+  numerical outputs are compared after normalising only the version field.
+
+- 12 December continuation: Lab extracts safe saved run metadata independently
+  from visual editing limits, then projects studies from the canonical document.
+  It shows the complete saved rules rather than an incomplete flat AND summary.
+  Valid partial projections remain usable; backend risk and warm-up checks still
+  decide execution. No assumptions are silently substituted for invalid metadata.
+- 12 December continuation: failed Git status is unknown provenance, never a
+  clean commit. Allocation identity tests supply fixed code provenance to isolate
+  allocation from external subprocess timing. Run proxy maps internal contract
+  status 0 to HTTP 502 rather than constructing an invalid HTTP response.
+
+- 12 December: public history recovery inspects server-cache availability and applies
+  an exact UTC range only on explicit choice. `builder/v1.history_window` stores
+  run metadata separately from canonical rules. Availability is not eligibility;
+  validation still requires provenance, full boundaries, warm-up and clean bars.
+  Operator ingestion remains private. No new dependency or provider fetch.
+- 12 December: synthetic benchmark 1.0.1 matches acceptable timing and geometry
+  before diagnostic nearest-time candidates; unmatched unlabelled background stays
+  unscored. A competing-prediction regression pins one TP and one FP, not a missed
+  target. Production detector inputs and results are unchanged.
+
+- 12 December: the complete validated `strategy/v1` document is authoritative.
+  `builder/v1` is an editing projection plus local run/chart metadata, never a
+  replacement for preserved engine expressions. Explicit JSON application is
+  atomic; pending text blocks save/run and is never auto-applied. Nested groups,
+  NOT, lag, between, optional exits/sizing and coarser operands remain valid and
+  preserved, with unsupported structural controls read-only and path warnings.
+  Supported field edits patch the document, not reserialise an incomplete form.
+  Saved metadata marks `preserves_document`; legacy flat saves retain a semantic
+  drift guard. No dependency or engine/risk-limit changes. JSON carries rules only.
 
 - Python `Strategy` and the indicator registry remain authoritative. Generate
   the AI specification and drift-test it. No second engine, new dependency or
@@ -354,3 +448,38 @@ These are planned boundaries from the R1 audit, not claims of implemented replay
 215. Crypto catalogue ingestion defaults to `--access auto`: try the keyless public endpoint once, then use the configured key only for access, rate-limit or service failures. Explicit `--access keyless` never spends configured credits. Both paths remain operator-only; public chart reads are cache-only.
 216. Catalogue responses are reused for 24 hours; identical historical coin OHLC requests reuse recorded raw responses for a year. Keyless attempts and cache reads remain in the ledger but do not reduce the configured paid budget. Exact hourly/daily coin OHLC remains on the configured API, not auto-granularity candles relabelled as daily.
 217. CoinGecko Docs MCP confirms refusal codes 10005 (plan restriction), 10010 (Pro key/host mismatch), and 10011 (Demo key/host mismatch). This corrects decision 78's earlier interpretation. Sanitised CLI advice never echoes the provider error message or credentials. No new dependency was added.
+
+## Historical visual builder, 11 Dec
+
+218. `builder/v1` stores visual settings alongside the authoritative `strategy/v1` document using an additive SQLite migration. Save/reopen must preserve the pool, period, indicator settings and rule order; changing them never edits a stored run. No dependency was added.
+219. Explicit dataset requests bind native timeframe, half-open UTC range, verified source and candle content through a fingerprint. Runs store immutable snapshot candles for reproduction after the shared cache grows. Unknown legacy provenance cannot be promoted to CoinGecko evidence.
+220. Operator history imports plan 2/3/4/6/12 calendar months in bounded 180-day chunks. Public validation/search never imports or spends provider quota. Requests whose actual candles do not span the selected period are visibly ineligible, not silently shortened.
+221. Pool ranking is an opt-in browse order, not a strategy-universe filter: non-stablecoin base symbols first, then descending observed 24h volume and liquidity maxima, then pool ID. It retains dead pools and stablecoin-quoted pairs. Symbol matching is disclosed as unverified classification and never token authenticity.
+222. Builder previews call the backend indicator registry. Required numeric parameters without registry defaults receive explicit starting values in the form. One execution timeframe governs indicators and rules; inspection cannot change completed results. The form caps risk at the existing conservative two-percent heat ceiling rather than raising an engine limit and locks edits during saves.
+223. A separate ignored `.next-builder` output permits bounded browser verification beside an existing dev server. ESLint excludes that generated output exactly as it excludes `.next`; source rules are unchanged. No package version or dependency was changed.
+
+## Research continuation and replay admission, 11 December
+
+- Private replay expiry is scheduled in at most 2,147,483,647 ms slices, rechecking
+  the real deadline on each callback. Thirty-day guest sessions overflow native
+  browser timers otherwise. Polling, action revalidation and fail-closed expiry
+  remain authoritative. No dependency was added.
+- A pending replay exit with reason `maxHold` and a recorded intent may have a
+  null strategy signal, matching the existing engine trace. This is a holding
+  limit, not an invented signal. Other pending actions still require signal
+  evidence; immutable trace bytes and checksums are not migrated.
+- Lab default UTC dates come from one server-supplied page-open instant so
+  hydration across midnight cannot select two different default ranges.
+
+## Market discovery and mint-bound history, 14 Dec
+
+224. The supplied TSLA and SpaceX strings are token mints, not pool addresses. A mint searches for the pools that hold it, never for a pool of its own. Tesla resolves to the Raydium CLMM `TSLA / SOL` pool `13bqzHGwkap8E4R9J7XCiZCM3zi5jhHBzRp6jM3aef8J` (base `TSLAqBbv4CNCnzWFeB7LmydAyEiNMJtve7DYKLpdK4S`); the SpaceX xStock mint `Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8` is the base of the Orca `SPCXx / SOL` pool `CN32jwmQBFHM4NYrgkxefihRK8boR8M9n4RUBvgLe816`. Symbol matches in the cache are not treated as token authenticity.
+225. `GET /api/research/pools` stays cache-only. Provider discovery is a separate authenticated `POST /api/research/discovery` behind a same-origin Next route, with one bounded query and page. A failed or blocked provider call is reported as a refusal and leaves the cached list untouched; nothing is substituted.
+226. A discovery snapshot carries identity only: pool, DEX, pair, creation time and current volume, liquidity and price. It never claims a candle count, a peak or verification, and selection says "History not loaded" until the pool's own candles are loaded separately.
+227. History identity binds the pool plus both token mints while the typed address still equals the selected pool. A different pasted address is not refused for carrying stale mints; the provider's own pool identity is checked and the loaded dataset must still match the address.
+228. A cache miss is distinct from a filter exclusion. The response carries `hidden` (text matched, filters hid it) and per-rule `excluded` counts in a stable order, and the selector names both so an absent pool is never reported as nonexistent.
+229. The verified-range shortcut is offered only for a clean range (CoinGecko provider, no gaps, no flags, at least the minimum). Otherwise the selector states the reason it is not offered and leaves exact dates to the user; a shortcut is never applied automatically.
+230. The Lab refuses flagged candles and missing intervals outright. The API accepts incomplete coverage only with explicit partial consent and never in restricted mode, and a range that does not span the request is reported, never shortened.
+231. Strict-run admission now requires verified provider history, at least 60 candles, warm-up for every rule, a content-bound fingerprint and matching actual dates. Partial consent is a client decision recorded in the request, not a silent provider repair.
+232. The browser pass ran against an isolated SQLite cache with an empty provider key and loopback-only network, so it proves cache, refusal and layout behaviour, not a live discovery answer. No provider call was spent in this slice.
+233. Coverage decides the window, not the request. The SpaceX Orca pool holds 2,184 verified hourly candles from 2026-09-13 17:00 to 2026-12-13 17:00 exclusive, so the requested three-month run is available there once history is loaded. The Tesla Raydium pool holds 532 hourly candles from 2026-11-13 with 188 gaps and 108 flagged candles, so the same window is refused rather than shortened or filled.

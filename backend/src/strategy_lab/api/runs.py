@@ -5,10 +5,8 @@ CLI could not produce. Everything a route returns is the stored document, not a
 re-computed summary, because a screen that shows a different number from the
 manifest is worse than a screen that shows nothing.
 
-A run is synchronous. A single-pool run over a few thousand bars takes well under
-a second and a portfolio run a few seconds, `POST /api/runs` holds the request
-until the store commits, and `GET /api/runs/{id}/status` exists for a client that
-prefers to poll. There is no job queue to restart, lose or half-fill.
+POST holds the request until the store commits. Public runs use a time-limited
+child and a durable reservation. The status route reads the stored run.
 """
 
 from __future__ import annotations
@@ -21,6 +19,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, Query, Request
 
+from strategy_lab.api.access import bound, execute_bounded, warm
 from strategy_lab.api.build import (
     allocation_for,
     costs_for,
@@ -52,12 +51,14 @@ def _authorise_run(request: Request, connection: ConnectionDep, settings: Settin
     run_id = request.path_params.get("run_id")
     if run_id is None:
         return
+    if settings.restricted and request.url.path.rstrip("/").endswith("/reproduce"):
+        raise ApiError(403, "operation_disabled", "Use the stored replay for this run.")
     row = connection.execute("SELECT owner FROM runs WHERE id = ?", (run_id,)).fetchone()
     identity = run_identity(request, connection)
     if row is None or (
-        row["owner"] is not None
+        (settings.restricted or row["owner"] is not None)
         and run_id not in settings.replay_public_run_ids
-        and row["owner"] != (identity.owner if identity else None)
+        and (identity is None or row["owner"] != identity.owner)
     ):
         raise ApiError(404, "not_found", "No accessible run was found.")
 
@@ -144,8 +145,13 @@ def create_run(
     """Run a strategy over cached bars and record it."""
     identity = run_identity(http_request, connection)
     owner = identity.owner if identity else None
+    if settings.restricted and (not owner or owner.startswith("guest:")):
+        raise ApiError(401, "login_required", "Sign in to run a historical backtest.")
     if owner is not None or GUEST_COOKIE_NAME in http_request.cookies:
-        _mutation_guard(http_request, connection, settings, x_strategy_csrf)
+        principal = _mutation_guard(http_request, connection, settings, x_strategy_csrf)
+        if settings.restricted and principal != f"wallet:{owner}":
+            raise ApiError(403, "session_changed", "Sign in again before submitting.")
+    work = bound(request, settings) if settings.restricted else 0
     risk = risk_config_for(request)
     costs = costs_for(request)
     split = split_for(request)
@@ -187,22 +193,7 @@ def create_run(
                 raise ApiError(
                     422, "insufficient_history", "At least 60 validated candles are required."
                 )
-            from strategy_lab.strategy.compile import compile_strategy
-
-            compiled = compile_strategy(request.strategy, snapshot)
-            signals = [request.strategy.entry]
-            if request.strategy.short_entry is not None:
-                signals.append(request.strategy.short_entry)
-            if request.strategy.exit is not None:
-                signals.append(request.strategy.exit)
-            signals_ready = all(
-                any(
-                    compiled.evaluator.evaluate(signal, index) is not None
-                    for index in range(max(0, len(snapshot) - 1))
-                )
-                for signal in signals
-            )
-            if not signals_ready:
+            if not settings.restricted and not warm(request.strategy, snapshot):
                 raise ApiError(
                     422,
                     "insufficient_warmup",
@@ -231,6 +222,12 @@ def create_run(
                     "insufficient_history_range",
                     "Available candles do not span the requested period. Choose a supported range.",
                 )
+            if (settings.restricted or not request.dataset.allow_partial) and (
+                description["missing_intervals"] or description["flagged_candles"]
+            ):
+                raise ApiError(
+                    422, "history_quality", "Choose complete history without flags or gaps."
+                )
             datasets[spec.pool_id] = description
         if all(item["provider"] == "coingecko" for item in datasets.values()):
             origin = "coingecko"
@@ -238,6 +235,26 @@ def create_run(
     try:
         if len(specs) == 1:
             only = specs[0]
+            if settings.restricted and owner is not None:
+                run_id = execute_bounded(
+                    connection,
+                    settings,
+                    request,
+                    owner,
+                    work,
+                    strategy=request.strategy,
+                    pool_id=only.pool_id,
+                    candles=only.candles,
+                    initial_equity_usd=request.initial_equity_usd,
+                    costs=costs,
+                    risk=risk,
+                    allocation=allocation_for(),
+                    split=split,
+                    label=request.label,
+                    datasets=datasets,
+                    data_origin=origin,
+                )
+                return {"run_id": run_id, "status": "succeeded"}
             outcome = single_pool_run(
                 strategy=request.strategy,
                 pool_id=only.pool_id,
@@ -361,6 +378,7 @@ def list_runs(
         offset=offset,
         owner_filter=identity.owner if identity else None,
         public_run_ids=settings.replay_public_run_ids,
+        include_unowned=not settings.restricted,
     )
     by_pools = cache.universe_id_by_pool_set()
     summaries = []
