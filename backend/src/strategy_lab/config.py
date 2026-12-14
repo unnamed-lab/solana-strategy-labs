@@ -72,6 +72,10 @@ class Settings(BaseSettings):
     backtest_timeout_seconds: int = Field(default=25, ge=1, le=90)
     endpoint_limits: dict[str, int] = Field(default_factory=dict)
     trusted_proxies: tuple[str, ...] = ()
+    # Operator-supplied verified spot market for forward paper starts, as a
+    # SpotMarket JSON object. Unset means every forward start is refused.
+    paper_market_json: str | None = None
+    paper_daily_starts: int = Field(default=10, ge=0, le=1000)
     cache_dir: Path = Path(".cache")
 
     api_port: int = 8000

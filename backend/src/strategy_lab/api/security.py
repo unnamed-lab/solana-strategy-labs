@@ -1,13 +1,11 @@
-"""Rate limits and response headers, in two middleware and nothing else.
+"""Rate limits, bounded request bodies and response headers.
 
 One place decides both, because a limit that lives on a route is a limit a new
 route forgets. The table below is deliberately short: it names the endpoints that
 cost the most, and everything else gets a generous default.
 
-Limits are per client address. Behind a proxy every request looks like the
-proxy, so `TRUST_PROXY` makes the first `X-Forwarded-For` entry the key; it is off
-by default, because trusting a header nobody validates is how a rate limit
-becomes decorative.
+Public limits apply to the peer and any verified identity. When configured,
+only known ingress peers may supply the final forwarded address.
 
 The headers are the ones a JSON API can keep: no HTML is ever served, so the
 content policy is `default-src 'none'`, and framing is denied outright.
@@ -15,12 +13,23 @@ content policy is `default-src 'none'`, and framing is denied outright.
 
 from __future__ import annotations
 
+import hashlib
+import sqlite3
 import time
 from collections import defaultdict, deque
 from collections.abc import Callable
+from contextlib import closing, suppress
+from ipaddress import ip_address
 
 from fastapi import Request, Response
+from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+
+from strategy_lab.api.errors import error_body
+from strategy_lab.api.run_access import run_identity
+from strategy_lab.config import Settings, get_settings
+from strategy_lab.store import connect
 
 __all__ = [
     "LIMITS",
@@ -37,8 +46,18 @@ __all__ = [
 # endpoint pattern: (requests, window seconds). First match wins, so the
 # expensive and the cheap are listed before the default.
 LIMITS: tuple[tuple[str, int, int], ...] = (
+    ("POST /api/research/history", 6, 60),
+    ("POST /api/research/discovery", 10, 60),
+    ("POST /api/research/structures", 6, 60),
+    ("POST /api/synthetic/experiment", 6, 60),
     ("POST /api/runs", 6, 60),
+    ("GET /api/strategies/session", 30, 60),
+    ("GET /api/pools/{id}/dataset", 20, 60),
+    ("GET /api/research/pools", 30, 60),
     ("POST /api/paper/sessions", 6, 60),
+    ("POST /api/paper/forward-sessions", 6, 60),
+    ("POST /api/paper/forward-sessions/{id}/advance", 12, 60),
+    ("POST /api/paper/forward-sessions/{id}/controls", 30, 60),
     ("POST /api/auth/nonce", 20, 60),
     ("POST /api/auth/verify", 20, 60),
     ("POST /api/anchor/prepare", 10, 60),
@@ -157,6 +176,43 @@ def client_key(request: Request, *, trust_proxy: bool) -> str:
     return request.client.host if request.client is not None else "unknown"
 
 
+def shared_limit(request: Request, settings: Settings, *, now: int) -> int:
+    template, default, window = _rule(request.method, request.url.path)
+    limit = settings.endpoint_limits.get(template, default)
+    peer = client_key(request, trust_proxy=False)
+    if settings.trust_proxy and peer in settings.trusted_proxies:
+        with suppress(ValueError):
+            peer = str(
+                ip_address(request.headers.get("x-forwarded-for", "").split(",")[-1].strip())
+            )
+    start = now - now % window
+    with closing(connect(settings.database)) as db:
+        identity = run_identity(request, db)
+        subjects = ["ip:" + peer]
+        if identity:
+            subjects.append("owner:" + identity.owner)
+        db.execute("BEGIN")
+        for subject in subjects:
+            for rule, ceiling in [
+                ("ALL", settings.endpoint_limits.get("ALL", 300)),
+                (template, limit),
+            ]:
+                key = hashlib.sha256(f"{subject}:{rule}".encode()).hexdigest()
+                hit = db.execute(
+                    """INSERT INTO request_usage(bucket,window_start,hits) VALUES (?,?,1)
+                    ON CONFLICT(bucket) DO UPDATE SET window_start=excluded.window_start,
+                    hits=CASE WHEN request_usage.window_start=excluded.window_start
+                    THEN request_usage.hits+1 ELSE 1 END RETURNING hits""",
+                    (key, start),
+                ).fetchall()[0][0]
+                if hit > ceiling:
+                    db.execute("COMMIT")
+                    return start + window - now
+        db.execute("DELETE FROM request_usage WHERE window_start<?", (start - 3600,))
+        db.execute("COMMIT")
+    return 0
+
+
 class RateLimitMiddleware(BaseHTTPMiddleware):
     def __init__(self, app: object, *, limiter: RateLimiter, trust_proxy: bool) -> None:
         super().__init__(app)  # type: ignore[arg-type]
@@ -166,8 +222,24 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         if not request.url.path.startswith("/api/"):
             return await call_next(request)
+        settings = get_settings()
+        if settings.restricted:
+            try:
+                retry = await run_in_threadpool(
+                    shared_limit, request, settings, now=int(time.time())
+                )
+                if retry:
+                    return _too_many(retry)
+                return await call_next(request)
+            except sqlite3.Error:
+                return JSONResponse(
+                    error_body("storage_unavailable", "Storage unavailable. Retry shortly."), 503
+                )
         template, limit, window = _rule(request.method, request.url.path)
-        identity = client_key(request, trust_proxy=self._trust_proxy)
+        peer = client_key(request, trust_proxy=False)
+        identity = client_key(
+            request, trust_proxy=self._trust_proxy and peer in settings.trusted_proxies
+        )
         if request.method in {"GET", "HEAD"}:
             allowed, retry_after = self._limiter.hit(
                 f"{identity}:READ_GLOBAL", limit=300, window_seconds=60
@@ -217,14 +289,38 @@ class BodySizeMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         header = request.headers.get("content-length")
-        if header is not None and header.isdigit() and int(header) > self._limit:
+        # Only the stateless chart endpoint accepts an OHLCV series (up to 50k rows).
+        limit = (
+            6 * 1024 * 1024
+            if request.method == "POST" and request.url.path == "/api/research/structures"
+            else self._limit
+        )
+        oversized = header is not None and (
+            not header.isdecimal() or len(header) > 10 or int(header) > limit
+        )
+        if not oversized and request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+            import asyncio
+
+            parts = bytearray()
+            try:
+                async with asyncio.timeout(10):
+                    async for chunk in request.stream():
+                        if len(parts) + len(chunk) > limit:
+                            oversized = True
+                            break
+                        parts.extend(chunk)
+            except TimeoutError:
+                return JSONResponse(error_body("timeout", "Request body timed out."), 408)
+            # Starlette's cached request replays this bounded body to the parser.
+            request._body = bytes(parts)
+        if oversized:
             import json
 
             body = {
                 "error": {
                     "code": "payload_too_large",
                     "message": (
-                        f"The request body is larger than {self._limit} bytes. A strategy "
+                        f"The request body is larger than {limit} bytes. A strategy "
                         "document is a few kilobytes."
                     ),
                 }

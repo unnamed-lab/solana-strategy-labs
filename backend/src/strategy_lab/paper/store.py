@@ -229,6 +229,15 @@ class PaperStore:
             stop_reason=row["stop_reason"],
         )
 
+    def forward_sessions(self, owner: str, *, limit: int = 20) -> list[ForwardState]:
+        rows = self._db.execute(
+            "SELECT s.id FROM paper_sessions s JOIN paper_forward f ON f.session_id = s.id "
+            "WHERE s.owner = ? ORDER BY s.started_at DESC, s.id LIMIT ?",
+            (owner, limit),
+        ).fetchall()
+        states = [self.forward(owner, str(row["id"])) for row in rows]
+        return [state for state in states if state is not None]
+
     def create_forward(
         self,
         session: PaperSession,

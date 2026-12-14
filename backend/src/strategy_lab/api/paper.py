@@ -14,16 +14,19 @@ from __future__ import annotations
 
 import secrets
 import time
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Header, Query, Request
+from pydantic import BaseModel, Field
 
 from strategy_lab.api.auth import signed_in
 from strategy_lab.api.build import allocation_for, costs_for, resolve_pools, risk_config_for
-from strategy_lab.api.deps import CacheDep, ConnectionDep, PaperStoreDep
+from strategy_lab.api.deps import CacheDep, ConnectionDep, PaperStoreDep, SettingsDep
 from strategy_lab.api.errors import ApiError
 from strategy_lab.api.schemas import PaperCreateRequest
-from strategy_lab.paper.models import PaperSession
+from strategy_lab.api.strategies import _mutation_guard
+from strategy_lab.paper.forward import ForwardError, ForwardSessions
+from strategy_lab.paper.models import ForwardStart, ForwardState, PaperSession, SpotMarket
 from strategy_lab.paper.service import (
     PaperError,
     create_session,
@@ -196,6 +199,234 @@ def verify_paper_session(session_id: str, store: PaperStoreDep) -> dict[str, Any
         "trades": report.trades,
         "first_difference": report.first_difference,
     }
+
+
+class ForwardControlBody(BaseModel):
+    action: Literal["pause", "resume", "stop"]
+    revision: int = Field(ge=1)
+
+
+def _forward_api_error(exc: ForwardError) -> ApiError:
+    code = {401: "signed_out", 404: "not_found", 409: "conflict"}.get(exc.status, "paper_refused")
+    return ApiError(exc.status, code, str(exc))
+
+
+def _forward_market(settings: Any) -> SpotMarket | None:
+    raw = settings.paper_market_json
+    if not raw:
+        return None
+    try:
+        return SpotMarket.model_validate_json(raw)
+    except ValueError:
+        return None
+
+
+def _forward_mutation(
+    http_request: Request,
+    connection: ConnectionDep,
+    settings: SettingsDep,
+    csrf_token: str | None,
+) -> ForwardSessions:
+    principal = _mutation_guard(http_request, connection, settings, csrf_token)
+    if not principal.startswith("wallet:"):
+        raise ApiError(401, "signed_out", "Sign in with your wallet for a paper session.")
+    return ForwardSessions(
+        connection, wallet=principal.removeprefix("wallet:"), market=_forward_market(settings)
+    )
+
+
+def _forward_read(http_request: Request, connection: ConnectionDep) -> ForwardSessions:
+    address = _require_signed_in(http_request, connection)
+    try:
+        return ForwardSessions(connection, wallet=address)
+    except ForwardError as exc:
+        raise _forward_api_error(exc) from exc
+
+
+def _forward_state(sessions: ForwardSessions, session_id: str) -> ForwardState:
+    state = sessions.get(session_id)
+    if state is None:
+        raise ApiError(404, "not_found", "Paper session unavailable.")
+    return state
+
+
+def _forward_document(state: ForwardState, *, now: int) -> dict[str, Any]:
+    forward = state.session.config.forward
+    if forward is None:
+        raise ApiError(404, "not_found", "Paper session unavailable.")
+    config = state.session.config
+    return {
+        "id": state.session.id,
+        "status": state.session.status.value,
+        "revision": state.revision,
+        "started_at": state.session.started_at,
+        "simulation_only": True,
+        "strategy_name": config.strategy.name,
+        "strategy_version": config.strategy.version,
+        "saved_id": forward.saved_id,
+        "saved_revision": forward.saved_revision,
+        "strategy_hash": forward.strategy_hash,
+        "first_open_ts": forward.first_open_ts,
+        "last_processed_ts": state.last_processed_ts,
+        "last_data_at": state.last_data_at,
+        "data_status": state.data_status,
+        "next_bar_at": next_bar_at(now=now, timeframe_seconds=900),
+        "account": state.account.model_dump(mode="json"),
+        "market": {
+            "pool_id": forward.market.pool_id,
+            "dex": forward.market.dex,
+            "base_mint": forward.market.base_mint,
+            "quote_mint": forward.market.quote_mint,
+            "decimals": forward.market.decimals,
+            "fee_bps": forward.market.fee_bps,
+        },
+    }
+
+
+def _idempotency_key(value: str | None) -> str:
+    if not value:
+        raise ApiError(422, "invalid_request", "Provide an Idempotency-Key header.")
+    return value
+
+
+@router.post("/forward-sessions")
+def start_forward_session(
+    body: ForwardStart,
+    http_request: Request,
+    connection: ConnectionDep,
+    settings: SettingsDep,
+    csrf_token: Annotated[str | None, Header(alias="X-Strategy-CSRF")] = None,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> dict[str, Any]:
+    sessions = _forward_mutation(http_request, connection, settings, csrf_token)
+    key = _idempotency_key(idempotency_key)
+    now = _now()
+    store = PaperStore(connection)
+    if store.command(sessions.owner, key) is None:
+        day_start = now - now % 86_400
+        started_today = connection.execute(
+            "SELECT COUNT(*) FROM paper_sessions s JOIN paper_forward f "
+            "ON f.session_id = s.id WHERE s.owner = ? AND s.started_at >= ?",
+            (sessions.owner, day_start),
+        ).fetchone()[0]
+        if int(started_today) >= settings.paper_daily_starts:
+            raise ApiError(
+                429,
+                "quota_exceeded",
+                "The daily paper start allowance for this wallet is used.",
+                retry_after=86_400 - now % 86_400,
+            )
+    try:
+        receipt = sessions.start(body, key=key, now=now)
+    except ForwardError as exc:
+        raise _forward_api_error(exc) from exc
+    return {
+        "session_id": receipt.session_id,
+        "status": receipt.status.value,
+        "revision": receipt.revision,
+    }
+
+
+@router.get("/forward-sessions")
+def list_forward_sessions(
+    http_request: Request,
+    connection: ConnectionDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> dict[str, Any]:
+    sessions = _forward_read(http_request, connection)
+    now = _now()
+    return {
+        "sessions": [
+            _forward_document(state, now=now)
+            for state in sessions.store.forward_sessions(sessions.owner, limit=limit)
+        ]
+    }
+
+
+@router.get("/forward-sessions/{session_id}")
+def get_forward_session(
+    session_id: str, http_request: Request, connection: ConnectionDep
+) -> dict[str, Any]:
+    sessions = _forward_read(http_request, connection)
+    return _forward_document(_forward_state(sessions, session_id), now=_now())
+
+
+@router.get("/forward-sessions/{session_id}/events")
+def forward_session_events(
+    session_id: str,
+    http_request: Request,
+    connection: ConnectionDep,
+    after: Annotated[int, Query(ge=-1)] = -1,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> dict[str, Any]:
+    sessions = _forward_read(http_request, connection)
+    _forward_state(sessions, session_id)
+    try:
+        events = sessions.events(session_id, after=after, limit=limit)
+    except ForwardError as exc:
+        raise _forward_api_error(exc) from exc
+    return {"session_id": session_id, "events": events}
+
+
+@router.get("/forward-sessions/{session_id}/trades")
+def forward_session_trades(
+    session_id: str, http_request: Request, connection: ConnectionDep
+) -> dict[str, Any]:
+    sessions = _forward_read(http_request, connection)
+    _forward_state(sessions, session_id)
+    return {"session_id": session_id, "trades": sessions.store.read_trades(session_id)}
+
+
+@router.get("/forward-sessions/{session_id}/positions")
+def forward_session_positions(
+    session_id: str, http_request: Request, connection: ConnectionDep
+) -> dict[str, Any]:
+    sessions = _forward_read(http_request, connection)
+    _forward_state(sessions, session_id)
+    return {"session_id": session_id, "positions": sessions.store.read_positions(session_id)}
+
+
+@router.post("/forward-sessions/{session_id}/controls")
+def control_forward_session(
+    session_id: str,
+    body: ForwardControlBody,
+    http_request: Request,
+    connection: ConnectionDep,
+    settings: SettingsDep,
+    csrf_token: Annotated[str | None, Header(alias="X-Strategy-CSRF")] = None,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> dict[str, Any]:
+    sessions = _forward_mutation(http_request, connection, settings, csrf_token)
+    key = _idempotency_key(idempotency_key)
+    try:
+        receipt = sessions.control(
+            session_id, body.action, revision=body.revision, key=key, now=_now()
+        )
+    except ForwardError as exc:
+        raise _forward_api_error(exc) from exc
+    return {
+        "session_id": receipt.session_id,
+        "status": receipt.status.value,
+        "revision": receipt.revision,
+    }
+
+
+@router.post("/forward-sessions/{session_id}/advance")
+def advance_forward_session(
+    session_id: str,
+    http_request: Request,
+    connection: ConnectionDep,
+    settings: SettingsDep,
+    csrf_token: Annotated[str | None, Header(alias="X-Strategy-CSRF")] = None,
+) -> dict[str, Any]:
+    sessions = _forward_mutation(http_request, connection, settings, csrf_token)
+    try:
+        state = sessions.advance_from_cache(session_id, now=_now())
+    except ForwardError as exc:
+        raise _forward_api_error(exc) from exc
+    except ValueError as exc:
+        raise ApiError(409, "processing_refused", str(exc)) from exc
+    return _forward_document(state, now=_now())
 
 
 def _require(store: PaperStore, session_id: str) -> PaperSession:

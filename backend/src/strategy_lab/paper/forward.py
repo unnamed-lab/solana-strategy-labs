@@ -354,7 +354,9 @@ class ForwardSessions:
             if state.last_processed_ts is not None
             else forward.first_open_ts
         )
-        bars = settled_bars(CandleCache(self.db), forward.market.pool_id, TF, start=start, now=now)
+        bars = settled_bars(CandleCache(self.db), forward.market.pool_id, TF, start=start, now=now)[
+            :1000
+        ]
         if bars:
             _observations(self.db, forward.market, bars, now)
         return self.advance(sid, now=now, candles=bars)
