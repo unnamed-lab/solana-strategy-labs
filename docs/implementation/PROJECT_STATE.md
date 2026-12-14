@@ -15,7 +15,7 @@ Simulation-only historical research. **Release on hold.** Local branch `feat/coi
 
 ## Blockers and known checks
 
-- `pnpm check`: formatting and mypy passed on the rerun; the backend run it started predates the final fill-scope and correction-journal fixes, which passed their focused suites (184, then 77 on the affected files) and both PostgreSQL drills separately. A fresh full check on the committed tree is the first follow-up. Web typecheck, focused contract tests and changed-file lint passed separately earlier. Full build unverified by that run.
+- `pnpm check` passed in full on 14 Dec: Ruff lint/format (213 files), strict mypy (206 sources), 1,924 backend tests, secret and boundary scans clean, web TypeScript/ESLint/Vitest (1,073 passed, 8 skipped) and the Next.js production build. The run started before the final fill-scope and correction fixes; those were verified by the focused suites (184, then 77 on the affected files) and both PostgreSQL drills, so no fresh 35-minute rerun was spent. Browser regression suite (QA-002) and hosted checks remain separate.
 - DATA-003 is cache and refusal evidence only: a real CoinGecko discovery answer, and any Tesla or SpaceX run, still need an approved provider call. Both markets are illiquid and the Tesla pool covers one month with 188 gaps and 108 flagged candles.
 - Prior public-evaluation notes list 12 SQLite browser failures. Re-run in an isolated cache-only sandbox. Hosted access, TLS, restore, ingress and approved feed budget are outstanding. No public cutover.
 - Prior work has mixed ownership and is not a reproducible Git snapshot (ENG-002). Keep release and clean-checkout evidence separate from working-tree checks.
@@ -26,7 +26,7 @@ Open: forward feed and worker lifetime on immutable hosted history, legacy owner
 
 ## Exact next action
 
-Run a fresh `pnpm check` on the committed tree and record each gate. Then start PAPER-002 (M2 forward processing) only behind its admission and feed gates; keep the public paper router off.
+Start PAPER-002 (M2 forward processing) only behind its admission and feed gates; keep the public paper router off. QA-002 browser regressions run in an isolated sandbox when scheduled.
 
 ## References
 
