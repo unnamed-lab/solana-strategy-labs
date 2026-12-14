@@ -8,14 +8,15 @@ import {
   type ReplayFrame,
 } from "@/lib/contract/replay";
 
-// Playback currently retains full snapshots. Refuse larger artifacts until the
-// controller supports a bounded, on-demand chunk cache, rather than truncating.
+// Eager consumers retain their original budget. The player accepts a larger
+// recording only when it can verify and publish the timeline progressively.
 export const BROWSER_REPLAY_LIMITS = {
   frames: 10_000,
   events: 100_000,
   bytes: 32 * 1024 * 1024,
   chunks: 120,
 } as const;
+export const STREAM_LIMITS = { frames: 50_000, events: 200_000, bytes: 256 * 1024 * 1024, chunks: 512 } as const;
 const MAX_CHUNK_BYTES = 1024 * 1024;
 const MAX_RESPONSE_BYTES = MAX_CHUNK_BYTES + 4096;
 const ReplayContentSchema = ReplayFramesResponseSchema.omit({ artifact_hash: true, chunk_hash: true, next_start: true, complete: true }).extend({ schema: z.literal("replay-frames-content/v1") });
@@ -169,18 +170,18 @@ export function createReplaySessionGuard(descriptor: ReplayDescriptor, auth: Rep
 
 export class ReplayTooLargeError extends Error {
   constructor() {
-    super("This replay exceeds a browser limit: 10,000 frames, 100,000 events, 32 MiB of indexed data, 120 chunks or one MiB per chunk. Return to Runs to inspect the saved result. No evidence has been truncated.");
+    super("This recording exceeds the playback budget. Open Runs to inspect the complete saved result or choose a shorter window for a new run.");
     this.name = "ReplayTooLargeError";
   }
 }
 
-function validateDescriptor(descriptor: ReplayDescriptor): void {
+function validateDescriptor(descriptor: ReplayDescriptor, sectioned = false): void {
   if (descriptor.status !== "ready" || descriptor.artifact_hash === null) {
     throw new Error("This run has no available replay trace.");
   }
-  if (descriptor.frame_count > BROWSER_REPLAY_LIMITS.frames
+  if (!sectioned && (descriptor.frame_count > BROWSER_REPLAY_LIMITS.frames
     || descriptor.event_count > BROWSER_REPLAY_LIMITS.events
-    || descriptor.chunks.length > BROWSER_REPLAY_LIMITS.chunks) throw new ReplayTooLargeError();
+    || descriptor.chunks.length > BROWSER_REPLAY_LIMITS.chunks)) throw new ReplayTooLargeError();
   if (descriptor.source_binding === null || descriptor.frame_count === 0 || descriptor.chunks.length === 0) {
     throw new Error("The replay source or chunk index is missing. Reload its descriptor.");
   }
@@ -198,11 +199,38 @@ function validateDescriptor(descriptor: ReplayDescriptor): void {
     frame = chunk.end_frame;
     seq = chunk.end_seq;
     bytes += chunk.bytes;
-    if (bytes > BROWSER_REPLAY_LIMITS.bytes) throw new ReplayTooLargeError();
+    if (!sectioned && bytes > BROWSER_REPLAY_LIMITS.bytes) throw new ReplayTooLargeError();
   }
   if (frame !== descriptor.frame_count || seq !== descriptor.event_count) {
     throw new Error("The recorded replay chunk index is incomplete.");
   }
+}
+
+interface ReplaySection {
+  first: number; after: number; start: number; end: number; bytes: number;
+}
+
+/** Validate the entire index before seeking. Never split a signed chunk. */
+export function replaySections(descriptor: ReplayDescriptor): ReplaySection[] {
+  validateDescriptor(descriptor, true);
+  const { chunks, frame_count: end, event_count: events } = descriptor;
+  const bytes = chunks.reduce((sum, chunk) => sum + chunk.bytes, 0);
+  if (end > STREAM_LIMITS.frames || events > STREAM_LIMITS.events || bytes > STREAM_LIMITS.bytes
+    || chunks.length > STREAM_LIMITS.chunks) throw new ReplayTooLargeError();
+  const limits = BROWSER_REPLAY_LIMITS;
+  if (end <= limits.frames && events <= limits.events && chunks.length <= limits.chunks && bytes <= limits.bytes) {
+    return [{ first: 0, after: chunks.length, start: 0, end, bytes }];
+  }
+  // Publish verified prefixes less often as the recording grows: rebuilding
+  // chart and trade indexes on every network response is quadratic.
+  const sections: ReplaySection[] = [];
+  for (let first = 0; first < chunks.length;) {
+    const group = chunks.slice(first, first + Math.min(24, Math.max(4, first)));
+    sections.push({ first, after: first + group.length, start: group[0]!.start_frame,
+      end: group[group.length - 1]!.end_frame, bytes: group.reduce((n, chunk) => n + chunk.bytes, 0) });
+    first += group.length;
+  }
+  return sections;
 }
 
 async function sourceHash(descriptor: ReplayDescriptor): Promise<string> {
@@ -265,7 +293,8 @@ async function readChunk(response: Response, signal: AbortSignal): Promise<{ doc
 
 export function validateReplayData(data: ReplayData): void {
   const { descriptor, frames, events } = data;
-  if (frames.length !== descriptor.frame_count || events.length !== descriptor.event_count) {
+  if (data.buffering ? frames.length >= descriptor.frame_count || events.length > descriptor.event_count
+    : frames.length !== descriptor.frame_count || events.length !== descriptor.event_count) {
     throw new Error("The replay is incomplete. Reload its recorded trace.");
   }
   let previousTs = -1;
@@ -295,27 +324,51 @@ export function validateReplayData(data: ReplayData): void {
   if (expectedEvent !== events.length) throw new Error("Some replay events were not assigned to a frame.");
 }
 
+async function fetchPage(url: string, signal: AbortSignal, auth?: ReplayAuthContext): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted();
+    const response = await fetch(url, {
+      signal, cache: "no-store", credentials: "same-origin", redirect: "error", headers: replayAuthHeaders(auth),
+    });
+    if (response.status !== 429 || attempt >= 3) return response;
+    // Resume at this exact digest after the shared one-minute read window.
+    await response.body?.cancel();
+    const seconds = Number(response.headers.get("retry-after")) || 61;
+    signal.throwIfAborted();
+    await new Promise<void>((resolve, reject) => {
+      const cancel = (): void => { clearTimeout(timer); reject(signal.reason); };
+      const timer = setTimeout(() => {
+        signal.removeEventListener("abort", cancel);
+        resolve();
+      }, Math.min(65, Math.max(1, seconds)) * 1000);
+      signal.addEventListener("abort", cancel, { once: true });
+    });
+  }
+}
+
 export async function fetchReplayData(
   descriptor: ReplayDescriptor,
   signal: AbortSignal,
   onProgress: (loaded: number) => void,
   auth?: ReplayAuthContext,
+  onVerified?: (prefix: ReplayData) => void,
 ): Promise<ReplayData> {
   signal.throwIfAborted();
-  validateDescriptor(descriptor);
+  if (!onVerified) validateDescriptor(descriptor);
+  const batches = replaySections(descriptor);
+  const checkpoints = new Set(batches.map(batch => batch.end));
+  const chunks = descriptor.chunks;
   const expectedSource = await sourceHash(descriptor);
   signal.throwIfAborted();
   const frames: ReplayFrame[] = [];
   const events: ReplayEvent[] = [];
   let responseBytes = 0;
-  for (const expected of descriptor.chunks) {
+  for (const expected of chunks) {
     signal.throwIfAborted();
     const start = frames.length;
     if (expected.start_frame !== start) throw new Error("The replay chunk is not indexed at this cursor.");
     const params = new URLSearchParams({ artifact_hash: descriptor.artifact_hash ?? "", start: String(start), limit: "256", format: "canonical" });
-    const response = await fetch(`/api/runs/${encodeURIComponent(descriptor.run_id)}/replay/v1/frames?${params}`, {
-      signal, cache: "no-store", credentials: "same-origin", redirect: "error", headers: replayAuthHeaders(auth),
-    });
+    const response = await fetchPage(`/api/runs/${encodeURIComponent(descriptor.run_id)}/replay/v1/frames?${params}`, signal, auth);
     signal.throwIfAborted();
     try {
       if (auth !== undefined) verifyAccess(response, descriptor, auth);
@@ -323,7 +376,7 @@ export async function fetchReplayData(
     } catch (error) { await response.body?.cancel(); throw error; }
     const chunk = await readChunk(response, signal);
     responseBytes += chunk.bytes;
-    if (responseBytes > BROWSER_REPLAY_LIMITS.bytes) throw new ReplayTooLargeError();
+    if (responseBytes > (onVerified ? STREAM_LIMITS : BROWSER_REPLAY_LIMITS).bytes) throw new ReplayTooLargeError();
     if (chunk.bytes !== expected.bytes || chunk.digest !== expected.hash) {
       throw new Error("The replay chunk content checksum does not match its recorded digest.");
     }
@@ -342,10 +395,17 @@ export async function fetchReplayData(
     }
     frames.push(...page.frames);
     events.push(...page.events);
+    // Preserve absolute frame, event and signal identities. Never mutate arrays
+    // owned by the active player when further verified pages arrive.
+    if (onVerified && frames.length < descriptor.frame_count && (expected.index === 0 || checkpoints.has(frames.length))) {
+      const prefix = { descriptor, frames: frames.slice(), events: events.slice(), buffering: true };
+      validateReplayData(prefix);
+      onVerified(prefix);
+    }
     onProgress(frames.length);
     signal.throwIfAborted();
   }
-  const data = { descriptor, frames, events };
+  const data: ReplayData = { descriptor, frames, events };
   validateReplayData(data);
   return data;
 }

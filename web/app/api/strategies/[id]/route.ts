@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { SavedStrategyEnvelopeSchema, UpdateSavedStrategySchema } from "@/lib/contract";
-import { strategyProxyRefusal } from "@/lib/api/strategy-proxy";
+import { appOrigin, strategyProxyRefusal } from "@/lib/api/strategy-proxy";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,7 @@ async function forward(request: Request, context: RouteContext, method: "GET" | 
   const csrf = request.headers.get("x-strategy-csrf");
   if (cookie) headers.set("cookie", cookie);
   if (csrf) headers.set("x-strategy-csrf", csrf);
-  if (method !== "GET") headers.set("origin", new URL(request.url).origin);
+  if (method !== "GET") headers.set("origin", appOrigin(request));
   if (body !== undefined) headers.set("content-type", "application/json");
   try {
     const response = await fetch(

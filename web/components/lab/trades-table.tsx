@@ -43,8 +43,7 @@ export function TradesTable({ trades, pools }: TradesTableProps) {
       <div className="px-4 py-10 text-center">
         <p className="text-[12px] font-medium text-ink">No closed trades in this run</p>
         <p className="mx-auto mt-1 max-w-[46ch] text-[11px] leading-4 text-muted">
-          The rules never fired on these bars, or every entry was refused by a risk limit. The risk
-          log tab says which.
+          Check the signals, refusals and open inventory. An unfilled exit does not close a trade.
         </p>
       </div>
     );

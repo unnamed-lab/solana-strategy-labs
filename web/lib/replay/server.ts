@@ -20,8 +20,12 @@ export function replaySessionBinding(runId: string, cookie: string | undefined):
 }
 
 export async function replaySessionCookie(): Promise<string | undefined> {
-  const session = (await cookies()).get("sslab_session")?.value;
-  return session === undefined ? undefined : `sslab_session=${encodeURIComponent(session)}`;
+  const jar = await cookies();
+  const values = ["sslab_session", "sslab_strategy_guest"].flatMap((name) => {
+    const value = jar.get(name)?.value;
+    return value === undefined ? [] : [`${name}=${encodeURIComponent(value)}`];
+  });
+  return values.length ? values.join("; ") : undefined;
 }
 
 export function assertReplayRequest(request: Request, runId: string, cookie: string | undefined): void {

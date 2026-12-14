@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
+import { Suspense, type ReactElement } from "react";
 
 import { UniverseScreen } from "@/components/universe/universe-screen";
-import { loadUniverse } from "@/lib/view/load";
 
 export const metadata: Metadata = {
   title: "Universe",
@@ -9,7 +9,9 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default async function UniversePage() {
-  const bundle = await loadUniverse();
-  return <UniverseScreen {...bundle} />;
+async function pageOpenTime(): Promise<number> { return Math.floor(Date.now() / 1000); }
+
+export default async function UniversePage(): Promise<ReactElement> {
+  const openedAt = await pageOpenTime();
+  return <Suspense fallback={<p role="status" className="text-muted">Loading Universe…</p>}><UniverseScreen openedAt={openedAt} /></Suspense>;
 }

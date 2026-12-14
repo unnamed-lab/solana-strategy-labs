@@ -3,7 +3,7 @@ import next from "eslint-config-next";
 const config = [
   ...next,
   {
-    ignores: [".next/**", ".next-e2e/**", "next-env.d.ts", "coverage/**", "node_modules/**"],
+    ignores: [".next/**", ".next-*/**", "next-env.d.ts", "coverage/**", "node_modules/**"],
   },
   {
     files: ["**/*.ts", "**/*.tsx"],

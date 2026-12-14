@@ -126,13 +126,15 @@ function Field({
   label,
   hint,
   children,
+  className
 }: {
   label: string;
   hint?: string;
+  className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <div>
+    <div className={className}>
       <p className="mb-1 text-[10.5px] leading-4 text-muted">{label}</p>
       {children}
       {hint ? <p className="mt-1 text-[9.5px] leading-[1.45] text-faint">{hint}</p> : null}
@@ -291,8 +293,8 @@ export function Ticket({
             defaultOpen
           >
             <div className="space-y-2.5">
-              <div className="grid grid-cols-2 items-start gap-2">
-                <Field label="Market model">
+              <div className="grid grid-cols-4 items-start gap-2">
+                <Field className="col-span-3" label="Market model">
                   <Segmented
                     label="Market model"
                     value={state.market}

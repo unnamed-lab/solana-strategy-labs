@@ -3,8 +3,11 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const context = vi.hoisted(() => ({ mode: "live", cookie: "synthetic-session-one" as string | undefined }));
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => context.cookie === undefined ? undefined : { value: context.cookie } }) }));
+const context = vi.hoisted(() => ({ mode: "live", cookie: "synthetic-session-one" as string | undefined, guest: undefined as string | undefined }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => {
+  const value = name === "sslab_session" ? context.cookie : name === "sslab_strategy_guest" ? context.guest : undefined;
+  return value === undefined ? undefined : { value };
+} }) }));
 vi.mock("@/lib/api/client", async (original) => ({ ...await original<typeof import("@/lib/api/client")>(), apiMode: () => context.mode }));
 
 import { GET, HEAD } from "@/app/api/runs/[id]/replay/v1/route";
@@ -23,10 +26,37 @@ function backend(body: BodyInit = JSON.stringify(descriptor), headers: Record<st
   return new Response(body, { headers: { "x-replay-access": "private", "x-replay-session-expires-at": String(expiresAt()), ...headers } });
 }
 
-beforeEach(() => { context.mode = "live"; context.cookie = "synthetic-session-one"; });
+beforeEach(() => { context.mode = "live"; context.cookie = "synthetic-session-one"; context.guest = undefined; });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("server-bound replay session validation", () => {
+  it("forwards the guest cookie server-side and keeps replay private", async () => {
+    // #given
+    context.cookie = undefined;
+    context.guest = "synthetic-guest-one";
+    const request = vi.fn<typeof fetch>().mockResolvedValue(backend());
+    vi.stubGlobal("fetch", request);
+    // #when
+    const access = await readReplayAccess(runId, await replaySessionCookie());
+    // #then
+    expect({cookie: new Headers(request.mock.calls[0]?.[1]?.headers).get("cookie"),
+      scope: access.auth.scope, leaked: JSON.stringify(access).includes("synthetic-guest-one")})
+      .toEqual({cookie: "sslab_strategy_guest=synthetic-guest-one", scope: "private", leaked: false});
+  });
+
+  it("rejects a previous guest binding after the guest cookie changes", async () => {
+    // #given
+    context.cookie = undefined;
+    context.guest = "synthetic-guest-one";
+    const old = replaySessionBinding(runId, await replaySessionCookie())!;
+    context.guest = "synthetic-guest-two";
+    const request = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", request);
+    // #when
+    const response = await HEAD(new Request(url, {headers: {"x-replay-auth": old}}), params);
+    // #then
+    expect([response.status, request.mock.calls.length]).toEqual([401, 0]);
+  });
   it.each(["notRecorded", "tooLarge", "candleMismatch", "engineUnsupported", "missingCandles"])("preserves live unavailable reason %s with absent trace metadata", async (reason) => {
     // #given the backend's honest unavailable descriptor, not a fixture substitute
     const unavailable = { ...(descriptor as Record<string, unknown>), status: "unavailable", reason,

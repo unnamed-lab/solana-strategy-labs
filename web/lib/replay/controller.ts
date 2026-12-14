@@ -27,7 +27,7 @@ function atCursor(
   playing = false,
   selectedEventId: string | null = null,
 ): ReplayState {
-  const status = cursor === index.frameCount - 1 ? "complete" : playing ? "playing" : "paused";
+  const status = cursor === index.frameCount - 1 && !index.data?.buffering ? "complete" : playing ? "playing" : "paused";
   return state.cursor === cursor && state.status === status && state.selectedEventId === selectedEventId
     ? state : { ...state, cursor, status, selectedEventId };
 }

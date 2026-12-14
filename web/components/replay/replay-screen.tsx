@@ -8,7 +8,7 @@ import { InformationCircleIcon } from "@hugeicons/core-free-icons";
 
 import type { ReplayData, ReplayEvent } from "@/lib/contract/replay";
 import { formatPercent, formatTimestamp, formatUsd, formatSignedUsd, formatPrice, shortHash, humanise } from "@/lib/format";
-import { buildReplayEvidenceIndex, reachedTradeLifecycles } from "@/lib/replay/evidence";
+import { buildReplayEvidenceIndex, reachedTradeLifecycles, tradeDiagnostics } from "@/lib/replay/evidence";
 import { replayText } from "@/lib/replay/text";
 import { useReplay } from "@/lib/replay/use-replay";
 
@@ -35,12 +35,13 @@ export function ReplayScreen({ data, onAction = (action) => action() }: { data: 
   const [contextVisible, setContextVisible] = useState(true);
   const [chosenPosition, setChosenPosition] = useState<string | null>(null);
   const account = frame?.account;
-  const complete = state.status === "complete";
+  const complete = state.status === "complete" && !data.buffering;
   const equitySamples = useMemo(() => data.frames.slice(Math.max(0, state.cursor - 39), state.cursor + 1).map((item) => item.account.equity_usd), [data.frames, state.cursor]);
   const endSeq = frame?.event_end ?? 0;
   const evidenceIndex = useMemo(() => buildReplayEvidenceIndex(data.events), [data.events]);
   const trades = useMemo(() => reachedTradeLifecycles(evidenceIndex, endSeq), [evidenceIndex, endSeq]);
   const entries = evidenceIndex.entries;
+  const stats = useMemo(() => tradeDiagnostics(data.events, endSeq), [data.events, endSeq]);
   const exits = useMemo(() => new Map(data.events.filter((event) => ["exit", "liquidation"].includes(event.kind) && event.position_id !== null).map((event) => [event.position_id, event])), [data.events]);
   const poolEvents = playback.currentEvents.filter((event) => event.pool_id === null || event.pool_id === poolId);
   const currentEvent = playback.selectedEvent
@@ -84,7 +85,7 @@ export function ReplayScreen({ data, onAction = (action) => action() }: { data: 
     expanded={expanded}
     onExpand={() => { playback.pause(); setExpanded(true); }}
     onPoolChange={(nextPool: string) => { playback.pause(); setChosenPosition(null); setPoolId(nextPool); }} />;
-  const transport = <ReplayControls cursor={state.cursor} count={data.frames.length} timestamp={frame?.close_ts ?? null}
+  const transport = <ReplayControls cursor={state.cursor} count={descriptor.frame_count} timestamp={frame?.close_ts ?? null}
     playing={state.status === "playing"} complete={complete} speed={state.speed} mode={state.mode}
     onPlayPause={togglePlayback}
     onRestart={() => onAction(() => { setChosenPosition(null); playback.restart(); })}
@@ -96,6 +97,7 @@ export function ReplayScreen({ data, onAction = (action) => action() }: { data: 
   return (
     <div className="space-y-3" data-testid="replay-screen" data-cursor={state.cursor} data-status={state.status}>
       <ReplayHeader descriptor={descriptor} status={state.status === "playing" ? "Playing" : complete ? "Completed" : state.cursor === 0 ? "Ready" : "Paused"} contextVisible={contextVisible} onToggleContext={() => setContextVisible(!contextVisible)} />
+      {data.buffering ? <p role="status" className="tnum text-sm text-muted">{state.cursor === data.frames.length - 1 ? "Buffering" : "Loading ahead"} · {data.frames.length.toLocaleString("en-GB")} of {descriptor.frame_count.toLocaleString("en-GB")} candles verified. Playback continues automatically.</p> : null}
 
       <dl className="replay-metric-grid grid grid-cols-2 gap-2.5 sm:grid-cols-4 2xl:grid-cols-8" aria-label="Account at the historical cursor" data-testid="replay-metrics">
         <ReplayMetric label="Account equity" value={account === undefined ? "Unavailable" : formatUsd(account.equity_usd)} detail="Current marked equity" samples={equitySamples} />
@@ -126,13 +128,19 @@ export function ReplayScreen({ data, onAction = (action) => action() }: { data: 
         <ReplayTimeline events={data.events} endSeq={endSeq} selectedId={state.selectedEventId} onSelect={(event) => selectEvent(event.id)} />
       </div>
       </div>
+      <details className="rounded-panel bg-surface px-4 py-1 text-xs leading-6 text-muted">
+        <summary className="min-h-11 cursor-pointer py-2 text-ink focus-visible:ring-2 focus-visible:ring-accent">Simulation diagnostics · all pools</summary>
+        <p className="tnum">Signals evaluated {stats.evaluated} · true {stats.generated} · entries filled {stats.entries} · open {frame?.positions.length ?? 0} · closed {account?.completed_trades ?? 0}</p>
+        <p>Rejected entries ({[...stats.rejected.values()].reduce((sum, n) => sum + n, 0)}): {[...stats.rejected].map(([reason, count]) => `${reason} (${count})`).join(" · ") || "None"}</p>
+        <p>Exit reasons: {[...stats.exits].map(([reason, count]) => `${humanise(reason)} (${count})`).join(" · ") || "None"}</p>
+      </details>
       <details className="rounded-panel bg-surface px-4 py-1 text-xs text-muted">
         <summary className="flex min-h-11 cursor-pointer items-center text-ink">Reading a replay: signals, fills and protection levels</summary>
-        <p className="max-w-prose pb-3 leading-6">A signal is decided at a completed candle close. A staged order may fill at the next available pool candle open, after costs and risk checks. Markers show recorded events, not live orders. Select a marker or event to inspect it. Stop and target levels exist only while their recorded trade is active. At the start, only one candle is known; play or step forward to reveal market context without future data.</p>
+        <p className="max-w-prose pb-3 leading-6">Signals use completed closes. A staged entry can fill at the next pool open after costs and risk checks. Arrows mark simulated entries, circles mark exits. Each trade keeps its short-dash stop, long-dash target and dotted trailing history up to its exit. Pan back or select a reached trade to review it. Use Events to hide individual layers.</p>
       </details>
       <details className="rounded-card border border-line bg-surface px-4 py-1"><summary className="min-h-11 cursor-pointer text-sm font-medium text-ink">Reached trades and account history</summary><div className="space-y-4 pb-4 pt-2"><ReachedTrades entries={entries} exits={exits} endSeq={endSeq} positions={frame?.positions.map((position) => position.position_id) ?? []} selectedId={selectedPositionId} onSelect={selectEvent} /><ReplayDataTable frames={data.frames} cursor={state.cursor} poolId={poolId} /></div></details>
 
-      {complete ? <section className="rounded-card border border-accent-line bg-surface p-4" data-testid="replay-final"><h2 className="text-sm font-semibold text-accent">Replay completed</h2><p className="mt-2 text-sm leading-6 text-muted">All recorded candles are now revealed. Playback speed did not change any fill, fee or result.</p><details className="mt-2"><summary className="min-h-11 cursor-pointer text-xs text-ink">Final stored statistics</summary><pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all text-xs leading-5 text-ink">{JSON.stringify(descriptor.final_metrics, null, 2)}</pre></details></section> : <p className="text-xs leading-5 text-muted">Only reached account state is shown. Final statistics remain hidden until completion. No gap is filled with an invented candle.</p>}
+      {complete ? <section className="rounded-card border border-accent-line bg-surface p-4" data-testid="replay-final"><h2 className="text-sm font-semibold text-accent">Replay completed</h2><p className="mt-2 text-sm leading-6 text-muted">The final recorded candle has been reached. Playback speed did not change any fill, fee or result.</p><details className="mt-2"><summary className="min-h-11 cursor-pointer text-xs text-ink">Final stored statistics</summary><pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all text-xs leading-5 text-ink">{JSON.stringify(descriptor.final_metrics, null, 2)}</pre></details></section> : <p className="text-xs leading-5 text-muted">Only reached account state is shown. Final statistics remain hidden until completion. No gap is filled with an invented candle.</p>}
 
       <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3 text-xs text-muted"><p>{descriptor.trace_origin === "reconstructedVerified" ? "Reconstructed and verified trace" : "Recorded engine trace"} · engine {descriptor.engine_version} · result <span className="font-mono">{shortHash(descriptor.result_hash, 12)}</span></p><a href="https://www.coingecko.com/" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">Data by CoinGecko{descriptor.data_origin === "synthetic" ? " · Replay candles are synthetic" : ""}</a><Link href="/runs" className="inline-flex min-h-11 items-center text-accent">Back to runs</Link></footer>
     </div>
@@ -162,6 +170,18 @@ function ReachedTrades({ entries, exits, endSeq, positions, selectedId, onSelect
     const recordedExit = exits.get(entry.position_id);
     const exit = recordedExit !== undefined && recordedExit.seq < endSeq ? recordedExit : undefined;
     const open = entry.position_id !== null && positions.includes(entry.position_id);
-    return <li key={entry.id}><button type="button" aria-pressed={entry.position_id === selectedId} onClick={() => onSelect((exit ?? entry).id)} className={`flex min-h-16 w-full items-center justify-between gap-3 px-4 py-3 text-left text-xs focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${entry.position_id === selectedId ? "bg-accent-soft" : "hover:bg-surface-2"}`}><span className="min-w-0"><span className="block text-sm font-medium text-ink">{entry.side === "short" ? "Short" : "Long"} · {entry.price === null ? "Fill price not recorded" : `$${formatPrice(entry.price)}`}</span><span className="tnum mt-1 block text-muted">{formatTimestamp(entry.ts)} UTC</span></span><span className="shrink-0 text-right"><span className={exit?.pnl_usd === undefined || exit.pnl_usd === null ? "text-ink" : exit.pnl_usd >= 0 ? "text-pos" : "text-neg"}>{exit?.pnl_usd === undefined || exit.pnl_usd === null ? open ? "Open position" : "State not recorded" : formatSignedUsd(exit.pnl_usd)}</span><span className="mt-1 block text-muted">{exit === undefined ? "No reached exit" : humanise(exit.detail)}</span></span></button></li>;
+    return <li key={entry.id}><button type="button" aria-pressed={entry.position_id === selectedId} onClick={() => onSelect((exit ?? entry).id)} className={`flex min-h-16 w-full items-center justify-between gap-3 px-4 py-3 text-left text-xs focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${entry.position_id === selectedId ? "bg-accent-soft" : "hover:bg-surface-2"}`}>
+      <span className="min-w-0">
+        <span className="block text-sm font-medium text-ink">{entry.side === "short" ? "Short" : "Long"} · {entry.price === null ? "Fill price not recorded" : <span className="tnum">${formatPrice(entry.price)}</span>}</span>
+        <span className="tnum mt-1 block text-muted">{formatTimestamp(entry.ts)}</span>
+        <span className="block break-all text-muted">{entry.pool_id}</span>
+      </span>
+      <span className="shrink-0 text-right">
+        {exit?.pnl_usd == null ? <span className="text-ink">{open ? "Open position" : "State not recorded"}</span>
+          : <span className={`tnum ${exit.pnl_usd >= 0 ? "text-pos" : "text-neg"}`}>{formatSignedUsd(exit.pnl_usd)}</span>}
+        <span className="mt-1 block text-muted">{exit === undefined ? "No reached exit" : humanise(exit.detail)}</span>
+        {exit && exit.price !== null && <span className="tnum block text-muted">${formatPrice(exit.price)}<br/>{formatTimestamp(exit.ts)}</span>}
+      </span>
+    </button></li>;
   })}</ul></div><div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2 text-xs text-muted"><span>{count} reached {count === 1 ? "entry" : "entries"} · page {currentPage + 1}/{lastPage + 1}</span><div className="flex gap-2"><button type="button" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)} className={`${CONTROL} disabled:opacity-40`}>Newer trades</button><button type="button" disabled={currentPage === lastPage} onClick={() => setPage(currentPage + 1)} className={`${CONTROL} disabled:opacity-40`}>Older trades</button></div></div></>;
 }

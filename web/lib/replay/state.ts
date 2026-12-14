@@ -61,8 +61,8 @@ export function createReplayIndex(data: ReplayData | null): ReplayIndex {
     tradeFrames, significantFrames,
   };
   if (data === null || data.descriptor.status !== "ready") return empty;
-  if (data.frames.length !== data.descriptor.frame_count
-    || data.events.length !== data.descriptor.event_count) {
+  if (data.buffering ? data.frames.length >= data.descriptor.frame_count || data.events.length > data.descriptor.event_count
+    : data.frames.length !== data.descriptor.frame_count || data.events.length !== data.descriptor.event_count) {
     throw new Error("Replay requires all recorded frames and events before playback.");
   }
 

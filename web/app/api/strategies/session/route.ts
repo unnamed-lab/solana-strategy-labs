@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { StrategySessionSchema } from "@/lib/contract";
-import { strategyProxyRefusal } from "@/lib/api/strategy-proxy";
+import { appOrigin, strategyProxyRefusal } from "@/lib/api/strategy-proxy";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     const response = await fetch(`${API_BASE_URL}/api/strategies/session`, {
       headers: {
         accept: "application/json",
-        origin: new URL(request.url).origin,
+        origin: appOrigin(request),
         ...(request.headers.get("cookie") ? { cookie: request.headers.get("cookie")! } : {}),
       },
       cache: "no-store",

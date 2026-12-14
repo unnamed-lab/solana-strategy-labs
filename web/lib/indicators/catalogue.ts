@@ -164,8 +164,8 @@ export const INDICATOR_META: Readonly<Record<IndicatorName, IndicatorMeta>> = {
     displayName: "MACD",
     pane: "oscillator",
     outputs: [
-      { key: "line", style: "line" },
-      { key: "signal", style: "line", dashed: true },
+      { key: "line", style: "line", suffix: "line" },
+      { key: "signal", style: "line", dashed: true, suffix: "signal" },
       { key: "histogram", style: "histogram", suffix: "hist" },
     ],
     params: [FAST, SLOW, SIGNAL],
@@ -177,8 +177,8 @@ export const INDICATOR_META: Readonly<Record<IndicatorName, IndicatorMeta>> = {
     displayName: "Stochastic",
     pane: "oscillator",
     outputs: [
-      { key: "k", style: "line" },
-      { key: "d", style: "line", dashed: true },
+      { key: "k", style: "line", suffix: "%K" },
+      { key: "d", style: "line", dashed: true, suffix: "%D" },
     ],
     params: [PERIOD, SMOOTHING],
     format: "plain",

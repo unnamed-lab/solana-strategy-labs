@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { StrategySchema, type Condition, type LeftOperand, type Strategy } from "@/lib/contract/strategy";
 import type { IndicatorSpec } from "@/lib/contract";
+import { TimeframeSchema } from "@/lib/contract/primitives";
+import { DatasetWindowSchema } from "@/lib/contract/dataset";
 
 export function initialIndicatorParams(spec: IndicatorSpec): Record<string, number> {
   const startingValues: Record<string, number> = { period: 14, fast: 12, slow: 26, signal: 9 };
@@ -18,7 +20,8 @@ export const OPERATOR_LABELS = {
 
 const StudySchema = z.strictObject({
   id: z.string().min(1), ind: z.string().min(1),
-  period: z.number().int().min(2).max(500), visible: z.boolean(),
+  period: z.number().int().min(1).max(1000), visible: z.boolean(),
+  tf: TimeframeSchema.optional(),
   params: z.record(z.string(), z.number().finite()).optional(),
   component: z.string().optional(),
   oversold: z.number().min(0).max(100), overbought: z.number().min(0).max(100),
@@ -31,7 +34,8 @@ export const BuilderSchema = z.strictObject({
   schema: z.literal("builder/v1"), status: z.enum(["draft", "ready"]),
   name: z.string().min(1).max(120), description: z.string().max(2000),
   direction: z.enum(["long", "both"]), version: z.string().regex(/^\d+\.\d+\.\d+$/),
-  timeframe: z.enum(["15m", "1h", "4h", "1d"]), pool_id: z.string(), months: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(6), z.literal(12)]),
+   timeframe: TimeframeSchema, pool_id: z.string(), months: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(6), z.literal(12)]),
+  history_window: DatasetWindowSchema.transform(({ start, end }) => ({ start, end })).nullable().optional(),
   indicators: z.array(StudySchema).max(12), entry: z.array(RuleSchema).max(16), exit: z.array(RuleSchema).max(16),
   entry_logic: z.enum(["all", "any"]).optional(), exit_logic: z.enum(["all", "any"]).optional(),
   short_logic: z.enum(["all", "any"]).optional(),
@@ -45,6 +49,13 @@ export const BuilderSchema = z.strictObject({
 export type BuilderConfig = z.infer<typeof BuilderSchema>;
 export type BuilderIndicator = BuilderConfig["indicators"][number];
 export type BuilderRule = BuilderConfig["entry"][number];
+
+export function parseSavedBuilder(metadata: Record<string, unknown> | null | undefined): BuilderConfig | null {
+  if (!metadata) return null;
+  const fields = Object.fromEntries(Object.entries(metadata).filter(([key]) => key !== "preserves_document"));
+  const parsed = BuilderSchema.safeParse(fields);
+  return parsed.success ? parsed.data : null;
+}
 
 export const DEFAULT_BUILDER: BuilderConfig = {
   schema: "builder/v1", status: "draft", name: "EMA and RSI setup", description: "", version: "1.0.0",
@@ -72,10 +83,10 @@ function operand(id: string, state: BuilderConfig): LeftOperand {
   const study = state.indicators.find((item) => item.id === id);
   if (!study) throw new Error("A condition references a removed indicator. Choose another operand.");
   return { ind: study.ind, ...(study.params ?? { period: study.period }),
-    ...(study.component ? { component: study.component } : {}), tf: state.timeframe };
+    ...(study.component ? { component: study.component } : {}), tf: study.tf ?? state.timeframe };
 }
 
-function group(rules: BuilderRule[], state: BuilderConfig, logic: "all" | "any" = "all"): Condition {
+export function conditionFromBuilder(rules: BuilderRule[], state: BuilderConfig, logic: "all" | "any" = "all"): Condition {
   const active = rules.filter((rule) => rule.enabled);
   if (!active.length) throw new Error("Entry and exit groups each need at least one enabled condition.");
   return { [logic]: active.map((rule) => ({
@@ -93,8 +104,8 @@ export function strategyFromBuilder(input: BuilderConfig): Strategy {
     : { type: "percent" as const, pct: state.stop_percent };
   return StrategySchema.parse({
     schema: "strategy/v1", name: state.name, version: state.version, baseTimeframe: state.timeframe,
-    entry: group(state.entry, state, state.entry_logic), exit: group(state.exit, state, state.exit_logic),
-    shortEntry: state.direction === "both" ? group(state.short_entry, state, state.short_logic) : null,
+    entry: conditionFromBuilder(state.entry, state, state.entry_logic), exit: conditionFromBuilder(state.exit, state, state.exit_logic),
+    shortEntry: state.direction === "both" ? conditionFromBuilder(state.short_entry, state, state.short_logic) : null,
     stops: { stopLoss: stop, takeProfit: { type: "rMultiple", r: state.target_r },
       trailing: state.trailing ? stop : null, maxHoldBars: state.max_hold },
     sizing: { type: "riskPct", pct: state.risk_pct },
@@ -123,9 +134,18 @@ export function explainRules(rules: BuilderRule[], state: BuilderConfig, logic: 
   ).join(logic === "any" ? " OR " : " AND ") || "No enabled conditions";
 }
 
-export function minimumBuilderBars(state: BuilderConfig): number {
-  return Math.max(60, ...state.indicators.map((study) => Math.max(study.period,
-    ...Object.values(study.params ?? {})) * 2 + 2));
+export function minimumBuilderBars(state: BuilderConfig, document?: Strategy | null): number {
+  const seconds: Record<string, number> = { "1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "12h": 43200, "1d": 86400 };
+  let lag = 0;
+  function inspect(condition: Condition | null | undefined): void {
+    if (!condition) return;
+    lag = Math.max(lag, condition.lag ?? 0);
+    condition.all?.forEach(inspect); condition.any?.forEach(inspect); inspect(condition.not);
+  }
+  if (document) { inspect(document.entry); inspect(document.shortEntry); inspect(document.exit); }
+  // Conservative UI estimate. The backend still compiles the actual candles and rules before running.
+  return lag + Math.max(60, ...state.indicators.map((study) => (Math.max(study.period,
+    ...Object.values(study.params ?? {})) * 2 + 2) * ((seconds[study.tf ?? state.timeframe] ?? 1) / (seconds[state.timeframe] ?? 1))));
 }
 
 export function indicatorQuery(study: BuilderIndicator): string {

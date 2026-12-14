@@ -1,11 +1,12 @@
 import type { ReactElement } from "react";
 import { StrategyBuilder } from "@/components/strategies/strategy-builder";
+import { DatasetWindowSchema } from "@/lib/contract/dataset";
 import { ApiClientError, apiMode, getIndicators, getPools, getRiskPresets } from "@/lib/api/client";
 
 export const dynamic = "force-dynamic";
 
 export default async function BuilderPage({ searchParams }: {
-  searchParams: Promise<{ edit?: string; pool?: string }>;
+  searchParams: Promise<{ edit?: string; pool?: string; starter?: string; interval?: string; section?: string; start?: string; end?: string; capital?: string }>;
 }): Promise<ReactElement> {
   const params = await searchParams;
   let loaded: Awaited<ReturnType<typeof loadBuilderData>>;
@@ -18,7 +19,9 @@ export default async function BuilderPage({ searchParams }: {
       <a href="/strategies/new" className="inline-flex min-h-11 items-center text-sm text-accent focus-visible:outline-2 focus-visible:outline-accent">Retry builder</a>
     </section>;
   }
-  return <StrategyBuilder pools={loaded.pools.pools} presets={loaded.presets.presets} catalogue={loaded.catalogue.indicators}
+  const range = DatasetWindowSchema.safeParse({ start: Number(params.start), end: Number(params.end) });
+  const capital = Number(params.capital);
+  return <StrategyBuilder key={JSON.stringify(params)} initialCapital={!params.edit && capital > 0 && capital <= 10_000_000 ? capital : undefined} initialWindow={range.success ? { start: range.data.start, end: range.data.end } : undefined} starter={params.starter} initialInterval={params.interval} initialSection={params.section} pools={loaded.pools.pools} presets={loaded.presets.presets} catalogue={loaded.catalogue.indicators}
     mode={apiMode()} savedId={params.edit ?? null} initialPool={params.pool ?? ""} />;
 }
 

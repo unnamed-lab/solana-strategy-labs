@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { Cancel01Icon, ChevronDownIcon, MoreHorizontalIcon, Search01Icon } from "@hugeicons/core-free-icons";
+import { Button } from "./primitives";
 
 type Tone = "neutral" | "accent" | "pos" | "neg" | "warn" | "liq" | "info";
 
@@ -20,7 +21,7 @@ export function Card({
   return (
     <section
       className={[
-        "rounded-[16px] border border-line bg-surface",
+        "min-w-0 rounded-card border border-line bg-surface",
         padded ? "p-4" : "",
         className ?? "",
       ].join(" ")}
@@ -98,13 +99,24 @@ export function Tabs<T extends string>({
             type="button"
             role="tab"
             aria-selected={active}
+            tabIndex={active ? 0 : -1}
+            onKeyDown={(event) => {
+              const tabs = Array.from(event.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+              const index = tabs.indexOf(event.currentTarget);
+              const target = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[event.key];
+              if (target === undefined) return;
+              event.preventDefault();
+              const next = tabs[(target + tabs.length) % tabs.length];
+              next?.focus();
+              next?.click();
+            }}
             onClick={() => onChange(item.id)}
             className={[
               nowrap ? "shrink-0 whitespace-nowrap" : "whitespace-nowrap",
-              "inline-flex items-center gap-2 rounded-[10px] border transition-colors",
-              size === "md" ? "h-9 px-3.5 text-[12.5px]" : "h-8 px-3 text-[12px]",
+              "inline-flex min-h-11 items-center gap-2 rounded-input border transition-colors",
+              size === "md" ? "px-3.5 text-sm" : "px-3 text-xs",
               active
-                ? "border-accent-line bg-[linear-gradient(180deg,rgba(169,239,74,0.18),rgba(169,239,74,0.07))] font-medium text-ink"
+                ? "border-accent-line bg-accent-soft font-medium text-accent"
                 : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink",
             ].join(" ")}
           >
@@ -134,16 +146,7 @@ export function PrimaryButton({
   ...rest
 }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button
-      type={type}
-      className={[
-        "inline-flex h-9 items-center justify-center gap-2 rounded-[9px] bg-accent px-3.5 text-[12.5px] font-semibold text-accent-ink transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50",
-        className ?? "",
-      ].join(" ")}
-      {...rest}
-    >
-      {children}
-    </button>
+    <Button type={type} variant="primary" className={className} {...rest}>{children}</Button>
   );
 }
 
@@ -154,16 +157,7 @@ export function GhostButton({
   ...rest
 }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button
-      type={type}
-      className={[
-        "inline-flex h-9 items-center justify-center gap-2 rounded-[9px] border border-line bg-surface px-3.5 text-[12.5px] text-muted transition-colors hover:border-line-strong hover:text-ink disabled:cursor-not-allowed disabled:opacity-50",
-        className ?? "",
-      ].join(" ")}
-      {...rest}
-    >
-      {children}
-    </button>
+    <Button type={type} variant="secondary" className={className} {...rest}>{children}</Button>
   );
 }
 
@@ -188,7 +182,7 @@ export function IconButton({
       title={label}
       aria-pressed={active || undefined}
       className={[
-        "grid h-9 w-9 place-items-center rounded-[9px] border transition-colors",
+        "grid size-11 place-items-center rounded-input border transition-colors",
         active
           ? "border-accent-line bg-accent-soft text-accent"
           : "border-line bg-surface text-faint hover:border-line-strong hover:text-ink",
@@ -325,7 +319,7 @@ export function Select({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         aria-label={label}
-        className="h-9 w-full appearance-none rounded-[9px] border border-line bg-surface-2 pl-3 pr-8 text-[12.5px] text-ink hover:border-line-strong focus:border-accent-line"
+        className="min-h-11 w-full min-w-0 appearance-none rounded-input border border-line-strong bg-surface-2 pl-3 pr-8 text-sm text-ink hover:border-muted focus:border-accent-line"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value} className="bg-surface text-ink">
@@ -364,11 +358,12 @@ export function SearchField({
       />
       <input
         type="search"
+        autoComplete="off"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         aria-label={label}
-        className="h-9 w-full rounded-[9px] border border-line bg-surface-2 pl-9 pr-3 text-[12.5px] text-ink placeholder:text-faint hover:border-line-strong focus:border-accent-line"
+        className="min-h-11 w-full min-w-0 rounded-input border border-line-strong bg-surface-2 pl-9 pr-3 text-sm text-ink placeholder:text-faint hover:border-muted focus:border-accent-line"
       />
     </div>
   );
@@ -391,15 +386,15 @@ export function Toggle({
       aria-label={label}
       onClick={() => onChange(!checked)}
       className={[
-        "relative h-[22px] w-[40px] shrink-0 rounded-full border transition-colors",
-        checked ? "border-accent bg-accent" : "border-line-strong bg-surface-3",
+        "relative h-11 w-11 shrink-0 rounded-input before:absolute before:inset-x-0 before:top-2.5 before:h-6 before:rounded-full before:border before:transition-colors",
+        checked ? "before:border-accent before:bg-accent" : "before:border-muted before:bg-surface-3",
       ].join(" ")}
     >
       <span
         aria-hidden
         className={[
           "absolute top-1/2 h-[16px] w-[16px] -translate-y-1/2 rounded-full transition-[left]",
-          checked ? "left-[21px] bg-[#0a1a0c]" : "left-[2px] bg-[#8ba394]",
+          checked ? "left-6 bg-accent-ink" : "left-1 bg-muted",
         ].join(" ")}
       />
     </button>

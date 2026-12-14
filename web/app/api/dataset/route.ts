@@ -20,7 +20,7 @@ export async function GET(request: Request): Promise<NextResponse> {
   } catch (error) {
     return NextResponse.json({ error: {
       code: error instanceof ApiClientError ? error.code : "dataset_unavailable",
-      message: error instanceof ApiClientError ? error.message : "Dataset validation is unavailable. Retry after checking the data service.",
-    } }, { status: error instanceof ApiClientError ? error.status : 503 });
+      message: error instanceof ApiClientError && error.status >= 400 && error.status < 500 ? error.message : "Historical data could not be checked. Your settings are unchanged. Retry in a moment.",
+    } }, { status: error instanceof ApiClientError && error.status >= 400 && error.status <= 599 ? error.status : 503 });
   }
 }

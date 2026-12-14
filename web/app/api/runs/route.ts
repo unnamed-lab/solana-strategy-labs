@@ -9,7 +9,7 @@ import {
   getRunRiskEvents,
   listRuns,
 } from "@/lib/api/client";
-import { strategyProxyRefusal } from "@/lib/api/strategy-proxy";
+import { appOrigin, strategyProxyRefusal } from "@/lib/api/strategy-proxy";
 import { CreateRunRequestSchema, formatIssues, type FieldError } from "@/lib/contract";
 
 /*
@@ -57,7 +57,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const headers: Record<string, string> = { origin: new URL(request.url).origin };
+    const headers: Record<string, string> = { origin: appOrigin(request) };
     for (const name of ["cookie", "x-strategy-csrf", "sec-fetch-site"]) {
       const value = request.headers.get(name);
       if (value !== null) headers[name] = value;
@@ -84,12 +84,13 @@ function fromError(error: unknown): NextResponse {
     return fail(404, error.code ?? "fixture_unavailable", error.message);
   }
   if (error instanceof ApiClientError) {
-    return fail(error.status, error.code ?? "api_error", error.message, error.fieldErrors);
+    const response = fail(error.status >= 400 && error.status <= 599 ? error.status : 502, error.code ?? "api_error", error.message, error.fieldErrors);
+    if (error.retryAfter) response.headers.set("retry-after", error.retryAfter);
+    return response;
   }
-  console.error("lab run failed", error);
   return fail(
     500,
     "internal_error",
-    "The lab could not finish that run. Nothing was stored. Try again, and if it repeats the log has the detail.",
+    "The lab could not confirm the result. Check Runs before retrying.",
   );
 }

@@ -34,7 +34,7 @@ export const MetricsSchema = z.strictObject({
   // Real: every field compute_metrics returns.
   total_return: Num,
   final_equity_usd: Num,
-  max_drawdown_fraction: FractionNum,
+  max_drawdown_fraction: NonNegativeNum,
   max_drawdown_bars: z.number().int().nonnegative(),
   max_drawdown_usd: NonNegativeNum,
   profit_factor: NonNegativeNum.nullable(),
@@ -256,7 +256,7 @@ export const SplitsSchema = z.strictObject({
       initial_equity_usd: Num,
       final_equity_usd: Num,
       total_return: Num,
-      max_drawdown_fraction: FractionNum,
+      max_drawdown_fraction: NonNegativeNum,
       trade_count: z.number().int().nonnegative(),
       win_rate: FractionNum.nullable(),
       profit_factor: NonNegativeNum.nullable(),
@@ -277,7 +277,7 @@ export type SplitSegment = Splits["segments"][number];
 export const CostSensitivityRowSchema = z.strictObject({
   multiplier: PositiveNum,
   total_return: Num,
-  max_drawdown_fraction: FractionNum,
+  max_drawdown_fraction: NonNegativeNum,
   trade_count: z.number().int().nonnegative(),
   fees_usd: NonNegativeNum,
   slippage_usd: NonNegativeNum,
@@ -301,6 +301,23 @@ export const RunResultSchema = z.strictObject({
   base_timeframe: TimeframeSchema,
   initial_equity_usd: Num.gt(0),
   net_pnl_usd: Num.optional(),
+  realised_pnl_usd: Num.optional(),
+  terminal: z.array(z.strictObject({
+    pool_id: z.string().min(1),
+    reason: z.enum(["windowEnd", "coverageEnd", "confirmedTermination", "sourceFailure"]),
+    source: z.string().nullable(),
+    missing_intervals: z.int().nonnegative(),
+    zero_volume_bars: z.int().nonnegative(),
+    unfilled_exits: z.int().nonnegative(),
+  })).optional(),
+  open_positions: z.array(z.strictObject({
+    pool_id: z.string().min(1), side: SideSchema, quantity: PositiveNum,
+    entry_ts: EpochSecondsSchema, entry_price: PositiveNum, mark_ts: EpochSecondsSchema,
+    mark_price: PositiveNum, notional_usd: PositiveNum, unrealised_pnl_usd: Num,
+    stop_price: Num.nullable(), target_price: Num.nullable(), borrowed_usd: NonNegativeNum,
+    financing_usd: NonNegativeNum, entry_fees_usd: NonNegativeNum, entry_slippage_usd: NonNegativeNum,
+    planned_notional_usd: PositiveNum.nullable(),
+  })).optional(),
   result_hash: Sha256Schema,
   bars: z.number().int().nonnegative(),
   bars_in_market: z.number().int().nonnegative(),
@@ -309,10 +326,14 @@ export const RunResultSchema = z.strictObject({
   start_ts: EpochSecondsSchema.nullable(),
   end_ts: EpochSecondsSchema.nullable(),
   metrics: MetricsSchema,
-  trades: z.array(TradeSchema),
+  // Old records may contain the negative exit being investigated. Only admit
+  // those values in known legacy result documents, never in a new fill.
+  trades: z.array(TradeSchema.extend({ exit_price: Num, exit_notional_usd: Num })),
   equity: z.array(EquityPointSchema),
   decisions: z.array(EntryDecisionSchema),
-  intents: z.array(IntentRecordSchema),
+  intents: z.array(IntentRecordSchema.extend({
+    approved_notional_usd: Num.nullable(), fill_notional_usd: Num.nullable(), fill_price: Num.nullable(),
+  })),
 
   // Proposed: new arrays, absent from result_payload() today.
   positions: z.array(PositionSchema).nullish(),
@@ -322,6 +343,15 @@ export const RunResultSchema = z.strictObject({
   splits: SplitsSchema,
   cost_sensitivity: CostSensitivitySchema,
   _proposed: ProposedMarkerSchema.optional(),
+}).superRefine((result, ctx) => {
+  if (/^0\.(?:[0-7]\.\d+|8\.[01])$/.test(result.engine_version)) return;
+  if (result.trades.some(t => t.exit_price <= 0 || t.exit_notional_usd <= 0)
+    || result.intents.some(i => (i.fill_price ?? 1) <= 0 || (i.approved_notional_usd ?? 0) < 0 || (i.fill_notional_usd ?? 0) < 0)) {
+    ctx.addIssue({ code: "custom", message: "Invalid execution price or notional" });
+  }
+  if (result.engine_version === "0.9.0" && (!result.terminal?.length || !result.open_positions || result.realised_pnl_usd === undefined)) {
+    ctx.addIssue({ code: "custom", message: "Missing terminal accounting evidence" });
+  }
 });
 export type RunResult = z.infer<typeof RunResultSchema>;
 
@@ -331,5 +361,7 @@ export const RunEnvelopeSchema = z.strictObject({
   manifest: RunManifestSchema,
   result: RunResultSchema,
   _proposed: ProposedMarkerSchema.optional(),
-});
+}).refine(({ result, manifest }) => result.engine_version === manifest.engine_version
+  && (manifest.engine_version !== "0.9.0" || !!(manifest.validation.execution_model && manifest.validation.terminal_policy)),
+"Inconsistent engine or missing execution assumptions");
 export type RunEnvelope = z.infer<typeof RunEnvelopeSchema>;

@@ -231,6 +231,8 @@ export const ReplayFramesResponseSchema = z.strictObject({
 export type ReplayFramesResponse = z.infer<typeof ReplayFramesResponseSchema>;
 
 export interface ReplayData {
+  /** Only present while loading a verified prefix of a larger recording. */
+  buffering?: boolean;
   descriptor: ReplayDescriptor;
   frames: readonly ReplayFrame[];
   events: readonly ReplayEvent[];

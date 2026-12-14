@@ -1,4 +1,5 @@
 import { ema, rsi, sma } from "@/lib/indicators/series";
+import { stableSeriesHash } from "@/lib/charts/series-style";
 
 import type { ReplayChartCandle, ReplayChartIndex, ReplayChartSeries } from "./chart-data";
 
@@ -20,9 +21,9 @@ export function replayTimeframeSeconds(timeframe: string): number | undefined {
   return TIMEFRAME_SECONDS[timeframe];
 }
 
-/** Use the immutable indicator set, not visible list positions, for stable colours. */
+/** Legacy palette callers also remain stable when the set itself changes. */
 export function replayIndicatorPalette(ids: readonly string[]): ReadonlyMap<string, number> {
-  return new Map([...new Set(ids)].sort().map((id, offset) => [id, offset % 6]));
+  return new Map([...new Set(ids)].sort().map((id) => [id, stableSeriesHash(id) % 6]));
 }
 
 export function replayIndicatorShortLabel(label: string): string {
@@ -73,6 +74,7 @@ export function buildReplayVisualStudy(index: ReplayChartIndex, baseTimeframe: s
   }
   return {
     id: `visual:${study.kind}:${study.period}`, kind: "indicator", level: null, positionId: null,
+    indicator: { name: study.kind, parameters: { period: study.period }, component: "value" },
     label: `${STUDY_NAMES[study.kind]} (period=${study.period}) · ${baseTimeframe} · Visual only`,
     pane: study.kind === "rsi" ? "oscillator" : "price", paneKey: `visual:${study.kind}`,
     firstFrame: index.candles[0]?.frameIndex ?? 0, samples,

@@ -6,6 +6,7 @@ import type {
   ReplayPosition,
 } from "@/lib/contract/replay";
 import { formatPrice, formatSignedUsd, humanise } from "@/lib/format";
+import type { IndicatorSeriesIdentity } from "@/lib/charts/series-style";
 
 export interface ReplayChartCandle {
   frameIndex: number;
@@ -33,6 +34,7 @@ export interface ReplayChartSeries {
   level: ReplayLevelKey | null;
   positionId: string | null;
   samples: readonly ReplayChartSample[];
+  indicator?: IndicatorSeriesIdentity;
 }
 
 export interface ReplayChartMarker {
@@ -159,6 +161,40 @@ export function projectReplayMarkers(
     .map((marker) => ({ ...marker, text: !options.compact || marker.id === options.selectedEventId ? marker.text : "" }));
 }
 
+export const DEFAULT_TRADE_VIEW = { active: true, completed: true, stop: true, target: true, trailing: true, shade: false };
+export type TradeView = typeof DEFAULT_TRADE_VIEW;
+export interface TradeLink { entry: ReplayChartMarker; exit: ReplayChartMarker }
+export interface TradeHistory {
+  closed: ReadonlySet<string>;
+  markers: ReplayChartMarker[];
+  levels: ReplayChartSeries[];
+  links: TradeLink[];
+}
+
+/** Reached fills decide status before display filters. Focus is never a history filter. */
+export function projectTradeHistory(index: ReplayChartIndex, cursor: number, hidden: ReadonlySet<ReplayChartMarkerKind>,
+  view: TradeView = DEFAULT_TRADE_VIEW): TradeHistory {
+  const reached = index.markers.slice(0, reachedReplayMarkerCounts(index, cursor).total);
+  const entries = new Map<string, ReplayChartMarker>();
+  const closed = new Set<string>();
+  const links: TradeLink[] = [];
+  for (const marker of reached) {
+    const id = marker.positionId;
+    if (id === null) continue;
+    if (marker.kind === "entry") entries.set(id, marker);
+    if (marker.kind !== "exit" && marker.kind !== "liquidation") continue;
+    closed.add(id);
+    const entry = entries.get(id);
+    if (entry && view.completed && !hidden.has("entry") && !hidden.has(marker.kind)) links.push({ entry, exit: marker });
+  }
+  const included = (id: string | null) => id === null || (closed.has(id) ? view.completed : view.active);
+  const markers = reached.filter(m => !hidden.has(m.kind) && included(m.positionId));
+  const levels = index.series.filter(line => line.firstFrame <= cursor && line.level !== null && included(line.positionId)
+    && (line.level === "entry" ? !hidden.has("entry") : view[line.level])).map(line =>
+      (line.samples.at(-1)?.frameIndex ?? -1) <= cursor ? line : { ...line, samples: line.samples.slice(0, reachedReplaySampleCount(line, cursor)) });
+  return { markers, levels, links, closed };
+}
+
 /** Selection is a presentation of an already reached fact, never an implicit seek. */
 export function replaySelectedEvent(index: ReplayChartIndex, cursor: number, id: string | null | undefined): ReplayChartEventLocation | null {
   const location = id == null ? undefined : index.eventLocations.get(id);
@@ -263,6 +299,7 @@ function indicatorSeries(sample: ReplayIndicatorValue, frameIndex: number): Muta
   return {
     id: `indicator:${sample.key}`,
     kind: "indicator",
+    indicator: { name: sample.name, parameters: sample.parameters, component: sample.component },
     label: replayChartLabel(`${INDICATOR_NAMES[name] ?? sample.name}${parameters === "" ? "" : ` (${parameters})`} · ${sample.tf}${sample.component === null ? "" : ` · ${sample.component}`}`, 240),
     pane,
     paneKey: `${name}:${sample.tf}:${parameters}`,

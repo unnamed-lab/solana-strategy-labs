@@ -69,8 +69,10 @@ function ReplayLoadAttempt({ descriptor, auth, onRetry }: { descriptor: ReplayDe
       abort = request;
       try {
         const data = await fetchReplayData(descriptor, request.signal, (loaded) => {
-          if (active && !request.signal.aborted) setState({ kind: "loading", loaded });
-        }, auth);
+          if (active && !request.signal.aborted) setState(old => old.kind === "loading" ? { kind: "loading", loaded } : old);
+        }, auth, prefix => {
+          if (active && !request.signal.aborted) setState({ kind: "ready", data: prefix });
+        });
         const authorised = await guard.current?.revalidate();
         if (authorised && active && !request.signal.aborted) setState({ kind: "ready", data });
       } catch (error) {
@@ -107,7 +109,7 @@ function ReplayLoadAttempt({ descriptor, auth, onRetry }: { descriptor: ReplayDe
   );
   return (
     <section aria-busy="true" aria-label="Loading recorded replay" className="space-y-4 rounded-card border border-line bg-surface p-4">
-      <p role="status" className="text-sm text-muted">Loading recorded frames: {state.loaded.toLocaleString("en-GB")} of {descriptor.frame_count.toLocaleString("en-GB")}. Playback starts paused when the trace has been checked.</p>
+      <p role="status" className="text-sm text-muted">Loading recorded frames: {state.loaded.toLocaleString("en-GB")} of {descriptor.frame_count.toLocaleString("en-GB")}. Playback starts paused after the first verified candles.</p>
       <div aria-hidden="true" className="h-80 rounded-panel bg-surface-2" />
       <div aria-hidden="true" className="grid grid-cols-2 gap-3 sm:grid-cols-4">{[0, 1, 2, 3].map((key) => <div key={key} className="h-20 rounded-panel bg-surface-2" />)}</div>
     </section>

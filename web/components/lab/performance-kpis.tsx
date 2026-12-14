@@ -40,10 +40,11 @@ function Tile({
       <p
         className={`tnum mt-0.5 truncate text-[17px] font-medium leading-6 tracking-[-0.01em] ${TONE_CLASS[tone]}`}
         title={value}
+        aria-label={value}
       >
         {value}
       </p>
-      <p className="mt-0.5 truncate text-[10px] leading-4 text-faint" title={detail}>
+      <p className="mt-0.5 break-words text-[10px] leading-4 text-faint" title={detail}>
         {detail}
       </p>
     </div>
@@ -56,12 +57,11 @@ function Tile({
  */
 export function PerformanceKpis({ run }: PerformanceKpisProps) {
   const metrics = run.run.result.metrics;
-  const liquidations = metrics.liquidation_count ?? null;
-  const funding = metrics.net_funding_usd ?? null;
   const start = run.run.result.initial_equity_usd;
 
   return (
-    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-line bg-line sm:grid-cols-3 2xl:grid-cols-7">
+    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-line bg-line sm:grid-cols-3 2xl:grid-cols-4">
+      <Tile label="Net PnL" value={run.run.result.net_pnl_usd === undefined ? "not recorded" : formatSignedUsd(run.run.result.net_pnl_usd)} detail={run.run.result.net_pnl_usd === undefined ? "legacy result; see trade PnL" : "persisted, after costs"} />
       <Tile
         label="Total return"
         value={formatPercent(metrics.total_return)}
@@ -102,30 +102,14 @@ export function PerformanceKpis({ run }: PerformanceKpisProps) {
         }
       />
       <Tile
-        label="Liquidations"
-        value={liquidations === null ? "n/a" : String(liquidations)}
-        detail={
-          liquidations === null
-            ? "not in this payload"
-            : liquidations === 0
-              ? "none in this run"
-              : "maintenance breached"
-        }
-        tone={liquidations === null ? "warn" : liquidations > 0 ? "liq" : "ink"}
+        label="Closed trades"
+        value={String(metrics.trade_count)}
+        detail="recorded by the engine"
       />
       <Tile
-        label="Net funding"
-        value={funding === null ? "n/a" : formatUsd(funding)}
-        detail={
-          funding === null
-            ? "not in this payload"
-            : funding > 0
-              ? "modelled borrow cost"
-              : funding < 0
-                ? "modelled borrow credit"
-                : "no accrual in this run"
-        }
-        tone={funding === null ? "warn" : funding > 0 ? "warn" : funding < 0 ? "pos" : "ink"}
+        label="Win rate"
+        value={metrics.win_rate === null ? "n/a" : formatPercent(metrics.win_rate)}
+        detail={metrics.trade_count === 0 ? "no closed trades" : "of closed trades"}
       />
     </div>
   );

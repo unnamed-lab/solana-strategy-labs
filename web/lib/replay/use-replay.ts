@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import type { ReplayData, ReplayEvent, ReplayFrame } from "@/lib/contract/replay";
 import { REDUCE_MOTION_KEY, usePreference } from "@/lib/prefs";
@@ -37,6 +37,7 @@ export interface ReplayControls {
 }
 
 export interface ReplayController extends ReplayControls {
+  extend: (next: ReplayIndex) => void;
   getSnapshot: () => ReplayState;
   getServerSnapshot: () => ReplayState;
   subscribe: (listener: () => void) => () => void;
@@ -55,6 +56,16 @@ export function createReplayController(index: ReplayIndex): ReplayController {
     for (const listener of listeners) listener();
   };
   return {
+    extend: (next) => {
+      if (next === index) return;
+      if (index.data?.descriptor !== next.data?.descriptor || !index.data?.buffering || next.frameCount < index.frameCount) {
+        state = createReplayState(next.frameCount);
+        index = next;
+        for (const listener of listeners) listener();
+      } else {
+        index = next;
+      }
+    },
     getSnapshot: () => state,
     getServerSnapshot: () => initial,
     subscribe: (listener) => {
@@ -214,7 +225,8 @@ export interface ReplayPlayback extends ReplayControls {
 /** Immutable data replacement resets paused; key the route by artifact_hash too. */
 export function useReplay(data: ReplayData | null): ReplayPlayback {
   const index = useMemo(() => createReplayIndex(data), [data]);
-  const controller = useMemo(() => createReplayController(index), [index]);
+  const [controller] = useState(() => createReplayController(index));
+  useLayoutEffect(() => { controller.extend(index); }, [controller, index]);
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getServerSnapshot);
   const [savedMotion] = usePreference(REDUCE_MOTION_KEY, "false");
   const systemMotion = useMediaQuery("(prefers-reduced-motion: reduce)");

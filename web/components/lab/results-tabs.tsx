@@ -32,11 +32,16 @@ export function ResultsTabs({
   universe,
 }: {
   data: LabRunResponse;
-  universe: UniverseDocument;
+  universe?: UniverseDocument;
 }) {
   const [active, setActive] = useState<TabId>("trades");
   const listRef = useRef<HTMLDivElement | null>(null);
   const baseId = useId();
+  const tabOrder = TAB_ORDER.filter((id) => {
+    if (id === "liquidations") return data.run.manifest.risk_config.market_mode === "margin";
+    if (id === "funding") return data.run.manifest.risk_config.market_mode === "margin" && (data.run.result.funding_accruals?.length ?? 0) > 0;
+    return true;
+  });
 
   const counts: Record<TabId, number | null> = {
     trades: data.run.result.trades.length,
@@ -48,12 +53,12 @@ export function ResultsTabs({
   };
 
   function move(direction: 1 | -1) {
-    const index = TAB_ORDER.indexOf(active);
-    const next = TAB_ORDER[(index + direction + TAB_ORDER.length) % TAB_ORDER.length];
+    const index = tabOrder.indexOf(active);
+    const next = tabOrder[(index + direction + tabOrder.length) % tabOrder.length];
     if (next === undefined) return;
     setActive(next);
     const buttons = listRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-    buttons?.[TAB_ORDER.indexOf(next)]?.focus();
+    buttons?.[tabOrder.indexOf(next)]?.focus();
   }
 
   return (
@@ -73,14 +78,16 @@ export function ResultsTabs({
               move(-1);
             } else if (event.key === "Home") {
               event.preventDefault();
-              setActive(TAB_ORDER[0] ?? "trades");
+              setActive(tabOrder[0] ?? "trades");
+              listRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[0]?.focus();
             } else if (event.key === "End") {
               event.preventDefault();
-              setActive(TAB_ORDER[TAB_ORDER.length - 1] ?? "trades");
+              setActive(tabOrder[tabOrder.length - 1] ?? "trades");
+              listRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[tabOrder.length - 1]?.focus();
             }
           }}
         >
-          {TAB_ORDER.map((id) => {
+          {tabOrder.map((id) => {
             const selected = id === active;
             const count = counts[id];
             return (
@@ -90,11 +97,11 @@ export function ResultsTabs({
                 role="tab"
                 id={`${baseId}-tab-${id}`}
                 aria-selected={selected}
-                aria-controls={`${baseId}-panel-${id}`}
+                aria-controls={selected ? `${baseId}-panel-${id}` : undefined}
                 tabIndex={selected ? 0 : -1}
                 onClick={() => setActive(id)}
                 className={[
-                  "inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-colors",
+                  "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent",
                   selected ? "bg-surface-3 text-ink" : "text-muted hover:bg-surface-2 hover:text-ink",
                 ].join(" ")}
               >
@@ -120,7 +127,7 @@ export function ResultsTabs({
         {active === "trades" ? (
           <>
             <OutcomesHistogram trades={data.run.result.trades} />
-            <TradesTable trades={data.run.result.trades} pools={universe.pools} />
+             <TradesTable trades={data.run.result.trades} pools={universe?.pools ?? []} />
           </>
         ) : null}
 

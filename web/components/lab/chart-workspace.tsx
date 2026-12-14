@@ -439,7 +439,7 @@ export function ChartWorkspace({
                             <span className="min-w-0 flex-1 text-ink">
                               #{index + 1} {trade.side === "long" ? "Long" : "Short"}
                             </span>
-                            <span className="text-[10px] text-faint">
+                            <span className="tnum text-[10px] text-faint">
                               {formatShortTimestamp(trade.exit_ts)}
                             </span>
                             <span

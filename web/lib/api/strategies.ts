@@ -20,6 +20,11 @@ export class SavedStrategyApiError extends Error {
 let csrfToken: string | null = null;
 let csrfRequest: Promise<string> | null = null;
 
+/** Matches the backend's maximum `limit`, so a full page means "ask again". */
+const SAVED_STRATEGY_PAGE_SIZE = 100;
+/** Backend stores at most 100 drafts per owner; the cap only guards a runaway loop. */
+const SAVED_STRATEGY_MAX_PAGES = 10;
+
 async function requestJson<T>(url: string, schema: { safeParse(value: unknown): { success: true; data: T } | { success: false } }, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
@@ -30,6 +35,14 @@ async function requestJson<T>(url: string, schema: { safeParse(value: unknown): 
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const parsed = ApiErrorSchema.safeParse(body);
+    const code = parsed.success ? parsed.data.error.code : null;
+    if (code === "origin_refused") {
+      throw new SavedStrategyApiError("This workspace address is not approved for saved strategies or runs. Open the configured app address or ask the administrator to check the web origin.", response.status);
+    }
+    if (code === "csrf_refused") {
+      csrfToken = null;
+      throw new SavedStrategyApiError("Your session changed. Check that you are in the right workspace, then retry to refresh the session.", response.status);
+    }
     throw new SavedStrategyApiError(
       parsed.success ? parsed.data.error.message : "Saved strategies could not be read. Retry in a moment.",
       response.status,
@@ -42,7 +55,24 @@ async function requestJson<T>(url: string, schema: { safeParse(value: unknown): 
 
 export async function listSavedStrategies(): Promise<SavedStrategy[]> {
   await getCsrfToken();
-  return (await requestJson("/api/strategies", SavedStrategiesSchema)).strategies;
+  /*
+   * The backend pages drafts at 100 per request and stores at most 100 per
+   * owner, but the route defaults to 50, so ask for the ceiling and keep
+   * paging until a short page proves the list is complete.
+   */
+  const collected = new Map<string, SavedStrategy>();
+  for (let page = 0; page < SAVED_STRATEGY_MAX_PAGES; page += 1) {
+    const query = new URLSearchParams({
+      limit: String(SAVED_STRATEGY_PAGE_SIZE),
+      offset: String(page * SAVED_STRATEGY_PAGE_SIZE),
+    });
+    const { strategies } = await requestJson(`/api/strategies?${query.toString()}`, SavedStrategiesSchema);
+    const previous = collected.size;
+    for (const strategy of strategies) collected.set(strategy.id, strategy);
+    if (strategies.length < SAVED_STRATEGY_PAGE_SIZE) return [...collected.values()];
+    if (collected.size === previous) break;
+  }
+  throw new SavedStrategyApiError("Could not verify the full list of saved strategies. Retry the read.", 502);
 }
 
 export async function createSavedStrategy(document: Strategy, builder?: Record<string, unknown>): Promise<SavedStrategy> {

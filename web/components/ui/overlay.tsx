@@ -109,7 +109,7 @@ function Frame({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="grid size-8 shrink-0 place-items-center rounded-md text-faint hover:bg-surface-3 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+            className="grid size-11 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-3 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
           >
             <HugeiconsIcon icon={Cancel01Icon} size={16} />
           </button>
@@ -132,7 +132,7 @@ export function Dialog({
   description,
   children,
   footer,
-  widthClass = "w-[min(94vw,560px)]",
+  widthClass = "w-[min(94vw,var(--dialog-width))]",
 }: OverlayProps) {
   return (
     <Frame

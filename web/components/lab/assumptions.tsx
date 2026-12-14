@@ -13,12 +13,11 @@ import {
 
 import { DataRow } from "@/components/ui/primitives";
 
-export function Assumptions({ data, universe }: { data: LabRunResponse; universe: UniverseDocument }) {
+export function Assumptions({ data }: { data: LabRunResponse; universe?: UniverseDocument }) {
   const { manifest, result } = data.run;
   const risk = manifest.risk_config;
   const costs = manifest.cost_model;
   const metrics = result.metrics;
-  const activity = universe.activity;
   const poolCount = Object.keys(manifest.candle_hashes).length;
   const effective = metrics.max_leverage_used ?? null;
 
@@ -52,21 +51,22 @@ export function Assumptions({ data, universe }: { data: LabRunResponse; universe
           label="Order cap"
           value={`${formatPercentPoints(costs.max_participation * 100, 0)} of the bar`}
         />
-        <DataRow label="Borrow" value={`${formatNumber(risk.borrow_rate_bps_per_day, 1)} bps per day`} />
+        <DataRow label="Modelled borrow" value={risk.market_mode === "margin" ? `${formatNumber(risk.borrow_rate_bps_per_day, 1)} bps per day` : "Not applicable to spot"} />
+        <DataRow label="Borrow paid" value={risk.market_mode === "margin" ? `$${formatNumber(metrics.financing_usd, 2)}` : "Not applicable to spot"} />
         <DataRow
           label="Maintenance"
-          value={`${formatPercentPoints(risk.maintenance_margin_pct, 1)} of gross`}
+          value={risk.market_mode === "margin" ? `${formatPercentPoints(risk.maintenance_margin_pct, 1)} of gross` : "Not applicable to spot"}
         />
-        <DataRow label="Liquidation fee" value={`${formatNumber(risk.liquidation_fee_bps, 0)} bps`} />
+        <DataRow label="Modelled liquidation fee" value={risk.market_mode === "margin" ? `${formatNumber(risk.liquidation_fee_bps, 0)} bps` : "Not applicable to spot"} />
         <DataRow
-          label="Dead-pool haircut"
-          value={`${formatPercentPoints(costs.dead_pool_haircut * 100, 0)}`}
+          label={manifest.validation.terminal_policy ? "Window-end policy" : "Legacy pool-end haircut"}
+          value={manifest.validation.terminal_policy ? "Last close mark, no sale" : formatPercentPoints(costs.dead_pool_haircut * 100, 0)}
         />
         <DataRow
           label="Funding, modelled"
           value={
             fundingRate === null
-              ? "no accrual in this run"
+              ? "Not modelled; pool OHLCV has no venue funding"
               : `${formatRate(fundingRate)} per ${formatNumber(fundingInterval ?? 8, 0)}h`
           }
         />
@@ -76,32 +76,19 @@ export function Assumptions({ data, universe }: { data: LabRunResponse; universe
         <p className="pb-1 text-[10px] font-medium uppercase tracking-[0.08em] text-faint">
           Provenance
         </p>
-        <DataRow label="Pools in this run" value={`${poolCount} of ${universe.pools.length} seeded`} />
-        <DataRow
-          label="Universe"
-          value={
-            activity === undefined
-              ? `${universe.pools.length} pools`
-              : `${activity.alive} alive, ${activity.dead} dead`
-          }
-        />
-        <DataRow
-          label="Dead while open"
-          value={activity === undefined ? "not reported" : String(activity.dead_while_open)}
-          tone={activity !== undefined && activity.dead_while_open > 0 ? "warn" : undefined}
-        />
+        <DataRow label="Pools in this run" value={String(poolCount)} />
+        <DataRow label="Frozen universe hash" value={shortHash(manifest.universe_hash)} />
+        <DataRow label="Pool-ended forced exits" value={String(metrics.forced_exit_count)} />
         <DataRow label="Engine version" value={result.engine_version} />
         <DataRow label="Base timeframe" value={result.base_timeframe} />
         <DataRow label="Result hash" value={shortHash(result.result_hash)} />
-        <DataRow label="Manifest hash" value={shortHash(manifest.strategy_hash)} />
+        <DataRow label="Strategy hash" value={shortHash(manifest.strategy_hash)} />
       </dl>
 
       <p className="col-span-full border-t border-line pt-2 text-[10px] leading-4 text-faint">
-        Every field here is hashed into the run manifest, so a re-run cannot silently change the
-        account or cost model. The seeded universe holds {universe.pools.length} pools and keeps the
-        dead ones in on purpose. This stored run executed on{" "}
-        {poolCount === 1 ? "one pool" : `${poolCount} pools`}; a portfolio run over the whole universe
-        is listed in <span className="font-mono">BACKEND-REQUESTS.md</span>.
+        Assumptions come from this run&apos;s stored manifest, not the current research selection.
+        Margin borrow and liquidation are synthetic account assumptions, not venue events.
+        No current universe activity is substituted for historical run evidence.
       </p>
     </div>
   );
