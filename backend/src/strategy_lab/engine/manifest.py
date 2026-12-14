@@ -98,6 +98,9 @@ def hash_document(document: dict[str, Any]) -> str:
 
 def cost_model_document(costs: CostModel) -> dict[str, Any]:
     document = asdict(costs)
+    # Preserve ordinary cost documents, their hashes and the API's allowed input keys.
+    if costs.cpmm_impact_multiplier == 1.0:
+        del document["cpmm_impact_multiplier"]
     document["slippage_model"] = costs.slippage_model.value
     return document
 

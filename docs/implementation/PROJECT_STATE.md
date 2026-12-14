@@ -1,6 +1,6 @@
 # Strategy Lab: current state
 
-**Last verified update:** 2026-12-13 · [Ledger](TASK_LEDGER.md) · [Session log](SESSION_LOG.md)
+**Last verified update:** 2026-12-14 · [Ledger](TASK_LEDGER.md) · [Session log](SESSION_LOG.md)
 
 ## Status and branch
 
@@ -8,13 +8,13 @@ Simulation-only historical research. **Release on hold.** Local branch `feat/coi
 
 ## Milestone and tasks
 
-- **Current milestone:** historical execution integrity and reproducible cost reporting (roadmap M3/M5). Six workspace pages use the Python simulation and stored evidence. Paper is experimental; the restricted API excludes the router.
-- **Last completed:** recovered project records and checked the existing timestamp split, delayed halt and deferred liquidation regressions in the working tree. See FIN-01 to FIN-03 for limits.
-- **In progress:** FIN-04. The 2x constant-product pool (CPMM) stress row understates slippage. A fixed $500 order against $100,000 liquidity produced 105 then 110 basis points instead of 105 then 210.
+- **Current milestone:** execution and persistence integrity. Paper is experimental; the restricted API excludes the router.
+- **Last completed:** FIN-04 after ENG-001 (`970371e`). New CPMM stress reports scale both base and impact: the fixed $500 example now costs 105 then 210 bps. Legacy reproduction keeps the original method. See the log for Git versus local pricing paths.
+- **In progress:** PAPER-001. Two failing SQLite forward-session tests block the combined check.
 
 ## Blockers and known checks
 
-- `pnpm check` stopped at Ruff formatting of `backend/src/strategy_lab/engine/runstore.py` and `backend/src/strategy_lab/store.py` (mixed line endings in inherited edits). Standalone web typecheck and 233 targeted backend tests passed. No full build result for this checkout yet.
+- `pnpm check`: formatting and mypy passed, 1,903 Python tests passed and two failed in `test_paper_forward.py`. The rollback preflight admitted a competing writer and a history mutation was accepted. Web typecheck, focused contract tests and changed-file lint passed separately. Full build unverified.
 - Prior public-evaluation notes list 12 SQLite browser failures. Re-run in an isolated cache-only sandbox. Hosted access, TLS, restore, ingress and approved feed budget are outstanding. No public cutover.
 - Prior work has mixed ownership and is not a reproducible Git snapshot (ENG-002). Keep release and clean-checkout evidence separate from working-tree checks.
 
@@ -24,7 +24,7 @@ Open: forward feed and worker lifetime on immutable hosted history, legacy owner
 
 ## Exact next action
 
-FIN-04: pin the failed 2x check in `backend/tests/test_sensitivity.py`, then exercise sales, covers and immutable stored runs. Follow `backend/src/strategy_lab/engine/{costs,sensitivity,runner,reproduce}.py` and `web/lib/contract/manifest.ts`.
+Run `.venv/Scripts/python.exe -m pytest backend/tests/test_paper_forward.py -k "rollback or duplicate_fill" -o addopts= -q` on temporary SQLite files. Inspect `paper_schema.py` transaction boundaries and `store.py` connection settings, including `initialise=False`. Keep PostgreSQL verification separate.
 
 ## References
 

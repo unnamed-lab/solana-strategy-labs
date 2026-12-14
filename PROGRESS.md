@@ -1,6 +1,6 @@
 # Progress
 
-Updated 7 Dec 2026. A fresh session should be able to resume from this file alone.
+Historical notes. Resume from [current state](docs/implementation/PROJECT_STATE.md), [task ledger](docs/implementation/TASK_LEDGER.md) and [session log](docs/implementation/SESSION_LOG.md). These supersede older next actions, gate results and commit instructions below.
 
 ## State
 

@@ -5,6 +5,16 @@ payload is a zod schema in this folder, and every call in `lib/api/client.ts`
 parses a response through one of them. A backend rename should fail a test, not
 render as `undefined`.
 
+## Cost sensitivity
+
+Read `manifest.validation.cost_sensitivity.version` with the recorded slippage
+model. For `cpmmLiquidity`, version 2 scales both base slippage and reserve
+impact. Older reports (missing version or 1) scaled base slippage alone.
+`volumeParticipation` is unchanged. Unknown versions fail validation.
+`cost_model.cpmm_impact_multiplier` is optional stored evidence for an already
+scaled baseline. Ordinary baselines omit it. Run and paper creation reject it
+as an override. The scenario multipliers and rows remain in `result.cost_sensitivity`.
+
 ## Rules
 
 - **The strategy document is camelCase. Everything else is snake_case.** The DSL

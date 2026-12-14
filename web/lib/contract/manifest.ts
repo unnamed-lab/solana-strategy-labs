@@ -76,6 +76,7 @@ export const CostModelDocumentSchema = z.strictObject({
   slippage_model: SlippageModelSchema,
   base_slippage_bps: NonNegativeNum.max(10_000),
   impact_bps: NonNegativeNum.max(100_000),
+  cpmm_impact_multiplier: PositiveNum.optional(),
   max_participation: FractionNum,
   liquidity_usd: PositiveNum.nullable(),
   dead_pool_haircut: FractionNum,
@@ -113,6 +114,7 @@ export const ValidationDocumentSchema = z.strictObject({
   }),
   cost_sensitivity: z.strictObject({
     multipliers: z.array(PositiveNum),
+    version: z.union([z.literal(1), z.literal(2)]).optional(),
   }),
 });
 export type ValidationDocument = z.infer<typeof ValidationDocumentSchema>;

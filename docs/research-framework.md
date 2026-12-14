@@ -590,9 +590,16 @@ Implementation notes, landed 5 Dec:
   and both slippage components. The participation cap, a liquidity snapshot and the
   dead-pool haircut are copied unchanged, because they decide which orders exist rather
   than what those orders cost.
-- Rows are stored in the payload and the manifest's `validation` document, and `reproduce`
-  recomputes them. The 1x row's hash must equal the run's own `result_hash()`; if it does
-  not, the engine is nondeterministic and the table is not the problem.
+- Rows are stored in the result. The hashed manifest records the multipliers and,
+  for new `cpmmLiquidity` reports, `validation.cost_sensitivity.version = 2`.
+  The 1x row must have the original result hash. Version 2 scales the adverse
+  move after pricing each buy, sale or cover against the original liquidity.
+  For example, 5 bps base plus 100 bps impact becomes 210 bps at 2x. Fixed
+  inputs isolate the quote change. A whole rerun can resize or refuse trades,
+  so total slippage need not double. Borrow and liquidation rates do not scale.
+- `reproduce` checks both the schedule and table. An empty schedule requests no
+  scenarios. Unversioned or version 1 CPMM tables retain their original impact
+  and get a legacy notice. Create a new run for corrected stress figures.
 - The default multipliers are 1 and 2, so a run costs three engine passes including its
   own. That is affordable offline and keeps the stored table checkable rather than
   decorative.

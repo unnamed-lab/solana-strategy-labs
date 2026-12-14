@@ -21,7 +21,7 @@ from itertools import pairwise
 from typing import TYPE_CHECKING, Any
 
 from strategy_lab.engine.allocate import AllocationConfig
-from strategy_lab.engine.costs import CostModel
+from strategy_lab.engine.costs import CostModel, SlippageModel
 from strategy_lab.engine.loop import (
     ENGINE_VERSION,
     BacktestConfig,
@@ -36,6 +36,7 @@ from strategy_lab.engine.report import result_payload
 from strategy_lab.engine.runstore import RunStore
 from strategy_lab.engine.sensitivity import (
     DEFAULT_MULTIPLIERS,
+    SENSITIVITY_VERSION,
     CostSensitivityRow,
     cost_sensitivity,
     sensitivity_document,
@@ -311,7 +312,14 @@ def _record(
         validation={
             "candles": quality,
             "splits": split.document(),
-            "cost_sensitivity": {"multipliers": [row.multiplier for row in rows]},
+            "cost_sensitivity": {
+                "multipliers": [row.multiplier for row in rows],
+                **(
+                    {"version": SENSITIVITY_VERSION}
+                    if costs.slippage_model is SlippageModel.CPMM_LIQUIDITY
+                    else {}
+                ),
+            },
             **({"datasets": datasets} if datasets is not None else {}),
         },
         api_calls=api_calls,

@@ -13,12 +13,13 @@ replay that reproduces the hash but not the table has still drifted.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 from strategy_lab.engine.allocate import AllocationConfig
-from strategy_lab.engine.costs import CostModel
+from strategy_lab.engine.costs import CostModel, SlippageModel
 from strategy_lab.engine.loop import (
     BacktestConfig,
     BacktestResult,
@@ -36,7 +37,7 @@ from strategy_lab.engine.manifest import (
 from strategy_lab.engine.report import result_payload
 from strategy_lab.engine.runstore import RunStore
 from strategy_lab.engine.sensitivity import (
-    DEFAULT_MULTIPLIERS,
+    SENSITIVITY_VERSION,
     CostSensitivityRow,
     cost_sensitivity,
     sensitivity_document,
@@ -109,6 +110,7 @@ def reproduce_run(
         )
 
     try:
+        version, multipliers = _sensitivity_settings(manifest.validation, stored.result)
         strategy = Strategy.model_validate_json(manifest.strategy)
         risk = risk_config_from_document(manifest.risk_config)
         costs = cost_model_from_document(manifest.cost_model)
@@ -193,7 +195,8 @@ def reproduce_run(
         stored.result,
         fresh,
         split=_split_config(manifest.validation),
-        multipliers=_multipliers(manifest.validation),
+        multipliers=multipliers,
+        sensitivity_version=version,
         replay=replay,
         costs=costs,
     )
@@ -231,12 +234,15 @@ def reproduce_run(
             message="The result is identical but its risk event log is not",
             first_divergence=events_divergence,
         )
+    message = f"Reproduced exactly from cache, hash {stored_hash[:12]}"
+    if version == 1 and multipliers and costs.slippage_model is SlippageModel.CPMM_LIQUIDITY:
+        message += ". The legacy cost sensitivity table did not scale CPMM impact."
     return ReproduceReport(
         ok=True,
         run_id=run_id,
         stored_hash=stored_hash,
         recomputed_hash=recomputed,
-        message=f"Reproduced exactly from cache, hash {stored_hash[:12]}",
+        message=message,
     )
 
 
@@ -290,11 +296,25 @@ def _split_config(validation: dict[str, Any]) -> SplitConfig | None:
     return None
 
 
-def _multipliers(validation: dict[str, Any]) -> tuple[float, ...] | None:
+def _sensitivity_settings(
+    validation: dict[str, Any], result: dict[str, Any]
+) -> tuple[int, tuple[float, ...] | None]:
+    # Reports predating sensitivity have neither key. An empty list explicitly opts out.
+    if "cost_sensitivity" not in validation and "cost_sensitivity" not in result:
+        return 1, None
     document = validation.get("cost_sensitivity")
-    if isinstance(document, dict) and isinstance(document.get("multipliers"), list):
-        return tuple(float(value) for value in document["multipliers"])
-    return None
+    if not isinstance(document, dict) or "cost_sensitivity" not in result:
+        raise ManifestError("Incomplete cost sensitivity evidence")
+    version = document.get("version", 1)
+    if type(version) is not int or version not in (1, SENSITIVITY_VERSION):
+        raise ManifestError("Unsupported cost sensitivity version")
+    values = document.get("multipliers")
+    if not isinstance(values, list) or any(
+        type(value) not in (int, float) or value <= 0 or not math.isfinite(value)
+        for value in values
+    ):
+        raise ManifestError("Invalid cost sensitivity multipliers")
+    return version, tuple(values)
 
 
 def _check_extras(
@@ -303,6 +323,7 @@ def _check_extras(
     *,
     split: SplitConfig | None,
     multipliers: tuple[float, ...] | None,
+    sensitivity_version: int,
     replay: Callable[[CostModel], BacktestResult],
     costs: CostModel,
 ) -> str | None:
@@ -316,10 +337,10 @@ def _check_extras(
         actual = split_report(fresh, split)
         if expected != actual:
             return _document_divergence("splits", expected, actual)
-    if "cost_sensitivity" in stored and multipliers is not None:
+    if multipliers is not None:
         expected = stored["cost_sensitivity"]
         rows: tuple[CostSensitivityRow, ...] = cost_sensitivity(
-            replay, costs, multipliers if multipliers else DEFAULT_MULTIPLIERS
+            replay, costs, multipliers, version=sensitivity_version
         )
         actual = sensitivity_document(rows)
         if expected != actual:

@@ -58,6 +58,9 @@ export const SplitRequestSchema = z
   );
 export type SplitRequest = z.infer<typeof SplitRequestSchema>;
 
+// A compounded baseline can appear in stored evidence, never as a request override.
+const CostInputSchema = CostModelDocumentSchema.omit({ cpmm_impact_multiplier: true });
+
 export const CreateRunRequestSchema = z
   .strictObject({
     strategy: StrategySchema,
@@ -69,7 +72,7 @@ export const CreateRunRequestSchema = z
     pool_ids: z.array(z.string().min(1)).min(1).optional(),
     initial_equity_usd: PositiveNum.default(10_000),
     risk: RiskConfigDocumentSchema.optional(),
-    costs: CostModelDocumentSchema.optional(),
+    costs: CostInputSchema.optional(),
     split: SplitRequestSchema.optional(),
     label: z.string().max(120).optional(),
     dataset: DatasetWindowSchema.optional(),
@@ -163,7 +166,7 @@ export const PaperCreateRequestSchema = z.strictObject({
   pool_ids: z.array(z.string().min(1)).min(1).max(10).optional(),
   initial_equity_usd: PositiveNum.default(10_000),
   risk: RiskConfigDocumentSchema.optional(),
-  costs: CostModelDocumentSchema.optional(),
+  costs: CostInputSchema.optional(),
 });
 export type PaperCreateRequest = z.infer<typeof PaperCreateRequestSchema>;
 

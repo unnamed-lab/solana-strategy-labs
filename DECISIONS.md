@@ -1,5 +1,9 @@
 # Decisions
 
+## FIN-04: CPMM cost sensitivity, 14 December 2026
+
+- Version the derived table in `validation.cost_sensitivity`, not the baseline engine. Method 2 stresses the adverse price move at fixed reserves. Changing liquidity would also change participation and, for a fixed quantity, the shape of the order's price curve. Reproduce unversioned CPMM reports with the original method and a legacy notice. No backfill.
+
 One line each. A new dependency or a changed assumption gets an entry here the
 day it happens.
 

@@ -53,6 +53,7 @@ class CostModel:
     max_participation: float = 0.05
     liquidity_usd: float | None = None
     dead_pool_haircut: float = 0.0
+    cpmm_impact_multiplier: float = 1.0
 
     def __post_init__(self) -> None:
         _require_finite(self)
@@ -62,6 +63,8 @@ class CostModel:
             raise ValueError("network_fee_usd cannot be negative")
         if self.base_slippage_bps < 0 or self.impact_bps < 0:
             raise ValueError("slippage components cannot be negative")
+        if isinstance(self.cpmm_impact_multiplier, bool) or self.cpmm_impact_multiplier <= 0:
+            raise ValueError("CPMM impact multiplier must be positive")
         if not 0 < self.max_participation <= 1:
             raise ValueError("max_participation must be a fraction between 0 and 1")
         if not 0 <= self.dead_pool_haircut < 1:
@@ -86,6 +89,11 @@ class CostModel:
             network_fee_usd=self.network_fee_usd * multiplier,
             base_slippage_bps=self.base_slippage_bps * multiplier,
             impact_bps=self.impact_bps * multiplier,
+            cpmm_impact_multiplier=(
+                self.cpmm_impact_multiplier * multiplier
+                if self.slippage_model is SlippageModel.CPMM_LIQUIDITY
+                else 1.0
+            ),
         )
 
     def participation(self, notional_usd: float, bar_volume_usd: float) -> float:
@@ -102,11 +110,16 @@ class CostModel:
             return self.liquidity_usd
         return bar_volume_usd
 
+    def _cpmm_slippage_bps(self, impact_bps: float) -> float:
+        # Stress the adverse move after pricing the order against unchanged reserves.
+        # The base charge has already been scaled; impact_bps on the model is volume-only.
+        return self.base_slippage_bps + self.cpmm_impact_multiplier * impact_bps
+
     def _impact_bps(self, share: float) -> float:
         if self.slippage_model is SlippageModel.CPMM_LIQUIDITY:
             # An x*y=k pool moves the price by about twice the order's share of
             # the pool, so a 0.5% order costs roughly 1%.
-            return self.base_slippage_bps + 20_000.0 * share
+            return self._cpmm_slippage_bps(20_000.0 * share)
         return self.base_slippage_bps + self.impact_bps * share
 
     def entry_capacity_usd(self, bar_volume_usd: float) -> float:
@@ -164,7 +177,10 @@ class CostModel:
         return open_price * (1 + self.entry_slippage_bps(notional_usd, bar_volume_usd) / 10_000)
 
     def sell_price(self, open_price: float, notional_usd: float, bar_volume_usd: float) -> float:
-        return open_price * (1 - self.exit_slippage_bps(notional_usd, bar_volume_usd) / 10_000)
+        bps = self.exit_slippage_bps(notional_usd, bar_volume_usd)
+        if self.cpmm_impact_multiplier != 1.0 and not 0 <= bps < 10_000:
+            raise OrderRejected("stressed CPMM impact leaves no positive sale price")
+        return open_price * (1 - bps / 10_000)
 
     def cover_price(self, open_price: float, notional_usd: float, bar_volume_usd: float) -> float:
         """The price paid to close a short.
