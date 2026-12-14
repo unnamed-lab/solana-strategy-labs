@@ -21,6 +21,7 @@ from typing import Any, Protocol
 from strategy_lab.engine.allocate import AllocationConfig
 from strategy_lab.engine.costs import CostModel, SlippageModel
 from strategy_lab.engine.loop import (
+    ENGINE_VERSION,
     BacktestConfig,
     BacktestResult,
     PoolSpec,
@@ -28,6 +29,8 @@ from strategy_lab.engine.loop import (
     run_portfolio,
 )
 from strategy_lab.engine.manifest import (
+    EXECUTION_MODEL,
+    TERMINAL_POLICY,
     ManifestError,
     cost_model_from_document,
     hash_document,
@@ -42,7 +45,7 @@ from strategy_lab.engine.sensitivity import (
     cost_sensitivity,
     sensitivity_document,
 )
-from strategy_lab.engine.splits import SplitConfig, split_report
+from strategy_lab.engine.splits import SPLIT_REPORT_VERSION, SplitConfig, split_report
 from strategy_lab.ingest.client import candle_checksum
 from strategy_lab.ingest.models import Candle, Timeframe
 from strategy_lab.strategy.schema import Strategy
@@ -108,6 +111,22 @@ def reproduce_run(
             "changed after the run. Nothing was recomputed.",
             divergence=f"payload hash {stored_payload_hash} -> manifest {stored_hash}",
         )
+
+    if manifest.engine_version != ENGINE_VERSION:
+        return refuse(
+            f"Stored engine {manifest.engine_version} is not supported by engine "
+            f"{ENGINE_VERSION}. The original run was not changed; use its original "
+            "engine build to reproduce it, or create a new run."
+        )
+
+    if (
+        manifest.validation.get("execution_model") != EXECUTION_MODEL
+        or manifest.validation.get("terminal_policy") != TERMINAL_POLICY
+    ):
+        return refuse("Unsupported execution or terminal policy. Nothing was recomputed.")
+    report_version = manifest.validation.get("split_report_version", 1)
+    if type(report_version) is not int or report_version not in (1, 2, SPLIT_REPORT_VERSION):
+        return refuse("The stored split report version is unsupported. Nothing was recomputed.")
 
     try:
         version, multipliers = _sensitivity_settings(manifest.validation, stored.result)
@@ -199,6 +218,7 @@ def reproduce_run(
         sensitivity_version=version,
         replay=replay,
         costs=costs,
+        split_version=SPLIT_REPORT_VERSION if report_version >= 3 else 2,
     )
     if extras_divergence is not None:
         return ReproduceReport(
@@ -206,7 +226,13 @@ def reproduce_run(
             run_id=run_id,
             stored_hash=stored_hash,
             recomputed_hash=recomputed,
-            message="The result is identical but its derived tables are not",
+            message=(
+                "The result is identical but its legacy split report differs from corrected "
+                "timestamp attribution. The stored run was not changed; create a new run "
+                "for a corrected report."
+                if report_version == 1 and extras_divergence.startswith("splits")
+                else "The result is identical but its derived tables are not"
+            ),
             first_divergence=extras_divergence,
         )
 
@@ -326,6 +352,7 @@ def _check_extras(
     sensitivity_version: int,
     replay: Callable[[CostModel], BacktestResult],
     costs: CostModel,
+    split_version: int = SPLIT_REPORT_VERSION,
 ) -> str | None:
     """Compare the derived tables only when the stored run claims to have them.
 
@@ -334,7 +361,7 @@ def _check_extras(
     """
     if "splits" in stored and split is not None:
         expected = stored["splits"]
-        actual = split_report(fresh, split)
+        actual = split_report(fresh, split, version=split_version)
         if expected != actual:
             return _document_divergence("splits", expected, actual)
     if multipliers is not None:
