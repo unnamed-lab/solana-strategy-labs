@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Pip, concept sketch 01</title>
+<style>
+  @font-face { font-family: Onest; src: url('../project/assets/fonts/OnestVF.woff2') format('woff2'); font-weight: 100 900; }
+  @font-face { font-family: Geist; src: url('../project/assets/fonts/GeistVF.woff2') format('woff2'); font-weight: 100 900; }
+  @font-face { font-family: 'Geist Mono'; src: url('../project/assets/fonts/GeistMonoVF.woff2') format('woff2'); font-weight: 100 900; }
+
+  :root {
+    --bg: #04120d;
+    --panel: #081a12;
+    --stage: #071510;
+    --line: rgba(255,255,255,.075);
+    --ink: #eaf2ec;
+    --muted: #7f968a;
+    --lime: #a9ef4a;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); }
+  body { font-family: Geist, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+
+  .sheet {
+    width: 1680px;
+    height: 1304px;
+    padding: 50px 56px 44px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    overflow: hidden;
+    background: radial-gradient(1200px 520px at 18% -10%, rgba(169,239,74,.055), transparent 70%), var(--bg);
+  }
+
+  header { display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; }
+
+  h1 {
+    font-family: Onest, sans-serif;
+    font-size: 52px; font-weight: 560; letter-spacing: -0.022em;
+    margin: 0; line-height: 1;
+  }
+  h1 .num {
+    font-family: 'Geist Mono', monospace; font-size: 14px; font-weight: 450;
+    color: var(--lime); vertical-align: super; margin-left: 8px;
+  }
+  .lede { margin: 13px 0 0; font-size: 20px; line-height: 1.4; color: #b9cbbd; max-width: 1180px; }
+  .meta {
+    font-family: 'Geist Mono', monospace; font-size: 13px; color: var(--muted);
+    text-align: right; line-height: 1.7; white-space: nowrap;
+  }
+
+  .row { display: grid; gap: 18px; }
+  .row-1 { grid-template-columns: 452px 1fr 366px; height: 366px; }
+  .row-2 { grid-template-columns: 1fr 452px; height: 250px; }
+
+  .panel {
+    position: relative;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 20px 22px;
+    overflow: hidden;
+  }
+  .tag { font-family: 'Geist Mono', monospace; font-size: 12.5px; color: var(--muted); margin: 0 0 3px; }
+  .panel h2 {
+    font-family: Onest, sans-serif; font-size: 19px; font-weight: 540;
+    letter-spacing: -0.01em; margin: 0 0 14px;
+  }
+
+  /* source */
+  .srcMark { display: flex; align-items: center; gap: 24px; }
+  .srcMark img { width: 88px; height: 88px; }
+  .lobeList { display: flex; flex-direction: column; gap: 9px; font-family: 'Geist Mono', monospace; font-size: 12.5px; color: #c3d4c7; }
+  .lobeList span { display: flex; align-items: center; gap: 8px; }
+  .chip { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+  .arrowNote { margin: 16px 0 0; font-size: 14px; line-height: 1.55; color: #a9bcae; }
+  .arrowNote b { color: var(--ink); font-weight: 520; }
+
+  .smallTest {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    align-items: flex-end;
+    gap: 18px;
+  }
+  .smallTest .stLabel { font-family: 'Geist Mono', monospace; font-size: 10.5px; color: var(--muted); line-height: 1.5; padding-bottom: 14px; white-space: nowrap; }
+  .smallTest figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .smallTest figcaption { font-family: 'Geist Mono', monospace; font-size: 10px; color: #4e6757; }
+
+  /* front */
+  .front { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-left: 24px; }
+  .frontStage {
+    position: relative; width: 206px; height: 206px;
+    display: grid; place-items: center;
+    background: var(--stage); border: 1px solid var(--line); border-radius: 14px;
+  }
+  .bigStage {
+    position: relative; width: 260px; height: 260px;
+    display: grid; place-items: center;
+    background: var(--stage); border: 1px solid var(--line); border-radius: 14px;
+  }
+  .cap {
+    position: absolute; bottom: 8px; left: 0; right: 0; text-align: center;
+    font-family: 'Geist Mono', monospace; font-size: 11.5px; color: var(--muted);
+  }
+  .dims { font-family: 'Geist Mono', monospace; font-size: 12.5px; line-height: 2; color: #c3d4c7; white-space: nowrap; }
+  .dims b { color: var(--lime); font-weight: 500; }
+  .dims i { font-style: normal; color: var(--muted); }
+
+  /* motion */
+  .spec { display: flex; flex-direction: column; gap: 9px; font-size: 13px; line-height: 1.4; color: #b9cbbd; }
+  .spec div { display: grid; grid-template-columns: 74px 1fr; gap: 10px; }
+  .spec span:first-child { font-family: 'Geist Mono', monospace; font-size: 11.5px; color: var(--muted); padding-top: 2px; }
+
+  /* states */
+  .states { padding: 18px 22px 14px; }
+  .stateRow { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; height: 156px; }
+  .cell { display: flex; flex-direction: column; gap: 6px; }
+  .cellStage {
+    position: relative; flex: 1;
+    display: grid; place-items: center;
+    background: var(--stage); border: 1px solid var(--line); border-radius: 12px;
+  }
+  .cellStage .dot { position: absolute; top: 8px; left: 10px; font-family: 'Geist Mono', monospace; font-size: 11px; color: #4e6757; }
+  .cellName { font-family: Onest, sans-serif; font-size: 15px; font-weight: 500; }
+  .cellNote { font-family: 'Geist Mono', monospace; font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+
+  /* morph */
+  .morphRow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; align-items: end; }
+  .morphCell { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  .morphStage {
+    width: 100%; height: 132px;
+    display: grid; place-items: center;
+    background: var(--stage); border: 1px solid var(--line); border-radius: 12px;
+  }
+  .morphT { font-family: 'Geist Mono', monospace; font-size: 11px; color: var(--muted); }
+
+  /* rules */
+  .rules ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 9px; }
+  .rules li { font-size: 13px; line-height: 1.4; color: #b9cbbd; padding-left: 18px; position: relative; white-space: nowrap; }
+  .rules li::before {
+    content: ''; position: absolute; left: 0; top: 6px;
+    width: 7px; height: 7px; border-radius: 2px; background: var(--lime); opacity: .85;
+  }
+  .rules li.no::before { background: #ff6172; opacity: .8; }
+
+  /* placement strip */
+  .row-3 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; }
+  .mini { display: flex; flex-direction: column; gap: 6px; }
+  .miniFrame {
+    position: relative;
+    width: 100%; aspect-ratio: 16 / 9;
+    background: var(--stage);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .miniFrame .blk { position: absolute; background: rgba(234,242,236,.17); border-radius: 3px; }
+  .miniFrame .b1 { left: 9%; top: 13%; width: 40%; height: 8%; }
+  .miniFrame .b2 { left: 58%; top: 11%; width: 32%; height: 54%; background: rgba(169,239,74,.14); }
+  .miniFrame .b2 i {
+    position: absolute; width: 2px; border-radius: 1px;
+    background: rgba(169,239,74,.55);
+  }
+  .miniFrame .b3 { left: 9%; top: 30%; width: 26%; height: 24%; background: rgba(234,242,236,.09); }
+  .miniFrame .strip { position: absolute; left: 0; right: 0; bottom: 0; height: 17%; background: rgba(0,0,0,.45); border-top: 1px dashed rgba(255,255,255,.1); }
+  .miniFrame .stripLabel {
+    position: absolute; left: 7px; bottom: 3px;
+    font-family: 'Geist Mono', monospace; font-size: 9px; color: #4e6757;
+  }
+  .miniPip { position: absolute; transform: translate(-50%, -50%); }
+  .miniLabel { font-family: Onest, sans-serif; font-size: 13.5px; font-weight: 500; }
+  .miniNote { font-family: 'Geist Mono', monospace; font-size: 11px; color: var(--muted); line-height: 1.35; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <header>
+    <div>
+      <h1>Pip<span class="num">concept 01</span></h1>
+      <p class="lede">A mascot built from the three bars already in the mark, so the film can end by rebuilding the logo instead of cutting to it.</p>
+    </div>
+    <div class="meta">
+      1920 × 1080 · 30 fps<br>
+      height 120 px · eye 9 px<br>
+      14 December 2026
+    </div>
+  </header>
+
+  <section class="row row-1">
+
+    <div class="panel">
+      <p class="tag">source</p>
+      <h2>Three stadiums, un-rotated</h2>
+      <div class="srcMark">
+        <img src="../project/assets/strategy-lab-mark.svg" alt="Strategy Lab mark">
+        <div class="lobeList">
+          <span><i class="chip" style="background:#a7f04b"></i>#a7f04b · body</span>
+          <span><i class="chip" style="background:#12c98b"></i>#12c98b · sprout</span>
+          <span><i class="chip" style="background:#1ff07c"></i>#1ff07c · arm</span>
+        </div>
+      </div>
+      <p class="arrowNote">The mark is three rounded bars at 45°. Pip is the same three bars at 0°, stacked into a pod. <b>No new shapes are invented</b>, so the closing morph is a rotation and a fan out, not a redraw.</p>
+      <div class="smallTest" id="smallTest"></div>
+    </div>
+
+    <div class="panel front">
+      <div class="frontStage">
+        <div id="pip-1x"></div>
+        <p class="cap">on screen · 120 px</p>
+      </div>
+      <div class="bigStage">
+        <div id="pip-2x"></div>
+        <p class="cap">detail · 240 px</p>
+      </div>
+      <div class="dims">
+        body <b>47 × 79</b><br>
+        eyes <b>Ø 9</b> <i>gap 32</i><br>
+        sprout <b>16 × 37</b><br>
+        arm <b>11 × 23</b><br>
+        <i>bob 4 px · 2.2 s</i>
+      </div>
+    </div>
+
+    <div class="panel">
+      <p class="tag">motion</p>
+      <h2>How it behaves</h2>
+      <div class="spec">
+        <div><span>idle</span><span>2.2 s bob, 4 px, sine. No squash past 4%.</span></div>
+        <div><span>blink</span><span>140 ms, every 3.4 to 5.2 s, seeded per scene.</span></div>
+        <div><span>look</span><span>Eyes lead by 90 ms, body follows, sprout lags 60 ms.</span></div>
+        <div><span>travel</span><span>One hop per chapter, 0.9 s arc, never over captions.</span></div>
+        <div><span>react</span><span>Once, on the out-of-sample number: 180 ms, +6%.</span></div>
+        <div><span>close</span><span>1.2 s: limbs fold, three bars turn to 45°, wordmark sets.</span></div>
+      </div>
+    </div>
+
+  </section>
+
+  <section class="panel states">
+    <p class="tag">states</p>
+    <div class="stateRow" id="stateRow"></div>
+  </section>
+
+  <section class="row row-2">
+
+    <div class="panel">
+      <p class="tag">closing morph</p>
+      <h2>Pip becomes the mark, 1.2 s</h2>
+      <div class="morphRow" id="morphRow"></div>
+    </div>
+
+    <div class="panel rules">
+      <p class="tag">guardrails</p>
+      <h2>What keeps it from looking cheap</h2>
+      <ul>
+        <li>Stays out of the caption strip, always.</li>
+        <li>Carries lime, so charts keep the rest.</li>
+        <li>Reacts once, on the result, not every beat.</li>
+        <li class="no">No gradient body, gloss or drop shadow.</li>
+        <li class="no">No bounce easing, no rubber squash.</li>
+        <li class="no">Never covers a number or a candle.</li>
+      </ul>
+    </div>
+
+  </section>
+
+  <section class="row-3" id="placementRow"></section>
+
+</div>
+
+<script>
+  const A = '#a7f04b', B = '#12c98b', C = '#1ff07c', INK = '#06130f';
+
+  /* Pip at rest, the three bars level, and the exact mark. 200 x 200 space. */
+  const P0 = [
+    { x: 61,    y: 34.0,  w: 78,    h: 132,   rot: 0,   cx: 100,    cy: 100,     fill: A },
+    { x: 112,   y: 4.0,   w: 27,    h: 62,    rot: -27, cx: 125.5,  cy: 64,      fill: B },
+    { x: 39,    y: 122.0, w: 18,    h: 36,    rot: 40,  cx: 48,     cy: 140,     fill: C }
+  ];
+  const P1 = [
+    { x: 33.75,  y: 31.25, w: 51.25, h: 137.5, rot: 45, cx: 59.375,  cy: 100,     fill: A },
+    { x: 111.875, y: 37.5, w: 51.25, h: 137.5, rot: 45, cx: 137.5,   cy: 106.25,  fill: B },
+    { x: 74.375, y: 71.875, w: 51.25, h: 112.5, rot: 45, cx: 100,     cy: 128.125, fill: C }
+  ];
+  /* Key three is the whole pod turned 45°, before the bars fan out to their slots. */
+  function turn(p, deg) {
+    const a = (deg * Math.PI) / 180;
+    const dx = p.cx - 100, dy = p.cy - 100;
+    const cx = 100 + dx * Math.cos(a) - dy * Math.sin(a);
+    const cy = 100 + dx * Math.sin(a) + dy * Math.cos(a);
+    return { ...p, cx, cy, rot: p.rot + deg, x: cx - p.w / 2, y: cy - p.h / 2 };
+  }
+  const PM = P0.map(p => turn(p, 45));
+
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smooth = u => u * u * (3 - 2 * u);
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+  function blend(a, b, u) {
+    return {
+      x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u),
+      w: lerp(a.w, b.w, u), h: lerp(a.h, b.h, u),
+      rot: lerp(a.rot, b.rot, u),
+      cx: lerp(a.cx, b.cx, u), cy: lerp(a.cy, b.cy, u),
+      fill: a.fill
+    };
+  }
+
+  /* Two phases: the pod turns as one body (0 to .42), then the three bars slide to their slots. */
+  function poseAt(t) {
+    return P0.map((p, i) => {
+      if (t <= 0.42) return blend(p, PM[i], smooth(clamp(t / 0.42, 0, 1)));
+      return blend(PM[i], P1[i], smooth(clamp((t - 0.42) / 0.58, 0, 1)));
+    });
+  }
+
+  function lobe(p) {
+    const rx = Math.min(p.w, p.h) / 2;
+    return `<rect x="${p.x.toFixed(2)}" y="${p.y.toFixed(2)}" width="${p.w.toFixed(2)}" height="${p.h.toFixed(2)}" rx="${rx.toFixed(2)}" fill="${p.fill}" transform="rotate(${p.rot.toFixed(2)} ${p.cx.toFixed(2)} ${p.cy.toFixed(2)})"/>`;
+  }
+
+  function eyesMarkup(mode, opacity) {
+    if (opacity <= 0.02) return '';
+    const cy = 112, gap = 42;
+    const h = mode === 'blink' ? 2.6 : (mode === 'wide' ? 8.6 : 12.4);
+    const w = mode === 'wide' ? 13.8 : 12.4;
+    const dy = mode === 'look' ? -2.5 : 0;
+    const o = opacity.toFixed(2);
+    return `<g opacity="${o}">
+      <rect x="${100 - gap / 2 - w / 2}" y="${cy - h / 2 + dy}" width="${w}" height="${h}" rx="${h / 2}" fill="${INK}"/>
+      <rect x="${100 + gap / 2 - w / 2}" y="${cy - h / 2 + dy}" width="${w}" height="${h}" rx="${h / 2}" fill="${INK}"/>
+    </g>`;
+  }
+
+  function mouthMarkup(mode, opacity) {
+    if (mode !== 'react' || opacity <= 0.02) return '';
+    return `<ellipse cx="100" cy="131" rx="5.4" ry="6.8" fill="${INK}" opacity="${opacity.toFixed(2)}"/>`;
+  }
+
+  /* t: 0 = Pip standing, 1 = the exact mark. */
+  function pip({ t = 0, size = 120, eyes = 'open', lean = 0, leafNudge = 0, mouth = 'idle' } = {}) {
+    const lobes = poseAt(t).map(lobe).join('');
+    const face = t <= 0.3 ? 1 : clamp(1 - (t - 0.3) / 0.15, 0, 1);
+    return `<svg width="${size}" height="${size}" viewBox="0 0 200 200" role="img" aria-label="Pip">
+      <g transform="rotate(${lean} 100 166)">${lobes}${eyesMarkup(eyes, face)}${mouthMarkup(mouth, face)}</g>
+    </svg>`;
+  }
+
+  document.getElementById('pip-1x').innerHTML = pip({ size: 120 });
+  document.getElementById('pip-2x').innerHTML = pip({ size: 240 });
+
+  const states = [
+    { name: 'rest', note: 'bob 4 px · 2.2 s', svg: pip({ size: 100 }) },
+    { name: 'blink', note: '140 ms · seeded', svg: pip({ size: 100, eyes: 'blink' }) },
+    { name: 'lean', note: '12° toward the idea', svg: pip({ size: 100, lean: 12 }) },
+    { name: 'listen', note: 'sprout perks 9°', svg: pip({ size: 100, lean: 6, leafNudge: 9, eyes: 'look' }) },
+    { name: 'react', note: 'once · +6% · 180 ms', svg: pip({ size: 100, eyes: 'wide', mouth: 'react', lean: -4 }) },
+    { name: 'settle', note: 'returns upright', svg: pip({ size: 100 }) }
+  ];
+  document.getElementById('stateRow').innerHTML = states.map((s, i) => `
+    <div class="cell">
+      <div class="cellStage"><span class="dot">${String(i + 1).padStart(2, '0')}</span>${s.svg}</div>
+      <div class="cellName">${s.name}</div>
+      <div class="cellNote">${s.note}</div>
+    </div>`).join('');
+
+  document.getElementById('smallTest').innerHTML =
+    `<span class="stLabel">small-size check</span>` +
+    [56, 40, 32].map(s => `<figure>${pip({ size: s })}<figcaption>${s} px</figcaption></figure>`).join('');
+
+  const frames = [
+    { t: 0,    cap: '0.00 s' },
+    { t: 0.30, cap: '0.36 s' },
+    { t: 0.45, cap: '0.54 s' },
+    { t: 0.72, cap: '0.86 s' },
+    { t: 1,    cap: '1.20 s' }
+  ];
+  document.getElementById('morphRow').innerHTML = frames.map((f, i) => `
+    <div class="morphCell">
+      <div class="morphStage">${pip({ size: 106, t: f.t })}</div>
+      <div class="morphT">${f.cap}${i === 4 ? ' · wordmark' : ''}</div>
+    </div>`).join('');
+
+  const placements = [
+    { label: 'Opening', note: 'rides the last-price line', x: 84, y: 44 },
+    { label: 'Choose market', note: 'ticket corner', x: 66, y: 26 },
+    { label: 'Configure', note: 'beside the entry row', x: 30, y: 34 },
+    { label: 'Run', note: 'over the equity line', x: 52, y: 58 },
+    { label: 'Paper', note: 'on the session clock', x: 70, y: 30 },
+    { label: 'Result', note: 'reacts at the number', x: 78, y: 40 },
+    { label: 'Close', note: 'folds into the mark', x: 50, y: 46 }
+  ];
+  const candleStrip = (() => {
+    const bars = [38, 52, 44, 66, 58, 74, 62];
+    return bars.map((h, i) => `<i style="left:${8 + i * 12}%; top:${74 - h * 0.62}%; height:${h * 0.62}%"></i>`).join('');
+  })();
+
+  document.getElementById('placementRow').innerHTML = placements.map(p => `
+    <div class="mini">
+      <div class="miniFrame">
+        <span class="blk b1"></span><span class="blk b2">${candleStrip}</span><span class="blk b3"></span>
+        <span class="strip"><span class="stripLabel">captions</span></span>
+        <span class="miniPip" style="left:${p.x}%; top:${p.y}%">${pip({ size: 34 })}</span>
+      </div>
+      <div class="miniLabel">${p.label}</div>
+      <div class="miniNote">${p.note}</div>
+    </div>`).join('');
+</script>
+</body>
+</html>

@@ -1,0 +1,440 @@
+<svg id="live-chart" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1512 468" width="1512" height="468" role="img" aria-label="Last 48 closed four-hour SOL/USDC candles from the cached Raydium pool history. Data by CoinGecko.">
+<line x1="0" y1="14.00" x2="1404.00" y2="14.00" stroke="#355343" stroke-opacity="0.5"/>
+<text x="1416" y="19.00" fill="#8fa79a" font-size="15" font-family="Geist Mono, monospace" data-layout-ignore="true">72.29</text>
+<line x1="0" y1="114.00" x2="1404.00" y2="114.00" stroke="#355343" stroke-opacity="0.5"/>
+<text x="1416" y="119.00" fill="#8fa79a" font-size="15" font-family="Geist Mono, monospace" data-layout-ignore="true">66.88</text>
+<line x1="0" y1="214.00" x2="1404.00" y2="214.00" stroke="#355343" stroke-opacity="0.5"/>
+<text x="1416" y="219.00" fill="#8fa79a" font-size="15" font-family="Geist Mono, monospace" data-layout-ignore="true">61.47</text>
+<line x1="0" y1="314.00" x2="1404.00" y2="314.00" stroke="#355343" stroke-opacity="0.5"/>
+<text x="1416" y="319.00" fill="#8fa79a" font-size="15" font-family="Geist Mono, monospace" data-layout-ignore="true">56.06</text>
+<line x1="0" y1="414.00" x2="1404.00" y2="414.00" stroke="#355343" stroke-opacity="0.5"/>
+<text x="1416" y="419.00" fill="#8fa79a" font-size="15" font-family="Geist Mono, monospace" data-layout-ignore="true">50.65</text>
+<text x="2.00" y="448" text-anchor="start" fill="#8fa79a" font-size="13" font-family="Geist Mono, monospace" data-layout-ignore="true">03 Dec 08:00</text>
+<text x="307.12" y="448" text-anchor="middle" fill="#8fa79a" font-size="13" font-family="Geist Mono, monospace" data-layout-ignore="true">05 Dec 00:00</text>
+<text x="599.62" y="448" text-anchor="middle" fill="#8fa79a" font-size="13" font-family="Geist Mono, monospace" data-layout-ignore="true">06 Dec 16:00</text>
+<text x="892.12" y="448" text-anchor="middle" fill="#8fa79a" font-size="13" font-family="Geist Mono, monospace" data-layout-ignore="true">08 Dec 08:00</text>
+<text x="1184.62" y="448" text-anchor="middle" fill="#8fa79a" font-size="13" font-family="Geist Mono, monospace" data-layout-ignore="true">10 Dec 00:00</text>
+<g id="candles">
+<g class="bar" data-i="0" opacity="0">
+<line x1="14.62" y1="106.71" x2="14.62" y2="166.83" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="8.38" y="113.04" width="12.5" height="50.95" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="1" opacity="0">
+<line x1="43.88" y1="87.64" x2="43.88" y2="199.51" stroke="#a9ef4a" stroke-width="1.3"/>
+<rect x="37.62" y="90.72" width="12.5" height="73.27" rx="1.4" fill="#a9ef4a"/>
+</g>
+<g class="bar" data-i="2" opacity="0">
+<line x1="73.12" y1="73.70" x2="73.12" y2="128.06" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="66.88" y="90.72" width="12.5" height="28.99" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="3" opacity="0">
+<line x1="102.38" y1="41.59" x2="102.38" y2="126.06" stroke="#a9ef4a" stroke-width="1.3"/>
+<rect x="96.12" y="79.58" width="12.5" height="40.14" rx="1.4" fill="#a9ef4a"/>
+</g>
+<g class="bar" data-i="4" opacity="0">
+<line x1="131.62" y1="60.23" x2="131.62" y2="97.68" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="125.38" y="79.58" width="12.5" height="14.01" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="5" opacity="0">
+<line x1="160.88" y1="89.59" x2="160.88" y2="122.14" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="154.62" y="93.59" width="12.5" height="23.85" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="6" opacity="0">
+<line x1="190.12" y1="85.30" x2="190.12" y2="128.04" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="183.88" y="117.44" width="12.5" height="2.06" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="7" opacity="0">
+<line x1="219.38" y1="112.15" x2="219.38" y2="167.23" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="213.12" y="119.51" width="12.5" height="40.62" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="8" opacity="0">
+<line x1="248.62" y1="153.06" x2="248.62" y2="205.01" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="242.38" y="160.12" width="12.5" height="41.72" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="9" opacity="0">
+<line x1="277.88" y1="189.15" x2="277.88" y2="386.41" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="271.62" y="201.84" width="12.5" height="84.89" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="10" opacity="0">
+<line x1="307.12" y1="281.64" x2="307.12" y2="340.51" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="300.88" y="286.73" width="12.5" height="23.26" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="11" opacity="0">
+<line x1="336.38" y1="277.07" x2="336.38" y2="312.61" stroke="#a9ef4a" stroke-width="1.3"/>
+<rect x="330.12" y="285.11" width="12.5" height="24.88" rx="1.4" fill="#a9ef4a"/>
+</g>
+<g class="bar" data-i="12" opacity="0">
+<line x1="365.62" y1="279.23" x2="365.62" y2="329.73" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="359.38" y="285.11" width="12.5" height="24.46" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="13" opacity="0">
+<line x1="394.88" y1="304.99" x2="394.88" y2="368.24" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="388.62" y="309.57" width="12.5" height="40.04" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="14" opacity="0">
+<line x1="424.12" y1="291.05" x2="424.12" y2="357.36" stroke="#a9ef4a" stroke-width="1.3"/>
+<rect x="417.88" y="312.08" width="12.5" height="37.54" rx="1.4" fill="#a9ef4a"/>
+</g>
+<g class="bar" data-i="15" opacity="0">
+<line x1="453.38" y1="285.86" x2="453.38" y2="321.20" stroke="#a9ef4a" stroke-width="1.3"/>
+<rect x="447.12" y="305.11" width="12.5" height="6.96" rx="1.4" fill="#a9ef4a"/>
+</g>
+<g class="bar" data-i="16" opacity="0">
+<line x1="482.62" y1="239.38" x2="482.62" y2="308.01" stroke="#a9ef4a" stroke-width="1.3"/>
+<rect x="476.38" y="259.37" width="12.5" height="45.74" rx="1.4" fill="#a9ef4a"/>
+</g>
+<g class="bar" data-i="17" opacity="0">
+<line x1="511.88" y1="254.05" x2="511.88" y2="272.32" stroke="#a9ef4a" stroke-width="1.3"/>
+<rect x="505.62" y="256.70" width="12.5" height="2.67" rx="1.4" fill="#a9ef4a"/>
+</g>
+<g class="bar" data-i="18" opacity="0">
+<line x1="541.12" y1="235.56" x2="541.12" y2="267.99" stroke="#a9ef4a" stroke-width="1.3"/>
+<rect x="534.88" y="239.25" width="12.5" height="17.45" rx="1.4" fill="#a9ef4a"/>
+</g>
+<g class="bar" data-i="19" opacity="0">
+<line x1="570.38" y1="200.70" x2="570.38" y2="243.54" stroke="#a9ef4a" stroke-width="1.3"/>
+<rect x="564.12" y="210.10" width="12.5" height="29.15" rx="1.4" fill="#a9ef4a"/>
+</g>
+<g class="bar" data-i="20" opacity="0">
+<line x1="599.62" y1="185.27" x2="599.62" y2="221.24" stroke="#a9ef4a" stroke-width="1.3"/>
+<rect x="593.38" y="205.26" width="12.5" height="4.84" rx="1.4" fill="#a9ef4a"/>
+</g>
+<g class="bar" data-i="21" opacity="0">
+<line x1="628.88" y1="194.20" x2="628.88" y2="234.68" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="622.62" y="205.26" width="12.5" height="13.24" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="22" opacity="0">
+<line x1="658.12" y1="201.16" x2="658.12" y2="236.75" stroke="#a9ef4a" stroke-width="1.3"/>
+<rect x="651.88" y="215.42" width="12.5" height="3.08" rx="1.4" fill="#a9ef4a"/>
+</g>
+<g class="bar" data-i="23" opacity="0">
+<line x1="687.38" y1="193.51" x2="687.38" y2="222.03" stroke="#a9ef4a" stroke-width="1.3"/>
+<rect x="681.12" y="210.62" width="12.5" height="4.80" rx="1.4" fill="#a9ef4a"/>
+</g>
+<g class="bar" data-i="24" opacity="0">
+<line x1="716.62" y1="185.97" x2="716.62" y2="210.73" stroke="#a9ef4a" stroke-width="1.3"/>
+<rect x="710.38" y="201.14" width="12.5" height="9.48" rx="1.4" fill="#a9ef4a"/>
+</g>
+<g class="bar" data-i="25" opacity="0">
+<line x1="745.88" y1="198.71" x2="745.88" y2="238.65" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="739.62" y="201.14" width="12.5" height="15.93" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="26" opacity="0">
+<line x1="775.12" y1="211.38" x2="775.12" y2="256.62" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="768.88" y="217.07" width="12.5" height="30.49" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="27" opacity="0">
+<line x1="804.38" y1="241.47" x2="804.38" y2="267.34" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="798.12" y="247.56" width="12.5" height="4.80" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="28" opacity="0">
+<line x1="833.62" y1="245.73" x2="833.62" y2="267.51" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="827.38" y="251.73" width="12.5" height="1.40" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="29" opacity="0">
+<line x1="862.88" y1="236.15" x2="862.88" y2="260.96" stroke="#a9ef4a" stroke-width="1.3"/>
+<rect x="856.62" y="249.95" width="12.5" height="2.54" rx="1.4" fill="#a9ef4a"/>
+</g>
+<g class="bar" data-i="30" opacity="0">
+<line x1="892.12" y1="229.54" x2="892.12" y2="257.72" stroke="#a9ef4a" stroke-width="1.3"/>
+<rect x="885.88" y="236.38" width="12.5" height="13.56" rx="1.4" fill="#a9ef4a"/>
+</g>
+<g class="bar" data-i="31" opacity="0">
+<line x1="921.38" y1="229.91" x2="921.38" y2="267.80" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="915.12" y="236.38" width="12.5" height="25.76" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="32" opacity="0">
+<line x1="950.62" y1="220.24" x2="950.62" y2="268.09" stroke="#a9ef4a" stroke-width="1.3"/>
+<rect x="944.38" y="240.89" width="12.5" height="21.26" rx="1.4" fill="#a9ef4a"/>
+</g>
+<g class="bar" data-i="33" opacity="0">
+<line x1="979.88" y1="232.97" x2="979.88" y2="250.20" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="973.62" y="240.89" width="12.5" height="5.20" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="34" opacity="0">
+<line x1="1009.12" y1="237.70" x2="1009.12" y2="268.68" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="1002.88" y="246.08" width="12.5" height="6.95" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="35" opacity="0">
+<line x1="1038.38" y1="226.89" x2="1038.38" y2="257.96" stroke="#a9ef4a" stroke-width="1.3"/>
+<rect x="1032.12" y="236.52" width="12.5" height="16.52" rx="1.4" fill="#a9ef4a"/>
+</g>
+<g class="bar" data-i="36" opacity="0">
+<line x1="1067.62" y1="218.52" x2="1067.62" y2="245.81" stroke="#a9ef4a" stroke-width="1.3"/>
+<rect x="1061.38" y="228.41" width="12.5" height="8.10" rx="1.4" fill="#a9ef4a"/>
+</g>
+<g class="bar" data-i="37" opacity="0">
+<line x1="1096.88" y1="180.65" x2="1096.88" y2="230.96" stroke="#a9ef4a" stroke-width="1.3"/>
+<rect x="1090.62" y="190.37" width="12.5" height="38.04" rx="1.4" fill="#a9ef4a"/>
+</g>
+<g class="bar" data-i="38" opacity="0">
+<line x1="1126.12" y1="186.66" x2="1126.12" y2="228.86" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="1119.88" y="190.37" width="12.5" height="18.00" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="39" opacity="0">
+<line x1="1155.38" y1="192.42" x2="1155.38" y2="227.71" stroke="#a9ef4a" stroke-width="1.3"/>
+<rect x="1149.12" y="195.47" width="12.5" height="12.91" rx="1.4" fill="#a9ef4a"/>
+</g>
+<g class="bar" data-i="40" opacity="0">
+<line x1="1184.62" y1="194.44" x2="1184.62" y2="236.88" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="1178.38" y="195.47" width="12.5" height="28.69" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="41" opacity="0">
+<line x1="1213.88" y1="219.26" x2="1213.88" y2="235.52" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="1207.62" y="224.16" width="12.5" height="4.49" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="42" opacity="0">
+<line x1="1243.12" y1="225.57" x2="1243.12" y2="253.03" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="1236.88" y="228.65" width="12.5" height="11.70" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="43" opacity="0">
+<line x1="1272.38" y1="227.84" x2="1272.38" y2="260.90" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="1266.12" y="240.34" width="12.5" height="16.80" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="44" opacity="0">
+<line x1="1301.62" y1="244.03" x2="1301.62" y2="262.74" stroke="#a9ef4a" stroke-width="1.3"/>
+<rect x="1295.38" y="249.70" width="12.5" height="7.45" rx="1.4" fill="#a9ef4a"/>
+</g>
+<g class="bar" data-i="45" opacity="0">
+<line x1="1330.88" y1="249.03" x2="1330.88" y2="285.54" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="1324.62" y="249.70" width="12.5" height="28.65" rx="1.4" fill="#ff6172"/>
+</g>
+<g class="bar" data-i="46" opacity="0">
+<line x1="1360.12" y1="262.11" x2="1360.12" y2="291.21" stroke="#a9ef4a" stroke-width="1.3"/>
+<rect x="1353.88" y="275.15" width="12.5" height="3.20" rx="1.4" fill="#a9ef4a"/>
+</g>
+<g class="bar" data-i="47" opacity="0">
+<line x1="1389.38" y1="270.49" x2="1389.38" y2="304.44" stroke="#ff6172" stroke-width="1.3"/>
+<rect x="1383.12" y="275.15" width="12.5" height="27.18" rx="1.4" fill="#ff6172"/>
+</g>
+</g>
+<g id="last-tags">
+<g class="tag" data-i="0" opacity="0">
+<rect x="1412" y="151.99" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="167.99" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">64.18</text>
+</g>
+<g class="tag" data-i="1" opacity="0">
+<rect x="1412" y="78.72" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="94.72" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">68.14</text>
+</g>
+<g class="tag" data-i="2" opacity="0">
+<rect x="1412" y="107.71" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="123.71" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">66.57</text>
+</g>
+<g class="tag" data-i="3" opacity="0">
+<rect x="1412" y="67.58" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="83.58" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">68.74</text>
+</g>
+<g class="tag" data-i="4" opacity="0">
+<rect x="1412" y="81.59" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="97.59" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">67.98</text>
+</g>
+<g class="tag" data-i="5" opacity="0">
+<rect x="1412" y="105.44" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="121.44" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">66.69</text>
+</g>
+<g class="tag" data-i="6" opacity="0">
+<rect x="1412" y="107.51" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="123.51" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">66.58</text>
+</g>
+<g class="tag" data-i="7" opacity="0">
+<rect x="1412" y="148.12" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="164.12" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">64.38</text>
+</g>
+<g class="tag" data-i="8" opacity="0">
+<rect x="1412" y="189.84" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="205.84" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">62.13</text>
+</g>
+<g class="tag" data-i="9" opacity="0">
+<rect x="1412" y="274.73" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="290.73" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">57.53</text>
+</g>
+<g class="tag" data-i="10" opacity="0">
+<rect x="1412" y="297.99" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="313.99" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">56.28</text>
+</g>
+<g class="tag" data-i="11" opacity="0">
+<rect x="1412" y="273.11" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="289.11" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">57.62</text>
+</g>
+<g class="tag" data-i="12" opacity="0">
+<rect x="1412" y="297.57" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="313.57" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">56.30</text>
+</g>
+<g class="tag" data-i="13" opacity="0">
+<rect x="1412" y="337.61" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="353.61" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">54.13</text>
+</g>
+<g class="tag" data-i="14" opacity="0">
+<rect x="1412" y="300.08" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="316.08" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">56.16</text>
+</g>
+<g class="tag" data-i="15" opacity="0">
+<rect x="1412" y="293.11" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="309.11" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">56.54</text>
+</g>
+<g class="tag" data-i="16" opacity="0">
+<rect x="1412" y="247.37" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="263.37" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">59.01</text>
+</g>
+<g class="tag" data-i="17" opacity="0">
+<rect x="1412" y="244.70" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="260.70" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">59.16</text>
+</g>
+<g class="tag" data-i="18" opacity="0">
+<rect x="1412" y="227.25" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="243.25" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">60.10</text>
+</g>
+<g class="tag" data-i="19" opacity="0">
+<rect x="1412" y="198.10" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="214.10" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">61.68</text>
+</g>
+<g class="tag" data-i="20" opacity="0">
+<rect x="1412" y="193.26" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="209.26" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">61.94</text>
+</g>
+<g class="tag" data-i="21" opacity="0">
+<rect x="1412" y="206.50" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="222.50" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">61.23</text>
+</g>
+<g class="tag" data-i="22" opacity="0">
+<rect x="1412" y="203.42" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="219.42" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">61.39</text>
+</g>
+<g class="tag" data-i="23" opacity="0">
+<rect x="1412" y="198.62" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="214.62" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">61.65</text>
+</g>
+<g class="tag" data-i="24" opacity="0">
+<rect x="1412" y="189.14" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="205.14" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">62.17</text>
+</g>
+<g class="tag" data-i="25" opacity="0">
+<rect x="1412" y="205.07" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="221.07" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">61.30</text>
+</g>
+<g class="tag" data-i="26" opacity="0">
+<rect x="1412" y="235.56" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="251.56" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">59.65</text>
+</g>
+<g class="tag" data-i="27" opacity="0">
+<rect x="1412" y="240.36" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="256.36" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">59.39</text>
+</g>
+<g class="tag" data-i="28" opacity="0">
+<rect x="1412" y="240.49" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="256.49" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">59.39</text>
+</g>
+<g class="tag" data-i="29" opacity="0">
+<rect x="1412" y="237.95" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="253.95" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">59.52</text>
+</g>
+<g class="tag" data-i="30" opacity="0">
+<rect x="1412" y="224.38" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="240.38" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">60.26</text>
+</g>
+<g class="tag" data-i="31" opacity="0">
+<rect x="1412" y="250.14" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="266.14" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">58.86</text>
+</g>
+<g class="tag" data-i="32" opacity="0">
+<rect x="1412" y="228.89" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="244.89" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">60.01</text>
+</g>
+<g class="tag" data-i="33" opacity="0">
+<rect x="1412" y="234.08" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="250.08" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">59.73</text>
+</g>
+<g class="tag" data-i="34" opacity="0">
+<rect x="1412" y="241.04" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="257.04" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">59.36</text>
+</g>
+<g class="tag" data-i="35" opacity="0">
+<rect x="1412" y="224.52" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="240.52" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">60.25</text>
+</g>
+<g class="tag" data-i="36" opacity="0">
+<rect x="1412" y="216.41" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="232.41" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">60.69</text>
+</g>
+<g class="tag" data-i="37" opacity="0">
+<rect x="1412" y="178.37" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="194.37" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">62.75</text>
+</g>
+<g class="tag" data-i="38" opacity="0">
+<rect x="1412" y="196.38" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="212.38" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">61.77</text>
+</g>
+<g class="tag" data-i="39" opacity="0">
+<rect x="1412" y="183.47" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="199.47" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">62.47</text>
+</g>
+<g class="tag" data-i="40" opacity="0">
+<rect x="1412" y="212.16" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="228.16" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">60.92</text>
+</g>
+<g class="tag" data-i="41" opacity="0">
+<rect x="1412" y="216.65" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="232.65" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">60.68</text>
+</g>
+<g class="tag" data-i="42" opacity="0">
+<rect x="1412" y="228.34" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="244.34" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">60.04</text>
+</g>
+<g class="tag" data-i="43" opacity="0">
+<rect x="1412" y="245.15" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="261.15" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">59.13</text>
+</g>
+<g class="tag" data-i="44" opacity="0">
+<rect x="1412" y="237.70" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="253.70" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">59.54</text>
+</g>
+<g class="tag" data-i="45" opacity="0">
+<rect x="1412" y="266.34" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="282.34" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">57.99</text>
+</g>
+<g class="tag" data-i="46" opacity="0">
+<rect x="1412" y="263.15" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="279.15" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">58.16</text>
+</g>
+<g class="tag" data-i="47" opacity="0">
+<rect x="1412" y="290.33" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="306.33" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">56.69</text>
+</g>
+</g>
+<g id="live-edge" opacity="0">
+<line x1="0" y1="14.00" x2="0" y2="414.00" stroke="#a9ef4a" stroke-opacity="0.9" stroke-width="1"/>
+</g>
+<g class="cross" data-i="44" opacity="0">
+<line x1="1301.62" y1="14.00" x2="1301.62" y2="414.00" stroke="#eaf2ec" stroke-opacity="0.34" stroke-dasharray="2 5"/>
+<line x1="0" y1="249.70" x2="1404.00" y2="249.70" stroke="#eaf2ec" stroke-opacity="0.34" stroke-dasharray="2 5"/>
+<circle cx="1301.62" cy="249.70" r="3.4" fill="#a9ef4a"/>
+<rect x="1412" y="237.70" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="253.70" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">59.54</text>
+<text x="1301.62" y="466" text-anchor="middle" fill="#c6d6ca" font-size="12" font-family="Geist Mono, monospace" data-layout-ignore="true">10 Dec 16:00 UTC</text>
+</g>
+<g class="cross" data-i="45" opacity="0">
+<line x1="1330.88" y1="14.00" x2="1330.88" y2="414.00" stroke="#eaf2ec" stroke-opacity="0.34" stroke-dasharray="2 5"/>
+<line x1="0" y1="278.34" x2="1404.00" y2="278.34" stroke="#eaf2ec" stroke-opacity="0.34" stroke-dasharray="2 5"/>
+<circle cx="1330.88" cy="278.34" r="3.4" fill="#a9ef4a"/>
+<rect x="1412" y="266.34" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="282.34" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">57.99</text>
+<text x="1330.88" y="466" text-anchor="middle" fill="#c6d6ca" font-size="12" font-family="Geist Mono, monospace" data-layout-ignore="true">10 Dec 20:00 UTC</text>
+</g>
+<g class="cross" data-i="46" opacity="0">
+<line x1="1360.12" y1="14.00" x2="1360.12" y2="414.00" stroke="#eaf2ec" stroke-opacity="0.34" stroke-dasharray="2 5"/>
+<line x1="0" y1="275.15" x2="1404.00" y2="275.15" stroke="#eaf2ec" stroke-opacity="0.34" stroke-dasharray="2 5"/>
+<circle cx="1360.12" cy="275.15" r="3.4" fill="#a9ef4a"/>
+<rect x="1412" y="263.15" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="279.15" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">58.16</text>
+<text x="1360.12" y="466" text-anchor="middle" fill="#c6d6ca" font-size="12" font-family="Geist Mono, monospace" data-layout-ignore="true">11 Dec 00:00 UTC</text>
+</g>
+<g class="cross" data-i="47" opacity="0">
+<line x1="1389.38" y1="14.00" x2="1389.38" y2="414.00" stroke="#eaf2ec" stroke-opacity="0.34" stroke-dasharray="2 5"/>
+<line x1="0" y1="302.33" x2="1404.00" y2="302.33" stroke="#eaf2ec" stroke-opacity="0.34" stroke-dasharray="2 5"/>
+<circle cx="1389.38" cy="302.33" r="3.4" fill="#a9ef4a"/>
+<rect x="1412" y="290.33" width="86" height="24" rx="6" fill="#a9ef4a"/>
+<text x="1455" y="306.33" text-anchor="middle" fill="#08150a" font-size="14" font-weight="600" font-family="Geist Mono, monospace" data-layout-ignore="true">56.69</text>
+<text x="1389.38" y="466" text-anchor="middle" fill="#c6d6ca" font-size="12" font-family="Geist Mono, monospace" data-layout-ignore="true">11 Dec 04:00 UTC</text>
+</g>
+</svg>

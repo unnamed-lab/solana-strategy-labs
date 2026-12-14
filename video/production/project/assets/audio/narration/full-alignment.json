@@ -1,0 +1,662 @@
+[
+  {
+    "id": "w0",
+    "text": "Building",
+    "start": 0,
+    "end": 0.56
+  },
+  {
+    "id": "w1",
+    "text": "a",
+    "start": 0.56,
+    "end": 0.72
+  },
+  {
+    "id": "w2",
+    "text": "trading",
+    "start": 0.72,
+    "end": 1.2
+  },
+  {
+    "id": "w3",
+    "text": "strategy",
+    "start": 1.2,
+    "end": 1.68
+  },
+  {
+    "id": "w4",
+    "text": "is",
+    "start": 1.68,
+    "end": 1.84
+  },
+  {
+    "id": "w5",
+    "text": "only",
+    "start": 1.84,
+    "end": 2.08
+  },
+  {
+    "id": "w6",
+    "text": "the",
+    "start": 2.08,
+    "end": 2.32
+  },
+  {
+    "id": "w7",
+    "text": "beginning.",
+    "start": 2.32,
+    "end": 3.12
+  },
+  {
+    "id": "w8",
+    "text": "You",
+    "start": 3.12,
+    "end": 3.44
+  },
+  {
+    "id": "w9",
+    "text": "also",
+    "start": 3.44,
+    "end": 3.76
+  },
+  {
+    "id": "w10",
+    "text": "need",
+    "start": 3.76,
+    "end": 3.92
+  },
+  {
+    "id": "w11",
+    "text": "to",
+    "start": 3.92,
+    "end": 4.08
+  },
+  {
+    "id": "w12",
+    "text": "understand",
+    "start": 4.08,
+    "end": 4.48
+  },
+  {
+    "id": "w13",
+    "text": "its",
+    "start": 4.48,
+    "end": 4.72
+  },
+  {
+    "id": "w14",
+    "text": "rules,",
+    "start": 4.72,
+    "end": 5.28
+  },
+  {
+    "id": "w15",
+    "text": "test",
+    "start": 5.28,
+    "end": 5.6
+  },
+  {
+    "id": "w16",
+    "text": "its",
+    "start": 5.6,
+    "end": 5.84
+  },
+  {
+    "id": "w17",
+    "text": "assumptions,",
+    "start": 5.84,
+    "end": 6.48
+  },
+  {
+    "id": "w18",
+    "text": "and",
+    "start": 6.48,
+    "end": 6.64
+  },
+  {
+    "id": "w19",
+    "text": "measure",
+    "start": 6.64,
+    "end": 7.04
+  },
+  {
+    "id": "w20",
+    "text": "its",
+    "start": 7.04,
+    "end": 7.2
+  },
+  {
+    "id": "w21",
+    "text": "behavior.",
+    "start": 7.2,
+    "end": 11.92
+  },
+  {
+    "id": "w22",
+    "text": "Strategy",
+    "start": 11.92,
+    "end": 12.72
+  },
+  {
+    "id": "w23",
+    "text": "Lab",
+    "start": 12.72,
+    "end": 12.96
+  },
+  {
+    "id": "w24",
+    "text": "brings",
+    "start": 13.2,
+    "end": 13.6
+  },
+  {
+    "id": "w25",
+    "text": "market",
+    "start": 13.6,
+    "end": 13.92
+  },
+  {
+    "id": "w26",
+    "text": "research,",
+    "start": 13.92,
+    "end": 14.72
+  },
+  {
+    "id": "w27",
+    "text": "technical",
+    "start": 14.72,
+    "end": 15.28
+  },
+  {
+    "id": "w28",
+    "text": "analysis,",
+    "start": 15.28,
+    "end": 16
+  },
+  {
+    "id": "w29",
+    "text": "and",
+    "start": 16,
+    "end": 16.24
+  },
+  {
+    "id": "w30",
+    "text": "strategy",
+    "start": 16.24,
+    "end": 16.72
+  },
+  {
+    "id": "w31",
+    "text": "development",
+    "start": 16.72,
+    "end": 17.28
+  },
+  {
+    "id": "w32",
+    "text": "into",
+    "start": 17.28,
+    "end": 17.6
+  },
+  {
+    "id": "w33",
+    "text": "one",
+    "start": 17.6,
+    "end": 17.76
+  },
+  {
+    "id": "w34",
+    "text": "focused",
+    "start": 17.84,
+    "end": 18.32
+  },
+  {
+    "id": "w35",
+    "text": "workspace.",
+    "start": 18.32,
+    "end": 32.32
+  },
+  {
+    "id": "w36",
+    "text": "Build",
+    "start": 32.32,
+    "end": 32.96
+  },
+  {
+    "id": "w37",
+    "text": "strategies",
+    "start": 32.96,
+    "end": 33.52
+  },
+  {
+    "id": "w38",
+    "text": "from",
+    "start": 33.52,
+    "end": 33.76
+  },
+  {
+    "id": "w39",
+    "text": "explicit",
+    "start": 33.76,
+    "end": 34.4
+  },
+  {
+    "id": "w40",
+    "text": "conditions,",
+    "start": 34.4,
+    "end": 35.2
+  },
+  {
+    "id": "w41",
+    "text": "configure",
+    "start": 35.2,
+    "end": 35.84
+  },
+  {
+    "id": "w42",
+    "text": "indicators,",
+    "start": 35.84,
+    "end": 36.8
+  },
+  {
+    "id": "w43",
+    "text": "and",
+    "start": 36.8,
+    "end": 37.04
+  },
+  {
+    "id": "w44",
+    "text": "define",
+    "start": 37.04,
+    "end": 37.44
+  },
+  {
+    "id": "w45",
+    "text": "how",
+    "start": 37.44,
+    "end": 37.68
+  },
+  {
+    "id": "w46",
+    "text": "trades",
+    "start": 37.68,
+    "end": 38.08
+  },
+  {
+    "id": "w47",
+    "text": "are",
+    "start": 38.08,
+    "end": 38.24
+  },
+  {
+    "id": "w48",
+    "text": "sized,",
+    "start": 38.24,
+    "end": 38.8
+  },
+  {
+    "id": "w49",
+    "text": "managed,",
+    "start": 38.8,
+    "end": 39.28
+  },
+  {
+    "id": "w50",
+    "text": "and",
+    "start": 39.28,
+    "end": 39.44
+  },
+  {
+    "id": "w51",
+    "text": "evaluated.",
+    "start": 39.44,
+    "end": 49.2
+  },
+  {
+    "id": "w52",
+    "text": "Evaluate",
+    "start": 49.2,
+    "end": 50.08
+  },
+  {
+    "id": "w53",
+    "text": "strategies",
+    "start": 50.08,
+    "end": 50.72
+  },
+  {
+    "id": "w54",
+    "text": "against",
+    "start": 50.72,
+    "end": 51.04
+  },
+  {
+    "id": "w55",
+    "text": "eligible",
+    "start": 51.04,
+    "end": 51.76
+  },
+  {
+    "id": "w56",
+    "text": "historical",
+    "start": 51.76,
+    "end": 52.16
+  },
+  {
+    "id": "w57",
+    "text": "market",
+    "start": 52.32,
+    "end": 52.56
+  },
+  {
+    "id": "w58",
+    "text": "data,",
+    "start": 52.8,
+    "end": 53.44
+  },
+  {
+    "id": "w59",
+    "text": "with",
+    "start": 53.44,
+    "end": 53.68
+  },
+  {
+    "id": "w60",
+    "text": "trading",
+    "start": 53.68,
+    "end": 54.16
+  },
+  {
+    "id": "w61",
+    "text": "costs",
+    "start": 54.16,
+    "end": 54.56
+  },
+  {
+    "id": "w62",
+    "text": "and",
+    "start": 54.56,
+    "end": 54.8
+  },
+  {
+    "id": "w63",
+    "text": "risk",
+    "start": 54.8,
+    "end": 55.12
+  },
+  {
+    "id": "w64",
+    "text": "assumptions",
+    "start": 55.12,
+    "end": 55.68
+  },
+  {
+    "id": "w65",
+    "text": "made",
+    "start": 55.68,
+    "end": 56
+  },
+  {
+    "id": "w66",
+    "text": "explicit.",
+    "start": 56,
+    "end": 56.72
+  },
+  {
+    "id": "w67",
+    "text": "The",
+    "start": 65.81,
+    "end": 66.13
+  },
+  {
+    "id": "w68",
+    "text": "synthetic",
+    "start": 66.29,
+    "end": 67.01
+  },
+  {
+    "id": "w69",
+    "text": "market",
+    "start": 67.01,
+    "end": 67.17
+  },
+  {
+    "id": "w70",
+    "text": "lab",
+    "start": 67.41,
+    "end": 67.65
+  },
+  {
+    "id": "w71",
+    "text": "provides",
+    "start": 67.81,
+    "end": 68.29
+  },
+  {
+    "id": "w72",
+    "text": "controlled,",
+    "start": 68.29,
+    "end": 68.93
+  },
+  {
+    "id": "w73",
+    "text": "reproducible",
+    "start": 68.93,
+    "end": 69.81
+  },
+  {
+    "id": "w74",
+    "text": "scenarios",
+    "start": 69.81,
+    "end": 70.37
+  },
+  {
+    "id": "w75",
+    "text": "for",
+    "start": 70.37,
+    "end": 70.53
+  },
+  {
+    "id": "w76",
+    "text": "evaluating",
+    "start": 70.53,
+    "end": 71.17
+  },
+  {
+    "id": "w77",
+    "text": "market",
+    "start": 71.17,
+    "end": 71.41
+  },
+  {
+    "id": "w78",
+    "text": "structure",
+    "start": 71.57,
+    "end": 72.05
+  },
+  {
+    "id": "w79",
+    "text": "detection,",
+    "start": 72.05,
+    "end": 72.77
+  },
+  {
+    "id": "w80",
+    "text": "replay",
+    "start": 72.77,
+    "end": 73.49
+  },
+  {
+    "id": "w81",
+    "text": "behavior,",
+    "start": 73.49,
+    "end": 74.29
+  },
+  {
+    "id": "w82",
+    "text": "and",
+    "start": 74.29,
+    "end": 74.45
+  },
+  {
+    "id": "w83",
+    "text": "the",
+    "start": 74.45,
+    "end": 74.61
+  },
+  {
+    "id": "w84",
+    "text": "quality",
+    "start": 74.61,
+    "end": 75.09
+  },
+  {
+    "id": "w85",
+    "text": "of",
+    "start": 75.09,
+    "end": 75.25
+  },
+  {
+    "id": "w86",
+    "text": "the",
+    "start": 75.25,
+    "end": 75.49
+  },
+  {
+    "id": "w87",
+    "text": "evidence.",
+    "start": 75.49,
+    "end": 76.69
+  },
+  {
+    "id": "w88",
+    "text": "The",
+    "start": 86.93,
+    "end": 87.25
+  },
+  {
+    "id": "w89",
+    "text": "goal",
+    "start": 87.25,
+    "end": 87.65
+  },
+  {
+    "id": "w90",
+    "text": "is",
+    "start": 87.65,
+    "end": 87.81
+  },
+  {
+    "id": "w91",
+    "text": "a",
+    "start": 87.81,
+    "end": 87.97
+  },
+  {
+    "id": "w92",
+    "text": "more",
+    "start": 87.97,
+    "end": 88.21
+  },
+  {
+    "id": "w93",
+    "text": "transparent",
+    "start": 88.21,
+    "end": 88.85
+  },
+  {
+    "id": "w94",
+    "text": "research",
+    "start": 88.85,
+    "end": 89.41
+  },
+  {
+    "id": "w95",
+    "text": "process.",
+    "start": 89.41,
+    "end": 90.21
+  },
+  {
+    "id": "w96",
+    "text": "Define",
+    "start": 90.21,
+    "end": 90.77
+  },
+  {
+    "id": "w97",
+    "text": "the",
+    "start": 90.77,
+    "end": 90.85
+  },
+  {
+    "id": "w98",
+    "text": "rules,",
+    "start": 90.85,
+    "end": 91.49
+  },
+  {
+    "id": "w99",
+    "text": "understand",
+    "start": 91.49,
+    "end": 91.97
+  },
+  {
+    "id": "w100",
+    "text": "the",
+    "start": 91.97,
+    "end": 92.13
+  },
+  {
+    "id": "w101",
+    "text": "assumptions,",
+    "start": 92.13,
+    "end": 92.93
+  },
+  {
+    "id": "w102",
+    "text": "and",
+    "start": 92.93,
+    "end": 93.17
+  },
+  {
+    "id": "w103",
+    "text": "examine",
+    "start": 93.17,
+    "end": 93.49
+  },
+  {
+    "id": "w104",
+    "text": "the",
+    "start": 93.65,
+    "end": 93.81
+  },
+  {
+    "id": "w105",
+    "text": "evidence",
+    "start": 93.81,
+    "end": 94.21
+  },
+  {
+    "id": "w106",
+    "text": "before",
+    "start": 94.21,
+    "end": 94.53
+  },
+  {
+    "id": "w107",
+    "text": "trusting",
+    "start": 94.53,
+    "end": 95.09
+  },
+  {
+    "id": "w108",
+    "text": "a",
+    "start": 95.09,
+    "end": 95.33
+  },
+  {
+    "id": "w109",
+    "text": "strategy.",
+    "start": 95.33,
+    "end": 96.61
+  }
+]

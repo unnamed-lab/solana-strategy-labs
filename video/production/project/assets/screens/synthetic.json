@@ -1,0 +1,10 @@
+{
+  "source": "SYNTH-USD, synthetic test data",
+  "seed": 42,
+  "generationMode": "focused",
+  "scenario": "clean",
+  "frames": 25,
+  "firstIndex": 122,
+  "detectedAt": 145,
+  "repeatMatch": true
+}

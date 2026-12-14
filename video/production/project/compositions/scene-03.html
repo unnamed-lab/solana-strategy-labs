@@ -1,0 +1,86 @@
+<template>
+  <style>
+    #root { position:absolute; inset:0; }
+    #editor-details .stack { gap:16px; }
+    #editor-details h2 { font-size:68px; }
+    #editor-dates .stage, #editor-risk .stage { bottom:62px; }
+    .rule-pair { position:absolute; inset:30px 0; display:grid; grid-template-columns:380px 1fr; align-items:center; row-gap:28px; }
+    .rule-pair img { width:100%; }
+    .rule-pair h2 { font-size:67px; }
+    .rule-pair p { font-size:34px; color:var(--muted); margin-top:8px; }
+    #editor-indicators .take { width:1020px; }
+    #editor-indicators .explain { max-width:420px; }
+    #editor-stop .take { width:524px; }
+    #editor-stop p { max-width:810px; }
+    #pip-03a-clip { left:1180px; top:0; width:400px; height:115px; }
+    #pip-03a { left:190px; top:32px; width:100px; height:100px; }
+    #pip-03b-clip { left:1180px; top:0; width:400px; height:171px; }
+    #pip-03b { left:190px; top:88px; width:100px; height:100px; }
+    #pip-03c-clip { left:1220px; top:0; width:400px; height:245px; }
+    #pip-03c { left:140px; top:162px; width:100px; height:100px; }
+  </style>
+  <div data-hf-id="hf-1izm" id="root" data-composition-id="editor" data-width="1920" data-height="1080">
+    <div data-hf-id="hf-urv9" class="mast"><img data-hf-id="hf-iq9l" src="assets/strategy-lab-mark.svg" alt="">Strategy Lab<i data-hf-id="hf-wt6k"></i><span data-hf-id="hf-nyv1">New strategy · SOL / USDC · 1h</span></div>
+    <section data-hf-id="hf-wj5z" id="editor-details" class="clip shot edit-shot" data-start="0" data-duration="3.4" data-track-index="0">
+      <h2 data-hf-id="hf-r0l6">Define the rules. <em data-hf-id="hf-37gt">Configure the risk.</em></h2>
+      <div class="pip-clip" id="pip-03a-clip"><div class="pip" id="pip-03a"></div></div>
+      <div data-hf-id="hf-gytb" class="stage stack camera">
+        <img data-hf-id="hf-3hz7" class="take" src="assets/details/editor-nav.png" alt="New strategy editor sections">
+        <img data-hf-id="hf-7bpx" class="take" style="width:1380px" src="assets/details/editor-name.png" alt="EMA crossover, long only, spot, hourly execution">
+      </div>
+    </section>
+    <section data-hf-id="hf-yn2o" id="editor-dates" class="clip shot edit-shot" data-start="3.4" data-duration="2.7" data-track-index="0">
+      <h2 data-hf-id="hf-pd7e">Set the <em data-hf-id="hf-0s1g">exact history.</em></h2>
+      <div data-hf-id="hf-tan6" class="stage"><img data-hf-id="hf-1dbm" class="take camera" src="assets/details/range.png" alt="UTC start inclusive and end exclusive"></div>
+      <p data-hf-id="hf-8xns" class="note">11 Jun to 11 Dec 2026 · UTC</p>
+    </section>
+    <section data-hf-id="hf-hp9z" id="editor-indicators" class="clip shot edit-shot" data-start="6.1" data-duration="2.9" data-track-index="0">
+      <div data-hf-id="hf-hgc8" class="split">
+        <div data-hf-id="hf-yeow"><h2 data-hf-id="hf-c7wt">Indicators<br data-hf-id="hf-x5px"><em data-hf-id="hf-wjqz">on 1h bars</em></h2><p data-hf-id="hf-b4y3" class="explain">Two moving averages and a volatility measure for the stop.</p></div>
+        <img data-hf-id="hf-gs9u" class="take camera print" src="assets/details/indicators.png" alt="EMA 20, EMA 50 and ATR 14">
+      </div>
+      <div class="pip-clip" id="pip-03c-clip"><div class="pip" id="pip-03c"></div></div>
+    </section>
+    <section data-hf-id="hf-vzxl" id="editor-signals" class="clip shot edit-shot" data-start="9" data-duration="4.6" data-track-index="0">
+      <div data-hf-id="hf-gu9b" class="rule-pair">
+        <div data-hf-id="hf-y7yw"><h2 data-hf-id="hf-p8tl">Entry</h2><p data-hf-id="hf-cpt4">Crosses above</p></div>
+        <img data-hf-id="hf-ewcq" id="entry-fields" src="assets/details/rule-in.png" alt="EMA 20 crosses above EMA 50">
+        <div data-hf-id="hf-ipkk" id="exit-label"><h2 data-hf-id="hf-2l5r"><em data-hf-id="hf-egtz">Exit</em></h2><p data-hf-id="hf-409k">Crosses below</p></div>
+        <img data-hf-id="hf-mxmt" id="exit-fields" src="assets/details/rule-out.png" alt="EMA 20 crosses below EMA 50">
+      </div>
+    </section>
+    <section data-hf-id="hf-ns8y" id="editor-risk" class="clip shot edit-shot" data-start="13.6" data-duration="4.4" data-track-index="0">
+      <h2 data-hf-id="hf-tmwn">Plan for <em data-hf-id="hf-vjwz">0.25% risk per trade.</em></h2>
+      <div class="pip-clip" id="pip-03b-clip"><div class="pip" id="pip-03b"></div></div>
+      <div data-hf-id="hf-xa86" class="stage"><img data-hf-id="hf-swmk" class="take camera" src="assets/details/sizing.png" alt="Risk and execution assumptions with $10,000 initial capital"></div>
+      <p data-hf-id="hf-699y" class="note">Stops use twice the 14-period ATR. A price gap can increase the loss.</p>
+    </section>
+  </div>
+  <script>
+    const tl = gsap.timeline({paused:true});
+    window.frameShots(tl,'.edit-shot');
+    tl.fromTo('#entry-fields',{x:26},{x:0,duration:.55,ease:'power3.out'},9);
+    tl.fromTo('#exit-label, #exit-fields',{opacity:0,y:18},{opacity:1,y:0,duration:.48,ease:'power2.out'},10.5);
+    tl.fromTo('#editor-signals .rule-pair',{scale:.975},{scale:1,duration:4.5,ease:'sine.inOut'},9);
+    const pipA = window.Pip.mount('#pip-03a');
+    window.Pip.rise(tl, pipA, .35, { from: 90, duration: .7 });
+    window.Pip.idle(tl, pipA, 1.1, 3.1);
+    window.Pip.look(tl, pipA, 1.5, { dx: -2.4, lean: -3 });
+    window.Pip.blink(tl, pipA, 2.6);
+    window.Pip.duck(tl, pipA, 2.95, { by: 100, duration: .45 });
+    const pipB = window.Pip.mount('#pip-03b');
+    window.Pip.rise(tl, pipB, 13.85, { from: 90, duration: .7 });
+    window.Pip.idle(tl, pipB, 14.6, 17.8);
+    window.Pip.look(tl, pipB, 15.1, { dx: -2.4, lean: -3 });
+    window.Pip.blink(tl, pipB, 16.4);
+    window.Pip.look(tl, pipB, 17.2, { dx: 0, lean: 0 });
+    window.Pip.duck(tl, pipB, 17.55, { by: 100, duration: .45 });
+    const pipC = window.Pip.mount('#pip-03c');
+    window.Pip.rise(tl, pipC, 6.3, { from: 90, duration: .7 });
+    window.Pip.idle(tl, pipC, 6.6, 8.8);
+    window.Pip.look(tl, pipC, 6.9, { dx: -2.4, lean: -3 });
+    window.Pip.blink(tl, pipC, 7.9);
+    window.Pip.duck(tl, pipC, 8.55, { by: 100, duration: .45 });
+    window.__timelines["editor"] = tl;
+  </script>
+</template>

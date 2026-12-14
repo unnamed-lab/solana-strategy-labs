@@ -1,0 +1,39 @@
+<template>
+  <style>
+    #root { position:absolute; inset:0; }
+    .subtitle {
+      position:absolute; top:900px; left:192px; width:1536px; height:64px;
+      text-align:center; font:510 38px/64px var(--body); letter-spacing:-.015em;
+      color:var(--ink); white-space:nowrap;
+    }
+  </style>
+  <div id="root" data-composition-id="captions" data-width="1920" data-height="1080">
+    <p id="phrase-1" class="clip subtitle" data-start="2.102" data-duration="1.28" data-track-index="0">Building a trading strategy</p>
+    <p id="phrase-2" class="clip subtitle" data-start="3.382" data-duration="1.451" data-track-index="0">is only the beginning.</p>
+    <p id="phrase-3" class="clip subtitle" data-start="4.833" data-duration="2.133" data-track-index="0">You also need to understand its rules,</p>
+    <p id="phrase-4" class="clip subtitle" data-start="6.966" data-duration="2.717" data-track-index="0">test its assumptions, and measure its behaviour.</p>
+    <p id="phrase-5" class="clip subtitle" data-start="20.607" data-duration="2.176" data-track-index="0">Strategy Lab brings market research,</p>
+    <p id="phrase-6" class="clip subtitle" data-start="22.783" data-duration="1.024" data-track-index="0">technical analysis,</p>
+    <p id="phrase-7" class="clip subtitle" data-start="23.807" data-duration="3.005" data-track-index="0">and strategy development into one focused workspace.</p>
+    <p id="phrase-8" class="clip subtitle" data-start="39.025" data-duration="2.517" data-track-index="0">Build strategies from explicit conditions,</p>
+    <p id="phrase-9" class="clip subtitle" data-start="41.542" data-duration="1.238" data-track-index="0">configure indicators,</p>
+    <p id="phrase-10" class="clip subtitle" data-start="42.78" data-duration="2.133" data-track-index="0">and define how trades are sized,</p>
+    <p id="phrase-11" class="clip subtitle" data-start="44.913" data-duration="1.615" data-track-index="0">managed, and evaluated.</p>
+    <p id="phrase-12" class="clip subtitle" data-start="57.487" data-duration="1.835" data-track-index="0">Evaluate strategies against eligible</p>
+    <p id="phrase-13" class="clip subtitle" data-start="59.322" data-duration="1.408" data-track-index="0">historical market data,</p>
+    <p id="phrase-14" class="clip subtitle" data-start="60.73" data-duration="0.981" data-track-index="0">with trading costs</p>
+    <p id="phrase-15" class="clip subtitle" data-start="61.711" data-duration="1.789" data-track-index="0">and risk assumptions made explicit.</p>
+    <p id="phrase-16" class="clip subtitle" data-start="71.418" data-duration="1.536" data-track-index="0">The Synthetic Market Lab provides</p>
+    <p id="phrase-17" class="clip subtitle" data-start="72.954" data-duration="2.304" data-track-index="0">controlled, reproducible scenarios</p>
+    <p id="phrase-18" class="clip subtitle" data-start="75.258" data-duration="2.262" data-track-index="0">for evaluating market-structure detection,</p>
+    <p id="phrase-19" class="clip subtitle" data-start="77.52" data-duration="2.752" data-track-index="0">replay behaviour, and the quality of the evidence.</p>
+    <p id="phrase-20" class="clip subtitle" data-start="85.264" data-duration="2.859" data-track-index="0">The goal is a more transparent research process:</p>
+    <p id="phrase-21" class="clip subtitle" data-start="88.123" data-duration="1.152" data-track-index="0">define the rules,</p>
+    <p id="phrase-22" class="clip subtitle" data-start="89.275" data-duration="1.493" data-track-index="0">understand the assumptions,</p>
+    <p id="phrase-23" class="clip subtitle" data-start="90.768" data-duration="2.749" data-track-index="0">and examine the evidence before trusting a strategy.</p>
+  </div>
+  <script>
+    const tl = gsap.timeline({paused:true});
+    window.__timelines["captions"] = tl;
+  </script>
+</template>

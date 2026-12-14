@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-label="Historical SOL/USDC four-hour Raydium candles. CoinGecko-sourced; this is not a completed backtest.">
+<defs><linearGradient id="field" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#06150f"/><stop offset="1" stop-color="#08120d"/></linearGradient><clipPath id="candle-field"><rect x="208" y="298" width="1520" height="548"/></clipPath></defs>
+<rect width="1920" height="1080" fill="url(#field)"/>
+<text x="120" y="148" fill="#eaf2ec" font-size="63" font-weight="590" font-family="Onest, sans-serif">Trading strategies shouldn't rely on guesswork.</text>
+<text x="124" y="211" fill="#91a99a" font-size="23" font-family="Geist, sans-serif">Cached Raydium pool history · complete 4-hour SOL/USDC candles</text>
+<text x="124" y="260" fill="#c6d6ca" font-size="18" font-family="Geist Mono, monospace">RAYDIUM · SOL/USDC · 4H · LAST 48 CLOSED CANDLES</text>
+<line x1="208" x2="1728" y1="320.00" y2="320.00" stroke="#405447" stroke-opacity="0.4"/>
+<text x="1760" y="326.00" fill="#7f9689" font-size="17" font-family="Geist Mono, monospace">$72.85</text>
+<line x1="208" x2="1728" y1="442.50" y2="442.50" stroke="#405447" stroke-opacity="0.4"/>
+<text x="1760" y="448.50" fill="#7f9689" font-size="17" font-family="Geist Mono, monospace">$67.16</text>
+<line x1="208" x2="1728" y1="565.00" y2="565.00" stroke="#405447" stroke-opacity="0.4"/>
+<text x="1760" y="571.00" fill="#7f9689" font-size="17" font-family="Geist Mono, monospace">$61.47</text>
+<line x1="208" x2="1728" y1="687.50" y2="687.50" stroke="#405447" stroke-opacity="0.4"/>
+<text x="1760" y="693.50" fill="#7f9689" font-size="17" font-family="Geist Mono, monospace">$55.78</text>
+<line x1="208" x2="1728" y1="810.00" y2="810.00" stroke="#405447" stroke-opacity="0.4"/>
+<text x="1760" y="816.00" fill="#7f9689" font-size="17" font-family="Geist Mono, monospace">$50.09</text>
+<g class="candles" clip-path="url(#candle-field)">
+<line x1="237.60" x2="237.60" y1="440.04" y2="510.06" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="233.60" y="447.40" width="8.00" height="59.35" fill="#ff6172"/>
+<line x1="268.81" x2="268.81" y1="417.83" y2="548.12" stroke="#a9ef4a" stroke-width="1.7"/>
+<rect class="candle" x="264.81" y="421.41" width="8.00" height="85.34" fill="#a9ef4a"/>
+<line x1="300.02" x2="300.02" y1="401.59" y2="464.90" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="296.02" y="421.41" width="8.00" height="33.77" fill="#ff6172"/>
+<line x1="331.23" x2="331.23" y1="364.18" y2="462.57" stroke="#a9ef4a" stroke-width="1.7"/>
+<rect class="candle" x="327.23" y="408.43" width="8.00" height="46.75" fill="#a9ef4a"/>
+<line x1="362.44" x2="362.44" y1="385.90" y2="429.52" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="358.44" y="408.43" width="8.00" height="16.32" fill="#ff6172"/>
+<line x1="393.65" x2="393.65" y1="420.09" y2="458.00" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="389.65" y="424.75" width="8.00" height="27.78" fill="#ff6172"/>
+<line x1="424.85" x2="424.85" y1="415.09" y2="464.88" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="420.85" y="452.53" width="8.00" height="2.40" fill="#ff6172"/>
+<line x1="456.06" x2="456.06" y1="446.37" y2="510.52" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="452.06" y="454.94" width="8.00" height="47.31" fill="#ff6172"/>
+<line x1="487.27" x2="487.27" y1="494.01" y2="554.53" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="483.27" y="502.24" width="8.00" height="48.59" fill="#ff6172"/>
+<line x1="518.48" x2="518.48" y1="536.05" y2="765.82" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="514.48" y="550.84" width="8.00" height="98.87" fill="#ff6172"/>
+<line x1="549.69" x2="549.69" y1="643.79" y2="712.36" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="545.69" y="649.71" width="8.00" height="27.10" fill="#ff6172"/>
+<line x1="580.90" x2="580.90" y1="638.47" y2="679.86" stroke="#a9ef4a" stroke-width="1.7"/>
+<rect class="candle" x="576.90" y="647.83" width="8.00" height="28.98" fill="#a9ef4a"/>
+<line x1="612.10" x2="612.10" y1="640.98" y2="699.80" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="608.10" y="647.83" width="8.00" height="28.49" fill="#ff6172"/>
+<line x1="643.31" x2="643.31" y1="670.98" y2="744.66" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="639.31" y="676.32" width="8.00" height="46.63" fill="#ff6172"/>
+<line x1="674.52" x2="674.52" y1="654.74" y2="731.98" stroke="#a9ef4a" stroke-width="1.7"/>
+<rect class="candle" x="670.52" y="679.23" width="8.00" height="43.72" fill="#a9ef4a"/>
+<line x1="705.73" x2="705.73" y1="648.69" y2="689.86" stroke="#a9ef4a" stroke-width="1.7"/>
+<rect class="candle" x="701.73" y="671.13" width="8.00" height="8.11" fill="#a9ef4a"/>
+<line x1="736.94" x2="736.94" y1="594.56" y2="674.50" stroke="#a9ef4a" stroke-width="1.7"/>
+<rect class="candle" x="732.94" y="617.85" width="8.00" height="53.28" fill="#a9ef4a"/>
+<line x1="768.15" x2="768.15" y1="611.65" y2="632.92" stroke="#a9ef4a" stroke-width="1.7"/>
+<rect class="candle" x="764.15" y="614.74" width="8.00" height="3.11" fill="#a9ef4a"/>
+<line x1="799.35" x2="799.35" y1="590.11" y2="627.89" stroke="#a9ef4a" stroke-width="1.7"/>
+<rect class="candle" x="795.35" y="594.41" width="8.00" height="20.33" fill="#a9ef4a"/>
+<line x1="830.56" x2="830.56" y1="549.51" y2="599.41" stroke="#a9ef4a" stroke-width="1.7"/>
+<rect class="candle" x="826.56" y="560.45" width="8.00" height="33.96" fill="#a9ef4a"/>
+<line x1="861.77" x2="861.77" y1="531.54" y2="573.43" stroke="#a9ef4a" stroke-width="1.7"/>
+<rect class="candle" x="857.77" y="554.82" width="8.00" height="5.63" fill="#a9ef4a"/>
+<line x1="892.98" x2="892.98" y1="541.94" y2="589.09" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="888.98" y="554.82" width="8.00" height="15.42" fill="#ff6172"/>
+<line x1="924.19" x2="924.19" y1="550.05" y2="591.49" stroke="#a9ef4a" stroke-width="1.7"/>
+<rect class="candle" x="920.19" y="566.65" width="8.00" height="3.59" fill="#a9ef4a"/>
+<line x1="955.40" x2="955.40" y1="541.13" y2="574.35" stroke="#a9ef4a" stroke-width="1.7"/>
+<rect class="candle" x="951.40" y="561.06" width="8.00" height="5.59" fill="#a9ef4a"/>
+<line x1="986.60" x2="986.60" y1="532.35" y2="561.19" stroke="#a9ef4a" stroke-width="1.7"/>
+<rect class="candle" x="982.60" y="550.02" width="8.00" height="11.04" fill="#a9ef4a"/>
+<line x1="1017.81" x2="1017.81" y1="547.19" y2="593.71" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="1013.81" y="550.02" width="8.00" height="18.56" fill="#ff6172"/>
+<line x1="1049.02" x2="1049.02" y1="561.95" y2="614.65" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="1045.02" y="568.57" width="8.00" height="35.52" fill="#ff6172"/>
+<line x1="1080.23" x2="1080.23" y1="597.00" y2="627.13" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="1076.23" y="604.09" width="8.00" height="5.59" fill="#ff6172"/>
+<line x1="1111.44" x2="1111.44" y1="601.96" y2="627.33" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="1107.44" y="609.06" width="8.00" height="1.40" fill="#ff6172"/>
+<line x1="1142.65" x2="1142.65" y1="590.80" y2="619.70" stroke="#a9ef4a" stroke-width="1.7"/>
+<rect class="candle" x="1138.65" y="606.87" width="8.00" height="2.96" fill="#a9ef4a"/>
+<line x1="1173.85" x2="1173.85" y1="583.10" y2="615.92" stroke="#a9ef4a" stroke-width="1.7"/>
+<rect class="candle" x="1169.85" y="591.07" width="8.00" height="15.80" fill="#a9ef4a"/>
+<line x1="1205.06" x2="1205.06" y1="583.53" y2="627.66" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="1201.06" y="591.07" width="8.00" height="30.01" fill="#ff6172"/>
+<line x1="1236.27" x2="1236.27" y1="572.27" y2="628.01" stroke="#a9ef4a" stroke-width="1.7"/>
+<rect class="candle" x="1232.27" y="596.32" width="8.00" height="24.76" fill="#a9ef4a"/>
+<line x1="1267.48" x2="1267.48" y1="587.10" y2="607.16" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="1263.48" y="596.32" width="8.00" height="6.05" fill="#ff6172"/>
+<line x1="1298.69" x2="1298.69" y1="592.60" y2="628.69" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="1294.69" y="602.37" width="8.00" height="8.10" fill="#ff6172"/>
+<line x1="1329.90" x2="1329.90" y1="580.01" y2="616.20" stroke="#a9ef4a" stroke-width="1.7"/>
+<rect class="candle" x="1325.90" y="591.23" width="8.00" height="19.24" fill="#a9ef4a"/>
+<line x1="1361.10" x2="1361.10" y1="570.26" y2="602.05" stroke="#a9ef4a" stroke-width="1.7"/>
+<rect class="candle" x="1357.10" y="581.79" width="8.00" height="9.44" fill="#a9ef4a"/>
+<line x1="1392.31" x2="1392.31" y1="526.15" y2="584.76" stroke="#a9ef4a" stroke-width="1.7"/>
+<rect class="candle" x="1388.31" y="537.48" width="8.00" height="44.31" fill="#a9ef4a"/>
+<line x1="1423.52" x2="1423.52" y1="533.16" y2="582.31" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="1419.52" y="537.48" width="8.00" height="20.97" fill="#ff6172"/>
+<line x1="1454.73" x2="1454.73" y1="539.86" y2="580.97" stroke="#a9ef4a" stroke-width="1.7"/>
+<rect class="candle" x="1450.73" y="543.41" width="8.00" height="15.03" fill="#a9ef4a"/>
+<line x1="1485.94" x2="1485.94" y1="542.21" y2="591.65" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="1481.94" y="543.41" width="8.00" height="33.41" fill="#ff6172"/>
+<line x1="1517.15" x2="1517.15" y1="571.13" y2="590.06" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="1513.15" y="576.83" width="8.00" height="5.23" fill="#ff6172"/>
+<line x1="1548.35" x2="1548.35" y1="578.47" y2="610.46" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="1544.35" y="582.06" width="8.00" height="13.62" fill="#ff6172"/>
+<line x1="1579.56" x2="1579.56" y1="581.11" y2="619.62" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="1575.56" y="595.68" width="8.00" height="19.57" fill="#ff6172"/>
+<line x1="1610.77" x2="1610.77" y1="599.98" y2="621.77" stroke="#a9ef4a" stroke-width="1.7"/>
+<rect class="candle" x="1606.77" y="606.58" width="8.00" height="8.67" fill="#a9ef4a"/>
+<line x1="1641.98" x2="1641.98" y1="605.80" y2="648.33" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="1637.98" y="606.58" width="8.00" height="33.37" fill="#ff6172"/>
+<line x1="1673.19" x2="1673.19" y1="621.03" y2="654.93" stroke="#a9ef4a" stroke-width="1.7"/>
+<rect class="candle" x="1669.19" y="636.22" width="8.00" height="3.72" fill="#a9ef4a"/>
+<line x1="1704.40" x2="1704.40" y1="630.80" y2="670.35" stroke="#ff6172" stroke-width="1.7"/>
+<rect class="candle" x="1700.40" y="636.22" width="8.00" height="31.66" fill="#ff6172"/>
+</g>
+<text x="237.60" y="868" text-anchor="middle" fill="#80988a" font-size="16" font-family="Geist Mono, monospace">03 Dec 26 08:00 UTC</text>
+<text x="612.10" y="868" text-anchor="middle" fill="#80988a" font-size="16" font-family="Geist Mono, monospace">05 Dec 26 08:00 UTC</text>
+<text x="986.60" y="868" text-anchor="middle" fill="#80988a" font-size="16" font-family="Geist Mono, monospace">07 Dec 26 08:00 UTC</text>
+<text x="1329.90" y="868" text-anchor="middle" fill="#80988a" font-size="16" font-family="Geist Mono, monospace">09 Dec 26 04:00 UTC</text>
+<text x="1704.40" y="868" text-anchor="middle" fill="#80988a" font-size="16" font-family="Geist Mono, monospace">11 Dec 26 04:00 UTC</text>
+<line x1="208" x2="1734" y1="667.89" y2="667.89" stroke="#a9ef4a" stroke-opacity="0.48" stroke-dasharray="3 9"/>
+<rect x="1750" y="646.89" width="115" height="33" rx="7" fill="#a9ef4a"/>
+<text x="1807" y="669.89" text-anchor="middle" fill="#08150a" font-size="18" font-weight="600" font-family="Geist Mono, monospace">$56.69</text>
+<text x="124" y="982" fill="#eaf2ec" font-size="18" font-family="Geist Mono, monospace">RAYDIUM · SOL/USDC · 4H · LAST 48 CLOSED CANDLES · 2026-12-03T08:00:00+00:00 — 2026-12-11T04:00:00+00:00 · DATA BY COINGECKO</text>
+<text x="1720" y="1022" text-anchor="end" fill="#acc0b0" font-size="17" font-family="Onest, sans-serif">Data by CoinGecko · cached pool history · no backtest results</text>
+</svg>

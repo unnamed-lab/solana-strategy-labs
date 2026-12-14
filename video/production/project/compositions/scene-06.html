@@ -1,0 +1,66 @@
+<template>
+  <style>
+    #root { position:absolute; inset:0; }
+    #research-title { position:absolute; left:200px; top:200px; }
+    #steps { position:absolute; top:361px; left:200px; width:1520px; display:flex; justify-content:space-between; list-style:none; }
+    #steps li { width:265px; position:relative; font:580 38px/1.12 var(--display); letter-spacing:-.025em; }
+    #steps li:last-child { width:236px; }
+    #steps li::before { content:''; display:block; width:18px; height:18px; background:var(--lime); border-radius:50%; margin-bottom:24px; }
+    #steps i { display:block; width:295px; height:2px; position:absolute; left:23px; top:8px; background:#83b94b; transform-origin:left; }
+    .example { position:absolute; inset:542px 200px 213px; display:flex; align-items:center; justify-content:space-between; gap:40px; }
+    .example h3 { font-size:58px; max-width:560px; }
+    .example img { width:940px; height:auto; max-height:314px; object-fit:contain; }
+    #pip-06-clip { left:360px; top:0; width:1320px; height:361px; }
+    #pip-06 { left:140px; top:281px; width:96px; height:96px; }
+  </style>
+  <div data-hf-id="hf-iape" id="root" data-composition-id="workflow" data-width="1920" data-height="1080">
+    <div data-hf-id="hf-urv9" class="mast"><img data-hf-id="hf-iq9l" src="assets/strategy-lab-mark.svg" alt="">Strategy Lab<i data-hf-id="hf-wt6k"></i><span data-hf-id="hf-ctyg">Historical simulation · Data by CoinGecko</span></div>
+    <h2 data-hf-id="hf-5ohd" id="research-title">The <em data-hf-id="hf-8lkf">research workflow.</em></h2>
+    <ol data-hf-id="hf-4084" id="steps">
+      <li data-hf-id="hf-843a">Market<br data-hf-id="hf-x5px">data<i data-hf-id="hf-zeb8"></i></li>
+      <li data-hf-id="hf-j6p2">Strategy<br data-hf-id="hf-rsrt">rules<i data-hf-id="hf-y7e5"></i></li>
+      <li data-hf-id="hf-x5j6">Risk and<br data-hf-id="hf-szow">costs<i data-hf-id="hf-ylp6"></i></li>
+      <li data-hf-id="hf-akwm">Historical<br data-hf-id="hf-sldv">testing<i data-hf-id="hf-0l8b"></i></li>
+      <li data-hf-id="hf-aovf">Results and<br data-hf-id="hf-qluq">analysis</li>
+    </ol>
+    <div class="pip-clip" id="pip-06-clip"><div class="pip" id="pip-06"></div></div>
+    <div data-hf-id="hf-qcs0" id="recap-rules" class="clip example" data-start="4.15" data-duration="2.25" data-track-index="0">
+      <h3 data-hf-id="hf-z7ik">Define the <em data-hf-id="hf-sfk9">entry rule.</em></h3><img data-hf-id="hf-dnw2" src="assets/details/rule-in.png" alt="EMA 20 crosses above EMA 50">
+    </div>
+    <div data-hf-id="hf-eez0" id="recap-costs" class="clip example" data-start="6.4" data-duration="2.25" data-track-index="0">
+      <h3 data-hf-id="hf-7q47">Check the <em data-hf-id="hf-bmcv">risk and costs.</em></h3><img data-hf-id="hf-clkt" src="assets/details/fees.png" alt="Account limits and execution costs">
+    </div>
+    <div data-hf-id="hf-zqa7" id="recap-test" class="clip example" data-start="8.65" data-duration="2.25" data-track-index="0">
+      <h3 data-hf-id="hf-zkba">Run the <em data-hf-id="hf-24ge">simulation.</em></h3><img data-hf-id="hf-3ak3" src="assets/details/ready.png" alt="Backtest ready with the selected rule and risk">
+    </div>
+    <div data-hf-id="hf-13tv" id="recap-analysis" class="clip example" data-start="10.9" data-duration="2.8" data-track-index="0">
+      <h3 data-hf-id="hf-o46r">Inspect the <em data-hf-id="hf-8c4r">saved evidence.</em></h3><img data-hf-id="hf-g0lx" src="assets/details/outcome.png" alt="Completed historical run and its dataset">
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({paused:true});
+    tl.fromTo('#research-title',{y:15},{y:0,duration:.5,ease:'power2.out'},0);
+    tl.fromTo('#steps li',{opacity:0,y:14},{opacity:1,y:0,stagger:.55,duration:.45,ease:'power2.out'},.25);
+    tl.fromTo('#steps i',{scaleX:0},{scaleX:1,stagger:.55,duration:.7,ease:'power1.inOut'},.44);
+    for (const item of document.querySelectorAll('.example')) {
+      const at = Number(item.dataset.start);
+      tl.fromTo(item.children,{opacity:0,y:13},{opacity:1,y:0,duration:.42,stagger:.06,ease:'power2.out'},at);
+      tl.fromTo(item.querySelector('img'),{scale:.96},{scale:1,duration:Number(item.dataset.duration)-.1,ease:'sine.inOut'},at);
+    }
+    const pip = window.Pip.mount('#pip-06');
+    window.Pip.rise(tl, pip, 2.95, { from: 90, duration: .7 });
+    window.Pip.idle(tl, pip, 3.7, 5.9);
+    window.Pip.look(tl, pip, 4.0, { dx: -2.4, lean: -3 });
+    window.Pip.blink(tl, pip, 3.2);
+    window.Pip.hop(tl, pip, 4.55, { toX: 280, arc: 12, duration: .8 });
+    window.Pip.look(tl, pip, 5.4, { dx: -2.4, lean: -3 });
+    window.Pip.hop(tl, pip, 6.75, { toX: 580, arc: 12, duration: .8 });
+    window.Pip.blink(tl, pip, 7.9);
+    window.Pip.hop(tl, pip, 9.0, { toX: 860, arc: 12, duration: .8 });
+    window.Pip.look(tl, pip, 9.9, { dx: 0, lean: 0 });
+    window.Pip.hop(tl, pip, 11.15, { toX: 980, arc: 12, duration: .8 });
+    window.Pip.react(tl, pip, 12.1, { scale: 1.05 });
+    window.Pip.duck(tl, pip, 13.4, { by: 100, duration: .45 });
+    window.__timelines["workflow"] = tl;
+  </script>
+</template>

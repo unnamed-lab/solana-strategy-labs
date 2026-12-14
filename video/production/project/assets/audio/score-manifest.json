@@ -1,0 +1,73 @@
+{
+  "output": "C:\\Users\\user\\Documents\\Programming\\Workspace\\solana-strategy-labs\\video\\production\\project\\assets\\audio\\score-original.wav",
+  "stems": {
+    "pads": "C:\\Users\\user\\Documents\\Programming\\Workspace\\solana-strategy-labs\\video\\production\\project\\assets\\audio\\stems\\pads.wav",
+    "bass": "C:\\Users\\user\\Documents\\Programming\\Workspace\\solana-strategy-labs\\video\\production\\project\\assets\\audio\\stems\\bass.wav",
+    "percussion": "C:\\Users\\user\\Documents\\Programming\\Workspace\\solana-strategy-labs\\video\\production\\project\\assets\\audio\\stems\\percussion.wav",
+    "motif": "C:\\Users\\user\\Documents\\Programming\\Workspace\\solana-strategy-labs\\video\\production\\project\\assets\\audio\\stems\\motif.wav",
+    "vocal": "C:\\Users\\user\\Documents\\Programming\\Workspace\\solana-strategy-labs\\video\\production\\project\\assets\\audio\\stems\\vocal.wav",
+    "accents": "C:\\Users\\user\\Documents\\Programming\\Workspace\\solana-strategy-labs\\video\\production\\project\\assets\\audio\\stems\\accents.wav"
+  },
+  "duration_seconds": 110.769229,
+  "sample_rate": 48000,
+  "channels": 2,
+  "seed": 20261213,
+  "tempo_bpm": 104,
+  "bars": 48,
+  "key": "A minor",
+  "chords": [
+    "Am9",
+    "Fmaj7",
+    "Cmaj7",
+    "G6"
+  ],
+  "final_chord": "Am9(add11)",
+  "motif_midi": [
+    76,
+    81,
+    79,
+    84
+  ],
+  "sections": [
+    {
+      "name": "Signal and discovery",
+      "id": "signal",
+      "start_seconds": 0.0,
+      "duration_seconds": 18.461538
+    },
+    {
+      "name": "Market exploration",
+      "id": "exploration",
+      "start_seconds": 18.461538,
+      "duration_seconds": 18.461538
+    },
+    {
+      "name": "Strategy construction",
+      "id": "strategy",
+      "start_seconds": 36.923077,
+      "duration_seconds": 18.461538
+    },
+    {
+      "name": "Backtesting",
+      "id": "backtesting",
+      "start_seconds": 55.384615,
+      "duration_seconds": 18.461538
+    },
+    {
+      "name": "Synthetic market lab",
+      "id": "synthetic",
+      "start_seconds": 73.846154,
+      "duration_seconds": 18.461538
+    },
+    {
+      "name": "Results and brand resolution",
+      "id": "resolution",
+      "start_seconds": 92.307692,
+      "duration_seconds": 18.461538
+    }
+  ],
+  "true_peak": 0.8,
+  "rms_dbfs": -15.64,
+  "licence": "Original composition synthesised by video/production/scripts/compose_score.py. Contains no samples, no catalogue track and no third-party material.",
+  "attribution": "Original score for Strategy Lab"
+}

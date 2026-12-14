@@ -1,0 +1,116 @@
+<template>
+  <style>
+    #root { position:absolute; inset:0; }
+    #lockup { position:absolute; top:300px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:30px; }
+    #pip-stage { position:relative; width:155px; height:155px; flex:none; }
+    #pip { display:block; width:155px; height:155px; overflow:visible; }
+    #pip-stage img { position:absolute; inset:0; width:155px; height:155px; opacity:0; }
+    #wordmark { font-size:108px; line-height:1; white-space:nowrap; opacity:0; }
+    #last-line { position:absolute; top:560px; left:200px; right:200px; text-align:center; font:510 58px/1.25 var(--display); letter-spacing:-.035em; opacity:0; }
+    #closing-foot { position:absolute; top:790px; left:200px; right:200px; text-align:center; font:480 28px/1.4 var(--mono); color:#7f968a; letter-spacing:-.01em; opacity:0; }
+  </style>
+  <div data-hf-id="hf-bseh" id="root" data-composition-id="closing" data-width="1920" data-height="1080" data-hold>
+    <div data-hf-id="hf-mlav" id="lockup">
+      <div data-hf-id="hf-pip0" id="pip-stage">
+        <svg data-hf-id="hf-pips" id="pip" viewBox="0 0 200 200" role="img" aria-label="Pip">
+          <g data-hf-id="hf-bob0" id="pip-bob">
+            <rect data-hf-id="hf-tile" id="pip-tile" width="200" height="200" rx="50" fill="#06130F" opacity="0"/>
+            <g data-hf-id="hf-bars" id="pip-bars">
+              <rect data-hf-id="hf-bod0" id="pip-body" x="61" y="34" width="78" height="132" rx="39" fill="#a7f04b" transform="rotate(0 100 100)"/>
+              <rect data-hf-id="hf-spr0" id="pip-sprout" x="112" y="4" width="27" height="62" rx="13.5" fill="#12c98b" transform="rotate(-27 125.5 64)"/>
+              <rect data-hf-id="hf-arm0" id="pip-arm" x="39" y="122" width="18" height="36" rx="9" fill="#1ff07c" transform="rotate(40 48 140)"/>
+            </g>
+            <g data-hf-id="hf-face" id="pip-face" fill="#06130F">
+              <rect data-hf-id="hf-eye0" id="pip-eye-l" x="72.8" y="105.8" width="12.4" height="12.4" rx="6.2"/>
+              <rect data-hf-id="hf-eye1" id="pip-eye-r" x="114.8" y="105.8" width="12.4" height="12.4" rx="6.2"/>
+              <ellipse data-hf-id="hf-mout" id="pip-mouth" cx="100" cy="131" rx="5.4" ry="6.8" opacity="0"/>
+            </g>
+          </g>
+        </svg>
+        <img data-hf-id="hf-mark" id="closing-mark" src="assets/strategy-lab-mark.svg" alt="Strategy Lab">
+      </div>
+      <h2 data-hf-id="hf-word" id="wordmark">Strategy Lab</h2>
+    </div>
+    <p data-hf-id="hf-24dm" id="last-line">Examine the <em data-hf-id="hf-qho2">evidence</em> before trusting a strategy.</p>
+    <p data-hf-id="hf-foot" id="closing-foot">Simulation only · Data by CoinGecko</p>
+  </div>
+  <script>
+    const tl = gsap.timeline({paused:true});
+
+    // Pip is the mark's three bars at rest. The close folds them back into the logo.
+    const P0 = [
+      {x:61, y:34, w:78, h:132, rot:0, cx:100, cy:100},
+      {x:112, y:4, w:27, h:62, rot:-27, cx:125.5, cy:64},
+      {x:39, y:122, w:18, h:36, rot:40, cx:48, cy:140}
+    ];
+    const P1 = [
+      {x:33.75, y:31.25, w:51.25, h:137.5, rot:45, cx:59.375, cy:100},
+      {x:111.875, y:37.5, w:51.25, h:137.5, rot:45, cx:137.5, cy:106.25},
+      {x:74.375, y:71.875, w:51.25, h:112.5, rot:45, cx:100, cy:128.125}
+    ];
+    const turn = (p, deg) => {
+      const a = deg * Math.PI / 180, dx = p.cx - 100, dy = p.cy - 100;
+      const cx = 100 + dx * Math.cos(a) - dy * Math.sin(a);
+      const cy = 100 + dx * Math.sin(a) + dy * Math.cos(a);
+      return {...p, cx, cy, rot:p.rot + deg, x:cx - p.w / 2, y:cy - p.h / 2};
+    };
+    const PM = P0.map(p => turn(p, 45));
+    const smooth = u => u * u * (3 - 2 * u);
+    const mix = (a, b, u) => ({
+      x:a.x + (b.x - a.x) * u, y:a.y + (b.y - a.y) * u,
+      w:a.w + (b.w - a.w) * u, h:a.h + (b.h - a.h) * u,
+      rot:a.rot + (b.rot - a.rot) * u,
+      cx:a.cx + (b.cx - a.cx) * u, cy:a.cy + (b.cy - a.cy) * u
+    });
+    const poseAt = t => P0.map((p, i) => t <= .42
+      ? mix(p, PM[i], smooth(Math.min(1, t / .42)))
+      : mix(PM[i], P1[i], smooth(Math.min(1, (t - .42) / .58))));
+
+    // The pod rises out of the caption strip, settles, blinks once and reacts once.
+    tl.fromTo('#pip-stage',{y:700},{y:0,duration:1.15,ease:'power3.out'},0);
+    tl.fromTo('#last-line',{opacity:0,y:12},{opacity:1,y:0,duration:.55,ease:'power2.out'},1.2);
+    tl.to('#pip-bob',{y:-4,duration:1.1,ease:'sine.inOut'},1.2);
+    tl.to('#pip-bob',{y:0,duration:1.1,ease:'sine.inOut'},2.3);
+    tl.to('#pip-eye-l',{scaleY:.21,duration:.07,ease:'none',svgOrigin:'79 112'},2.5);
+    tl.to('#pip-eye-r',{scaleY:.21,duration:.07,ease:'none',svgOrigin:'121 112'},2.5);
+    tl.to('#pip-eye-l',{scaleY:1,duration:.07,ease:'none',svgOrigin:'79 112'},2.57);
+    tl.to('#pip-eye-r',{scaleY:1,duration:.07,ease:'none',svgOrigin:'121 112'},2.57);
+    tl.to('#pip',{scale:1.04,transformOrigin:'50% 100%',duration:.18,ease:'power2.out'},3.3);
+    tl.to('#pip-eye-l',{scaleX:1.113,scaleY:.694,duration:.18,ease:'power2.out',svgOrigin:'79 112'},3.3);
+    tl.to('#pip-eye-r',{scaleX:1.113,scaleY:.694,duration:.18,ease:'power2.out',svgOrigin:'121 112'},3.3);
+    tl.to('#pip-mouth',{opacity:1,duration:.12,ease:'power1.out'},3.3);
+    tl.to('#pip',{scale:1,transformOrigin:'50% 100%',duration:.24,ease:'power2.inOut'},3.48);
+    tl.to('#pip-eye-l',{scaleX:1,scaleY:1,duration:.24,ease:'power2.inOut',svgOrigin:'79 112'},3.48);
+    tl.to('#pip-eye-r',{scaleX:1,scaleY:1,duration:.24,ease:'power2.inOut',svgOrigin:'121 112'},3.48);
+    tl.to('#pip-mouth',{opacity:0,duration:.16,ease:'power1.in'},3.52);
+    tl.to('#pip-bob',{y:-4,duration:1.1,ease:'sine.inOut'},4.0);
+    tl.to('#pip-bob',{y:0,duration:1.1,ease:'sine.inOut'},5.1);
+    tl.to('#pip-eye-l',{scaleY:.21,duration:.07,ease:'none',svgOrigin:'79 112'},5.6);
+    tl.to('#pip-eye-r',{scaleY:.21,duration:.07,ease:'none',svgOrigin:'121 112'},5.6);
+    tl.to('#pip-eye-l',{scaleY:1,duration:.07,ease:'none',svgOrigin:'79 112'},5.67);
+    tl.to('#pip-eye-r',{scaleY:1,duration:.07,ease:'none',svgOrigin:'121 112'},5.67);
+    tl.to('#pip-bob',{y:-4,duration:1.1,ease:'sine.inOut'},6.2);
+    tl.to('#pip-bob',{y:0,duration:1.1,ease:'sine.inOut'},7.3);
+
+    const rects = ['#pip-body', '#pip-sprout', '#pip-arm'];
+    const MORPH = 1.2, STEPS = 36;
+    tl.to('#pip-face',{opacity:0,duration:.18,ease:'power1.out'},8.86);
+    for (let step = 0; step <= STEPS; step++) {
+      const pose = poseAt(step / STEPS);
+      pose.forEach((p, i) => {
+        tl.set(rects[i],{attr:{
+          x:p.x.toFixed(2), y:p.y.toFixed(2), width:p.w.toFixed(2), height:p.h.toFixed(2),
+          rx:(Math.min(p.w, p.h) / 2).toFixed(2),
+          transform:`rotate(${p.rot.toFixed(2)} ${p.cx.toFixed(2)} ${p.cy.toFixed(2)})`
+        }},8.5 + step * MORPH / STEPS);
+      });
+    }
+    tl.to('#pip-tile',{opacity:1,duration:.16,ease:'none'},9.58);
+    tl.to('#closing-mark',{opacity:1,duration:.12,ease:'none'},9.64);
+    tl.set('#pip-bars',{opacity:0},9.76);
+    tl.fromTo('#wordmark',{opacity:0,y:8},{opacity:1,y:0,duration:.55,ease:'power2.out'},9.8);
+    tl.fromTo('#closing-foot',{opacity:0},{opacity:1,duration:.5,ease:'power1.out'},11.0);
+
+    window.__timelines["closing"] = tl;
+  </script>
+</template>

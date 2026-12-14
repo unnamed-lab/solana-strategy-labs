@@ -1,0 +1,138 @@
+{
+  "audio": "assets/audio/narration/scene-06.wav",
+  "language": "en",
+  "words": [
+    {
+      "text": "The",
+      "start": 0.04,
+      "end": 0.12,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "goal",
+      "start": 0.16,
+      "end": 0.42,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "is",
+      "start": 0.46,
+      "end": 0.54,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "a",
+      "start": 0.58,
+      "end": 0.6,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "more",
+      "start": 0.66,
+      "end": 0.8,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "transparent",
+      "start": 0.84,
+      "end": 1.44,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "research",
+      "start": 1.48,
+      "end": 1.84,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "process.",
+      "start": 1.94,
+      "end": 2.48,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "Define",
+      "start": 3.06,
+      "end": 3.42,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "the",
+      "start": 3.44,
+      "end": 3.52,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "rules,",
+      "start": 3.58,
+      "end": 3.98,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "understand",
+      "start": 4.16,
+      "end": 4.66,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "the",
+      "start": 4.68,
+      "end": 4.76,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "assumptions,",
+      "start": 4.8,
+      "end": 5.46,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "and",
+      "start": 5.78,
+      "end": 5.86,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "examine",
+      "start": 5.9,
+      "end": 6.32,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "the",
+      "start": 6.34,
+      "end": 6.44,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "evidence",
+      "start": 6.5,
+      "end": 6.94,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "before",
+      "start": 6.98,
+      "end": 7.24,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "trusting",
+      "start": 7.28,
+      "end": 7.64,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "a",
+      "start": 7.68,
+      "end": 7.72,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "strategy",
+      "start": 7.78,
+      "end": 8.28,
+      "speaker": "speaker_0"
+    }
+  ]
+}
