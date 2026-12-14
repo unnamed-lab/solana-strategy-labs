@@ -44,3 +44,8 @@ Append checkpoints in order. Earlier notes remain in [PROGRESS.md](../../PROGRES
 - The imported-strategy journey now explicitly chooses the available cached range before validation and executes through save, run and export with no blocked stage. Targeted rerun: the 12 previously failing cases pass (production build, full Chromium, isolated cache-only sandbox); the full 47-case suite was not rerun.
 - Fresh `pnpm check` after these fixes passed in full: Ruff lint/format, strict mypy over 206 sources, 1,926 backend tests, secret and boundary scans, web TypeScript/ESLint/Vitest (1,074 passed, 8 skipped) and the Next.js production build. Focused paper-forward tests: 36 passed.
 - Web fixes committed by explicit paths on the owner's instruction and pushed; the wider mixed-ownership tree (ENG-002) was not bulk-staged. Hosted DEPLOY-001 gates remain blocked and no public cutover was made.
+
+## 2026-12-14 - Finance matrix verification - FIN-02, FIN-03, FIN-05, FIN-06, FIN-07, FIN-11
+
+- FIN-06 committed (89ab321): split report v3 measures segment drawdown from opening equity; v2 reports still reproduce. FIN-07 committed (141cfe0): report histogram counts complete trade returns instead of the 120-trade preview.
+- FIN-02/FIN-03 verified against the existing matrix: 196 tests across risk states, replay, execution integrity and margin passed, including hand-checked liquidation fees/cash and gapped pending entries refused after account halts. FIN-05 closed on the recorded DECISIONS 125 semantics (evaluated decisions by decision timestamp). FIN-11 verified through the paper continuity suites committed with PAPER-001 and legacy replay parity.
