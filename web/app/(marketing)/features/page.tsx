@@ -1,0 +1,24 @@
+import { MarketingPageHeader } from "@/components/marketing/page-header";
+import { CTASection, SectionHeading, TextLink } from "@/components/marketing/primitives";
+import { PeriodVisual, RuleVisual } from "@/components/marketing/research-visuals";
+import { marketingMetadata } from "@/lib/marketing/metadata";
+
+export const metadata = marketingMetadata("Backtesting, replay and research features", "Inspect Strategy Labs’ verified capabilities: saved rules, indicators, historical simulation, recorded replay, data coverage and explicit risk reporting.", "/features");
+
+const CAPABILITIES = [
+  { title: "Charting and indicators", text: "Inspect price candles and volume with supported chart overlays. Moving averages, RSI, ATR, MACD, Bollinger bands, stochastic and Donchian are among the engine’s registered indicators. Available parameters come from the registry.", detail: "Visual chart studies are labelled separately. Changing a chart cannot rewrite a stored simulation.", href: "/strategies/new", link: "Inspect the indicator builder" },
+  { title: "Recorded historical replay", text: "Play, pause, step and seek through a completed run. Reached signals, fills, stop and target levels, equity and event evidence share a historical cursor.", detail: "Replay needs an admitted trace and access to its run. Incompatible or unrecorded histories stay unavailable.", href: "/historical-replay", link: "Examine historical replay" },
+  { title: "Performance reporting", text: "Review return, marked-equity drawdown, profit factor, win and loss statistics, holding time and execution costs. Inspect individual trades rather than inferring behaviour from a total.", detail: "Low trade counts are flagged. Ratios that are not recorded stay unavailable rather than becoming invented numbers.", href: "/reports", link: "Open performance reports" },
+  { title: "Market coverage and quality", text: "The research market is cached Solana DEX pools, with USD-denominated base-token OHLCV. Supported strategy intervals are 1m, 5m, 15m, 1h, 4h, 12h and 1d when history and resampling coverage permit.", detail: "Inspect pool metadata and validate exact dates before a run. Inactive pools may remain in the catalogue; delisted pools can be absent and candle gaps are not forward-filled.", href: "/universe", link: "Inspect available pools" },
+] as const;
+
+export default function FeaturesPage(): React.JSX.Element {
+  return <>
+    <MarketingPageHeader title="The tools behind an inspectable backtest." action>Work through a strategy systematically, from explicit rules to individual trades and period-by-period outcomes.</MarketingPageHeader>
+    <section className="m-section m-section-alt"><div className="m-wrap m-split"><div className="m-split-copy"><h2>Rule-based research.</h2><p>Build indicator conditions with explicit parameters, entries, exits and sizing. Save and reopen the configuration, or review its canonical JSON before applying edits.</p><p>Run costs and market-history choices remain separate from strategy meaning. The current visual research flow uses spot assumptions.</p><TextLink href="/strategies/new">Create a strategy</TextLink></div><div><RuleVisual /><p className="m-small">Illustrative configuration from the synthetic replay recording, not a recommended setup.</p></div></div></section>
+    <section className="m-section"><div className="m-wrap"><SectionHeading title="Inspect the output at several levels.">A candle, a trade and a run answer different questions. The workspace keeps those distinctions visible.</SectionHeading><div className="m-overview-grid">{CAPABILITIES.map((item) => <article key={item.title} className="m-overview-item"><h3>{item.title}</h3><p>{item.text}</p><p className="m-small">{item.detail}</p><TextLink href={item.href}>{item.link}</TextLink></article>)}</div></div></section>
+    <section className="m-section m-section-alt"><div className="m-wrap m-split"><div className="m-split-copy"><h2>Validation with its limits visible.</h2><p>Compare chronological train, validation and out-of-sample segments. Re-run execution assumptions at 1x and 2x costs.</p><p>The segments partition one continuous simulation. They do not fit rules independently or stop repeated tuning against a holdout.</p><TextLink href="/research-methodology">Read the exact methodology</TextLink></div><PeriodVisual /></div></section>
+    <section className="m-section"><div className="m-wrap m-split"><h2>Risk modelling,<br />not capital protection.</h2><div className="m-split-copy"><p>The engine models sizing limits, exposure, drawdown halts and synthetic cross-margin liquidation. Borrow interest is modelled financing, not a historical perpetual funding series.</p><p>Engine capabilities are broader than the current website controls. The public builder does not provide a live leveraged-trading ticket.</p><TextLink href="/risk-disclosure">Read the risk disclosure</TextLink></div></div></section>
+    <CTASection />
+  </>;
+}
