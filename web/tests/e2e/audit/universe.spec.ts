@@ -1,4 +1,4 @@
-import type { Page } from "playwright/test";
+import type { Page, Route } from "playwright/test";
 
 import type { DiscoveryPool } from "@/lib/contract/discovery";
 
@@ -140,11 +140,16 @@ test("filters, paging and favourites keep detail within the displayed results", 
 test("transient errors recover and unsupported intervals are explicit", async ({page, audit}) => {
   // #given a failed first read
   audit.expectHttp("/api/universe", 503);
-  await page.route(/\/api\/universe\?/, route => route.fulfill({status:503,json:{error:{code:"offline",message:"Retry later."}}}), {times:1});
-  // #when retrying the current scope
-  await page.goto("/universe?timeframe=2h");
+  const failOnce = (route: Route) => route.fulfill({status:503,json:{error:{code:"offline",message:"Retry later."}}});
+  await page.route(/\/api\/universe\?/, failOnce);
+  // #when retrying the current scope, the transient failure recovers
+  await page.goto("/universe");
+  await expect(page.getByRole("button", {name:"Retry pool data"})).toBeVisible();
+  await page.unroute(/\/api\/universe\?/, failOnce);
   await page.getByRole("button", {name:"Retry pool data"}).click();
-  // #then there is no implicit replacement chart
+  await expect(page.locator("canvas").first()).toBeVisible();
+  // #when opening an unsupported interval directly, it is explicit with no chart
+  await page.goto("/universe?timeframe=2h");
   await expect(page.getByText(/unsupported interval/i)).toBeVisible();
   await expect(page.locator("canvas")).toHaveCount(0);
   await page.getByRole("button", {name:"15m",exact:true}).click();
