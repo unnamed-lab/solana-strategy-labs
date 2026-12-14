@@ -275,7 +275,10 @@ def _document(store: PaperStore, session: PaperSession, *, now: int) -> dict[str
         "equity_usd": 0.0 if not equity else float(equity[-1]["equity_usd"]),
         "positions": store.read_positions(session.id),
         "funding_accrued_usd": 0.0,
-        "financing_accrued_usd": sum(float(trade.get("financing_usd") or 0.0) for trade in trades),
+        "financing_accrued_usd": sum(
+            float(row.get("financing_usd") or 0.0)
+            for row in (*trades, *store.read_positions(session.id))
+        ),
         "risk_state": reported_state.value,
         "replay": replay,
         "strategy_name": config.strategy.name,

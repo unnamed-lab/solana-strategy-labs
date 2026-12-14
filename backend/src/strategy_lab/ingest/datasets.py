@@ -81,7 +81,11 @@ def describe_dataset(
         raise ValueError("This dataset exceeds 40,000 intervals; choose a coarser timeframe")
     cache = CandleCache(connection)
     bars = cache.read_candles(pool_id, timeframe, start=window.start, end=window.end)
+    previous = -1
     for bar in bars:
+        if bar.ts <= previous:
+            raise ValueError("Duplicate or out-of-order candle timestamp")
+        previous = bar.ts
         if (
             bar.ts % step
             or not all(math.isfinite(v) for v in (bar.o, bar.h, bar.l, bar.c, bar.v))
@@ -109,6 +113,7 @@ def describe_dataset(
         for bar in bars
     ]
     source = combined_source(sources)
+    verified = [bar.ts for bar, origin in zip(bars, sources, strict=True) if origin == "coingecko"]
     missing = cache.missing(pool_id, timeframe, Interval(window.start, window.end))
     meta = cache.get_pool(pool_id)
     identity = {
@@ -143,6 +148,13 @@ def describe_dataset(
         warnings.append(
             "Requested range is not fully fetched; missing intervals are not proof of no swaps"
         )
+        if bars and bars[-1].ts + step < window.end:
+            trailing_start = bars[-1].ts + step
+            if any(part.end > trailing_start for part in missing):
+                warnings.append(
+                    "The cache ends before the requested end. "
+                    "Choose the available end explicitly or wait for a service history refresh."
+                )
     if source != "coingecko":
         warnings.append("Not all candles have matching CoinGecko ingestion evidence")
     if bars and (bars[0].ts > window.start or bars[-1].ts + step < window.end):
@@ -163,6 +175,8 @@ def describe_dataset(
         "quote_token": meta.quote_token if meta else None,
         "actual_start": bars[0].ts if bars else None,
         "actual_end": bars[-1].ts + step if bars else None,
+        "first_verified_ts": verified[0] if verified else None,
+        "last_verified_ts": verified[-1] if verified else None,
         "candle_count": len(bars),
         "missing_intervals": gaps,
         "flagged_candles": sum(bool(bar.flags) for bar in bars),

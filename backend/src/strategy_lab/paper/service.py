@@ -18,17 +18,29 @@ from dataclasses import dataclass
 from strategy_lab.engine.allocate import AllocationConfig
 from strategy_lab.engine.costs import CostModel
 from strategy_lab.ingest.cache import CandleCache
-from strategy_lab.paper.fold import fold_session, replay_hash
-from strategy_lab.paper.models import PaperConfig, PaperSession, PaperStatus, session_id
+from strategy_lab.paper.fold import PaperFold, fold_session, replay_hash
+from strategy_lab.paper.forward import ForwardError, ForwardSessions
+from strategy_lab.paper.models import (
+    ForwardStart,
+    PaperConfig,
+    PaperSession,
+    PaperStatus,
+    SpotMarket,
+    session_id,
+)
 from strategy_lab.paper.store import PaperStore
-from strategy_lab.paper.sync import DEFAULT_LOOKBACK_DAYS
+from strategy_lab.paper.sync import DEFAULT_LOOKBACK_DAYS, settled_bars
 from strategy_lab.paper.tick import TickReport, tick_session
 from strategy_lab.risk.config import RiskConfig
 from strategy_lab.strategy.schema import Strategy
 
 __all__ = [
+    "ForwardError",
+    "ForwardSessions",
+    "ForwardStart",
     "PaperError",
     "SessionStart",
+    "SpotMarket",
     "VerifyReport",
     "create_session",
     "kill_session",
@@ -86,13 +98,15 @@ def create_session(
     # request write tens of thousands of rows, and a session older than this window
     # is not what the Paper screen shows.
     since = now - DEFAULT_LOOKBACK_DAYS * 86_400
-    snapshot = {pool_id: cache.read_candles(pool_id, timeframe, start=since) for pool_id in unique}
+    snapshot = {
+        pool_id: settled_bars(cache, pool_id, timeframe, start=since, now=now) for pool_id in unique
+    }
     missing = [pool_id for pool_id in unique if not snapshot[pool_id]]
     if missing:
         listed = ", ".join(missing[:5])
         raise PaperError(
-            f"{len(missing)} pool(s) have no cached {timeframe.value} bars: {listed}. "
-            "Seed them first, because a session cannot start from bars that do not exist."
+            f"{len(missing)} pool(s) have no settled {timeframe.value} bars: {listed}. "
+            "Wait for the interval to settle or seed the missing history."
         )
 
     config = PaperConfig(
@@ -116,10 +130,10 @@ def create_session(
         kill_at_ts=None,
         owner=owner,
     )
-    store.create(created)
     with store.transaction():
+        store.create(created)
         for pool_id in unique:
-            store.append_bars(created.id, pool_id, snapshot[pool_id])
+            store.append_bars(created.id, pool_id, snapshot[pool_id], observed_at=now)
         store.append_events(
             created.id,
             [
@@ -216,37 +230,56 @@ def verify_session(store: PaperStore, session: PaperSession, *, now: int) -> Ver
     replay is about. Lifecycle events are a record of ticks, not of the strategy,
     so they are not part of the hash.
     """
-    stored_trades = store.read_trades(session.id)
-    stored_equity = store.read_equity(session.id)
-    stored_events = store.read_risk_events(session.id)
-    stored_hash = replay_hash(stored_trades, stored_equity, stored_events)
-
-    fresh = fold_session(session, store.read_bars(session.id))
-    difference = None
-    if fresh.replay_hash() != stored_hash:
-        difference = _first_difference(
-            stored_trades=stored_trades,
-            fresh_trades=list(fresh.trades),
-            stored_equity=stored_equity,
-            fresh_equity=list(fresh.equity),
-            stored_events=stored_events,
-            fresh_events=list(fresh.risk_events),
-        )
-
-    store.save_replay(
-        session.id,
-        verified=difference is None,
-        bars=fresh.bars,
-        trades=len(fresh.trades),
-        first_difference=difference,
-        checked_at=now,
-    )
+    # A caller can still hold the pre-tick row. Compare against the session at
+    # the start of this verification, not the caller's last observed heartbeat.
+    snapshot = store.get(session.id)
+    if snapshot is None:
+        raise PaperError("Paper session no longer exists.")
+    bars = store.read_bars(session.id)
+    fresh = fold_session(snapshot, bars)
+    difference: str | None
+    with store.transaction():
+        # Do not hold SQLite's writer lock during the fold. A concurrent append
+        # invalidates our result, not any newer verification another caller saved.
+        same_input = store.bar_count(session.id) == sum(map(len, bars.values()))
+        if not same_input or store.get(session.id) != snapshot:
+            difference = "The session changed during verification. Retry with the latest snapshot."
+        else:
+            difference = _compare_published(store, session.id, fresh)
+            store.save_replay(
+                session.id,
+                verified=difference is None,
+                bars=fresh.bars,
+                trades=len(fresh.trades),
+                first_difference=difference,
+                checked_at=now,
+            )
     return VerifyReport(
         session_id=session.id,
         verified=difference is None,
         bars=fresh.bars,
         trades=len(fresh.trades),
         first_difference=difference,
+    )
+
+
+def _compare_published(store: PaperStore, sid: str, fresh: PaperFold) -> str | None:
+    """Read all published evidence under the same lock as the verification write."""
+    positions = store.read_positions(sid)
+    if list(fresh.positions) != positions:
+        return "terminal positions differ"
+    trades = store.read_trades(sid)
+    equity = store.read_equity(sid)
+    events = store.read_risk_events(sid)
+    if fresh.replay_hash() == replay_hash(trades, equity, events, positions):
+        return None
+    return _first_difference(
+        stored_trades=trades,
+        fresh_trades=list(fresh.trades),
+        stored_equity=equity,
+        fresh_equity=list(fresh.equity),
+        stored_events=events,
+        fresh_events=list(fresh.risk_events),
     )
 
 

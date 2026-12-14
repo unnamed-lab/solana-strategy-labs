@@ -19,6 +19,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from strategy_lab.engine.loop import (
+    ENGINE_VERSION,
     BacktestConfig,
     BacktestResult,
     PoolSpec,
@@ -51,10 +52,10 @@ class PaperFold:
 
     @property
     def financing_usd(self) -> float:
-        return sum(float(trade.get("financing_usd") or 0.0) for trade in self.trades)
+        return sum(float(p.get("financing_usd") or 0.0) for p in (*self.trades, *self.positions))
 
     def replay_hash(self) -> str:
-        return replay_hash(self.trades, self.equity, self.risk_events)
+        return replay_hash(self.trades, self.equity, self.risk_events, self.positions)
 
 
 def fold_session(session: PaperSession, bars: dict[str, list[Candle]]) -> PaperFold:
@@ -64,6 +65,10 @@ def fold_session(session: PaperSession, bars: dict[str, list[Candle]]) -> PaperF
     nothing: the engine refuses a pool it cannot compile, and inventing a bar
     would be the one mistake this project exists to avoid.
     """
+    if session.config.forward is not None:
+        raise ValueError("A forward session requires its recorded entry eligibility")
+    if session.config.engine_version != ENGINE_VERSION:
+        raise ValueError("Use the original engine for this session or start a new experiment")
     present = [
         PoolSpec(
             pool_id=pool_id,
@@ -119,14 +124,11 @@ def replay_hash(
     trades: Sequence[Mapping[str, Any]],
     equity: Sequence[Mapping[str, Any]],
     risk_events: Sequence[Mapping[str, Any]],
+    positions: Sequence[Mapping[str, Any]] = (),
 ) -> str:
-    """The hash a replay must reproduce: every trade, every bar and every halt.
-
-    Positions are left out on purpose. They are a view of the last mark, which the
-    equity curve already carries, so including them would let a display change
-    invalidate a replay.
-    """
+    """The replay must reproduce every trade, mark, halt and remaining position."""
     payload = {
+        "positions": [dict(position) for position in positions],
         "trades": [dict(trade) for trade in trades],
         "equity": [dict(point) for point in equity],
         "risk_events": [dict(event) for event in risk_events],

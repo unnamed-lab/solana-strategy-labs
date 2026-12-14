@@ -11,11 +11,11 @@ Simulation-only historical research. **Release on hold.** Local branch `feat/coi
 - **Current milestone:** execution and persistence integrity. Paper is experimental; the restricted API excludes the router.
 - **Last completed:** FIN-04 after ENG-001 (`970371e`). New CPMM stress reports scale both base and impact: the fixed $500 example now costs 105 then 210 bps. Legacy reproduction keeps the original method. See the log for Git versus local pricing paths.
 - **Latest slice:** DATA-003 market discovery and mint-bound history, IMPLEMENTED and uncommitted. Cache search now separates a hidden cache hit from a filtered one, discovery is a separate authenticated bounded call, a selected pool binds both mints, and history with gaps or flags is refused rather than shortened. Both owner-supplied Tesla and SpaceX strings are token mints, not pools. A loopback-blocked browser pass covered six widths and reached review for the SpaceX xStock Orca pool, whose 2,184 verified hourly candles span the exact requested window; no live provider answer and no executed backtest were made.
-- **In progress:** PAPER-001. Two failing SQLite forward-session tests block the combined check.
+- **Latest completed slice:** PAPER-001 forward journal (M1), verified locally and committed on this branch. Frozen saved-strategy snapshots, owner-scoped idempotent starts and controls, append-only keyed events, guarded SQLite/PostgreSQL rollback, v4 import including older nullable-column layouts, and a populated forward-session restore rehearsed on disposable PostgreSQL 17. No supported public paper session: processing, API and UI remain M2 to M7.
 
 ## Blockers and known checks
 
-- `pnpm check`: formatting and mypy passed, 1,920 Python tests passed and the same two failed in `test_paper_forward.py`. The rollback preflight admitted a competing writer and a history mutation was accepted. Web typecheck, focused contract tests and changed-file lint passed separately. Full build unverified.
+- `pnpm check`: formatting and mypy passed on the rerun; the backend run it started predates the final fill-scope and correction-journal fixes, which passed their focused suites (184, then 77 on the affected files) and both PostgreSQL drills separately. A fresh full check on the committed tree is the first follow-up. Web typecheck, focused contract tests and changed-file lint passed separately earlier. Full build unverified by that run.
 - DATA-003 is cache and refusal evidence only: a real CoinGecko discovery answer, and any Tesla or SpaceX run, still need an approved provider call. Both markets are illiquid and the Tesla pool covers one month with 188 gaps and 108 flagged candles.
 - Prior public-evaluation notes list 12 SQLite browser failures. Re-run in an isolated cache-only sandbox. Hosted access, TLS, restore, ingress and approved feed budget are outstanding. No public cutover.
 - Prior work has mixed ownership and is not a reproducible Git snapshot (ENG-002). Keep release and clean-checkout evidence separate from working-tree checks.
@@ -26,7 +26,7 @@ Open: forward feed and worker lifetime on immutable hosted history, legacy owner
 
 ## Exact next action
 
-Run `.venv/Scripts/python.exe -m pytest backend/tests/test_paper_forward.py -k "rollback or duplicate_fill" -o addopts= -q` on temporary SQLite files. Inspect `paper_schema.py` transaction boundaries and `store.py` connection settings, including `initialise=False`. Keep PostgreSQL verification separate.
+Run a fresh `pnpm check` on the committed tree and record each gate. Then start PAPER-002 (M2 forward processing) only behind its admission and feed gates; keep the public paper router off.
 
 ## References
 

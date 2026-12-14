@@ -17,16 +17,24 @@ from dataclasses import dataclass, field
 
 from strategy_lab.ingest.cache import CandleCache
 from strategy_lab.ingest.client import CLOSE_GRACE_SECONDS, CoinGeckoClient, Purpose
-from strategy_lab.ingest.models import Timeframe
+from strategy_lab.ingest.models import Candle, Timeframe
 from strategy_lab.paper.models import PaperSession
 from strategy_lab.paper.store import PaperStore
 
-__all__ = ["PoolSync", "SyncSummary", "sync_session"]
+__all__ = ["PoolSync", "SyncSummary", "settled_bars", "sync_session"]
 
 # A session created today still wants the history that makes its first screen
 # worth opening. Thirty days of 15m bars is 2,880 rows per pool, a handful of
 # pages, and it is the window the demo seeds.
 DEFAULT_LOOKBACK_DAYS = 30
+
+
+def settled_bars(
+    cache: CandleCache, pool_id: str, timeframe: Timeframe, *, start: int, now: int
+) -> list[Candle]:
+    """Use the same settlement rule on creation and refresh, even for cached data."""
+    last_open = now - timeframe.seconds - CLOSE_GRACE_SECONDS
+    return cache.read_candles(pool_id, timeframe, start=start, end=last_open + 1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,15 +99,16 @@ async def sync_session(
             reports.append(PoolSync(pool_id, 0, 0, cursor, error=str(exc)))
             continue
 
-        # The client only stores settled bars, but a session's snapshot must not
-        # depend on that promise holding: a forming bar would give the fold a close
-        # that has not happened yet.
-        candles = [
-            candle
-            for candle in cache.read_candles(pool_id, timeframe, start=start, end=now + step)
-            if candle.ts + step + CLOSE_GRACE_SECONDS <= now
-        ]
-        new_bars = store.append_bars(session.id, pool_id, candles)
+        # Compare the last cached observation too, without refetching old history.
+        candles = settled_bars(
+            cache, pool_id, timeframe, start=cursor if cursor is not None else start, now=now
+        )
+        with store.transaction():
+            # A pause or kill may have committed while the request was in flight.
+            if store.get(session.id) != session:
+                reports.append(PoolSync(pool_id, 0, outcome.api_calls, cursor))
+                break
+            new_bars = store.append_bars(session.id, pool_id, candles, observed_at=now)
         last = max((candle.ts for candle in candles), default=cursor)
         reports.append(PoolSync(pool_id, new_bars, outcome.api_calls, last))
 

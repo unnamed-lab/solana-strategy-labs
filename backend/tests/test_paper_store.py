@@ -1,4 +1,4 @@
-"""The paper session store: snapshot, dedupe, rewrite, rollback.
+"""The paper session store: snapshot, dedupe, immutable history and rollback.
 
 These tests are about the storage contract the tick relies on. The engine-side
 behaviour is pinned in `test_kill_switch.py` and `test_loop.py`; here the only
@@ -133,11 +133,11 @@ def test_bars_come_back_per_pool_in_time_order(store: PaperStore) -> None:
     assert store.last_bar_ts(created.id)["pool-a"] == START + 2 * STEP
 
 
-def test_replacing_the_derived_rows_leaves_no_stale_row(store: PaperStore) -> None:
+def test_publication_refuses_a_changed_or_shorter_history(store: PaperStore) -> None:
     # given
     created = session()
     store.create(created)
-    store.replace_derived(
+    store.publish_derived(
         created.id,
         trades=[{"pool_id": "pool-a", "pnl_usd": 1.0}, {"pool_id": "pool-b", "pnl_usd": 2.0}],
         equity=[
@@ -147,18 +147,23 @@ def test_replacing_the_derived_rows_leaves_no_stale_row(store: PaperStore) -> No
         risk_events=[{"seq": 0, "rule": "dailyLoss"}],
     )
 
-    # when
-    store.replace_derived(
-        created.id,
-        trades=[{"pool_id": "pool-a", "pnl_usd": 5.0}],
-        equity=[{"ts": START, "cash_usd": 1.0, "position_usd": 0.0, "equity_usd": 1.0}],
-        risk_events=[],
-    )
+    original = store.read_trades(created.id)
+    marks = store.read_equity(created.id)
+    risks = store.read_risk_events(created.id)
+
+    # when: each history is checked independently, even on a direct store write
+    for trades, equity, events in (
+        ([{**original[0], "pnl_usd": 5.0}, original[1]], marks, risks),
+        (original, marks[:-1], risks),
+        (original, marks, []),
+    ):
+        with pytest.raises(ValueError, match="history"):
+            store.publish_derived(created.id, trades=trades, equity=equity, risk_events=events)
 
     # then
-    assert [trade["pnl_usd"] for trade in store.read_trades(created.id)] == [5.0]
-    assert len(store.read_equity(created.id)) == 1
-    assert store.read_risk_events(created.id) == []
+    assert store.read_trades(created.id) == original
+    assert store.read_equity(created.id) == marks
+    assert store.read_risk_events(created.id) == risks
 
 
 def test_lifecycle_events_keep_their_order(store: PaperStore) -> None:

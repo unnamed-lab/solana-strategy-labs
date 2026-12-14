@@ -96,6 +96,19 @@ class RiskConfig:
     flatten_on_halt: bool = False
     require_explicit_rearm: bool = True
 
+    @classmethod
+    def paper_spot(cls, *, decimals: int) -> RiskConfig:
+        """One vetted spot lot, with the conservative account limits."""
+        if not 0 <= decimals <= 9:
+            raise ValueError("Unsupported spot lot precision")
+        return cls(
+            max_positions=1,
+            leverage_ceiling=1.0,
+            borrow_rate_bps_per_day=0.0,
+            liquidation_fee_bps=0.0,
+            quantity_increment=10.0**-decimals,
+        )
+
     def __post_init__(self) -> None:
         for field_name in self.__dataclass_fields__:
             value = getattr(self, field_name)

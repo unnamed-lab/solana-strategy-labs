@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import asyncio
 import json
-import time
 from collections.abc import Iterator
+from contextlib import closing
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -27,7 +27,7 @@ from strategy_lab.ingest.models import Candle, PoolMeta, Timeframe
 from strategy_lab.ingest.universes import Universe, UniverseCriteria
 from strategy_lab.paper import PaperStore
 from strategy_lab.paper.fold import replay_hash
-from strategy_lab.paper.service import verify_session
+from strategy_lab.paper.service import pause_session, verify_session
 from strategy_lab.paper.sync import sync_session
 from strategy_lab.store import connect
 from strategy_lab.worker import tick_all
@@ -35,9 +35,14 @@ from strategy_lab.worker import tick_all
 STEP = 900
 POOL = "paper-pool-address"
 UNIVERSE_ID = "paper-universe"
-# The helper series, moved so its newest bar is the 15m boundary that just closed.
-GRID = (int(time.time()) // STEP) * STEP
-BASE = GRID - 19 * STEP
+BASE = 19_600 * 86_400
+NOW = BASE + 20 * STEP + 15
+
+
+@pytest.fixture(autouse=True)
+def paper_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Only the paper clock uses this synthetic date. SIWS has its own expiry clock.
+    monkeypatch.setattr("strategy_lab.api.paper._now", lambda: NOW)
 
 
 def recent_bars() -> list[Candle]:
@@ -151,19 +156,37 @@ def test_the_document_describes_the_account_and_the_feed(
 
 
 def test_the_document_reports_an_open_position_when_one_is_held(
-    api_client: TestClient, seeded: Settings
+    api_client: TestClient, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # given
+    # given: bar seven would sell the inventory, but is one second short of settlement
+    seed(settings, bars=recent_bars()[:7])
+    monkeypatch.setattr("strategy_lab.api.paper._now", lambda: BASE + 7 * STEP + 14)
     created = create(api_client)
 
     # when
     document = api_client.get("/api/paper/sessions/current").json()
 
     # then
-    # the helper strategy leaves its last position open until the data ends, so
-    # either it is still open or it was closed by the pool ending
-    assert isinstance(document["positions"], list)
-    assert created in document["id"]
+    assert document["id"] == created
+    assert document["feed"]["last_bar_ts"] == BASE + 5 * STEP
+    assert document["positions"][0]["entry_ts"] == BASE + 2 * STEP
+    assert _bar_count(settings, created) == 6
+
+
+def test_no_session_starts_from_a_forming_candle(
+    api_client: TestClient, settings: Settings
+) -> None:
+    # given
+    seed(settings, bars=[helper_bar(BASE + 20 * STEP, 10.0, 10.0, 10.0, 10.0)])
+    signed_in_client(api_client)
+
+    # when
+    response = api_client.post("/api/paper/sessions", json=body())
+
+    # then
+    assert response.status_code == 422
+    with closing(connect(settings.db_file)) as db:
+        assert PaperStore(db).recent() == []
 
 
 def test_a_pool_with_no_cached_bars_is_refused(api_client: TestClient, settings: Settings) -> None:
@@ -301,7 +324,7 @@ def test_a_restart_does_not_duplicate_a_bar(
         store = PaperStore(connection)
         session = store.get(session_id)
         assert session is not None
-        first = verify_session(store, session, now=int(time.time()))
+        first = verify_session(store, session, now=NOW)
     finally:
         connection.close()
 
@@ -311,7 +334,7 @@ def test_a_restart_does_not_duplicate_a_bar(
         store = PaperStore(connection)
         session = store.get(session_id)
         assert session is not None
-        second = verify_session(store, session, now=int(time.time()))
+        second = verify_session(store, session, now=NOW)
     finally:
         connection.close()
 
@@ -372,6 +395,107 @@ def _bar_count(settings: Settings, session_id: str) -> int:
         connection.close()
 
 
+def test_worker_preserves_the_closed_trade_after_pause_restart_and_cache_correction(
+    api_client: TestClient, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # given: the seventh bar would fill an exit. The cache already has the next bar.
+    now = BASE + 7 * STEP - 16
+    monkeypatch.setattr("strategy_lab.api.paper._now", lambda: now)
+    seed(settings, bars=recent_bars()[:8])
+    sid = create(api_client)
+    path = f"/api/paper/sessions/{sid}"
+    with closing(connect(settings.db_file)) as db:
+        store = PaperStore(db)
+        cache = CandleCache(db)
+        before = store.read_equity(sid)
+        for offset, close in ((0, 11.0), (30, 9.9)):
+            db.execute(
+                "UPDATE candles SET c = ? WHERE pool_id = ? AND tf = '15m' AND ts = ?",
+                (close, POOL, BASE + 6 * STEP),
+            )
+            assert _run_worker(store=store, cache=cache, now=now + offset, session_id=sid) == {
+                "new_bars": 0,
+                "error": None,
+            }
+            assert store.read_trades(sid) == []
+            assert store.read_equity(sid) == before
+        now += 31
+        assert _run_worker(store=store, cache=cache, now=now, session_id=sid) == {
+            "new_bars": 1,
+            "error": None,
+        }
+        (trade,) = store.read_trades(sid)
+        assert store.read_bars(sid)[POOL][-1] == recent_bars()[6]
+        assert trade["exit_ts"] == BASE + 6 * STEP
+        marks = store.read_equity(sid)
+        # Simulate an operator replacing the shared cache, not the frozen session.
+        db.execute(
+            "UPDATE candles SET o = 10 WHERE pool_id = ? AND tf = '15m' AND ts = ?",
+            (POOL, trade["exit_ts"]),
+        )
+
+    # when: the worker restarts with no in-memory state and the session is paused
+    assert api_client.post(f"{path}/pause").json()["status"] == "paused"
+    now += STEP
+    with closing(connect(settings.db_file)) as db:
+        store = PaperStore(db)
+        cache = CandleCache(db)
+        assert asyncio.run(tick_all(store=store, cache=cache, client=None, now=now)).ticks == ()
+        assert store.read_equity(sid) == marks
+        assert api_client.post(f"{path}/resume").json()["status"] == "running"
+        for count in (1, 0):
+            assert _run_worker(store=store, cache=cache, now=now, session_id=sid) == {
+                "new_bars": count,
+                "error": None,
+            }
+
+        # then: one more mark, the original fills and one recorded discrepancy
+        assert store.read_trades(sid) == [trade]
+        assert store.read_equity(sid) == [*marks, {**marks[-1], "ts": BASE + 7 * STEP}]
+        # The two-interval age threshold is crossed during settlement grace.
+        # Check only warnings about the correction, not earlier stale-feed notices.
+        (notice,) = [
+            event
+            for event in store.read_events(sid)
+            if event["kind"] == "feed" and event["ts"] == now
+        ]
+        assert notice["ts"] == now
+        assert json.loads(notice["detail"])["candle_ts"] == trade["exit_ts"]
+    assert api_client.post(f"{path}/verify").json()["verified"]
+
+
+async def test_pause_during_fetch_keeps_the_verified_snapshot(
+    api_client: TestClient, settings: Settings, seeded: Settings
+) -> None:
+    # given
+    sid = create(api_client)
+    seed(settings, bars=[helper_bar(BASE + 20 * STEP, 10.0, 10.0, 10.0, 10.0)])
+    with closing(connect(settings.db_file)) as db:
+        store = PaperStore(db)
+        running = store.get(sid)
+        assert running is not None and verify_session(store, running, now=NOW).verified
+
+        class PausingFeed(StubClient):
+            async def fetch_pool_ohlcv(self, *args: object, **kwargs: object) -> object:
+                assert running is not None
+                pause_session(store, running, now=NOW + STEP)
+                return SimpleNamespace(api_calls=0)
+
+        # when
+        batch = await tick_all(
+            store=store,
+            cache=CandleCache(db),
+            client=cast(CoinGeckoClient, PausingFeed()),
+            now=NOW + STEP,
+        )
+
+        # then
+        assert batch.new_bars == 0 and not batch.ticks[0].synced.failed
+        assert store.bar_count(sid) == 20
+        badge = store.get_replay(sid)
+        assert badge is not None and badge["verified"]
+
+
 def test_the_replay_hash_covers_trades_equity_and_risk() -> None:
     # given
     trades = [{"pool_id": "a", "pnl_usd": 1.0}]
@@ -408,7 +532,7 @@ def test_a_three_pool_session_survives_a_restart(
     try:
         store = PaperStore(connection)
         cache = CandleCache(connection)
-        first = _run_worker(store=store, cache=cache, now=int(time.time()), session_id=session_id)
+        first = _run_worker(store=store, cache=cache, now=NOW, session_id=session_id)
     finally:
         connection.close()
     connection = connect(settings.db_file, check_same_thread=False)
@@ -416,7 +540,7 @@ def test_a_three_pool_session_survives_a_restart(
         store = PaperStore(connection)
         session = store.get(session_id)
         assert session is not None
-        report = verify_session(store, session, now=int(time.time()))
+        report = verify_session(store, session, now=NOW)
     finally:
         connection.close()
 

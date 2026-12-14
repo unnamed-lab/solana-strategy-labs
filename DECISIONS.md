@@ -7,6 +7,7 @@
 ## Paper continuity, 13 December 2026
 
 - Keep the shared 0.9.0 terminal mark. Append verified trade, risk and equity suffixes; only positions are a replaceable account projection. A conflicting settled observation cannot replace an accepted candle. [Design and later release gates](docs/architecture/PAPER_TRADING_DESIGN.md).
+- Forward fill identity is session-scoped and corrections enter the keyed journal. Rollback holds the write lock across its empty check (SQLite `BEGIN IMMEDIATE`, PostgreSQL `ACCESS EXCLUSIVE`), and every SQLite connection enables recursive triggers so `REPLACE` cannot bypass history guards.
 
 ## Public evaluation, 13 December 2026
 
