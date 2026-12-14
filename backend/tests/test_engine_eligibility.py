@@ -1,6 +1,7 @@
 """Forward-session entry eligibility inside the shared engine."""
 
 from dataclasses import replace
+from typing import Any
 
 import pytest
 
@@ -75,7 +76,7 @@ def test_blocked_windows_never_stop_an_exit() -> None:
         {"entry_blocked_windows": ((1800, 3600), (900, 1800))},
     ],
 )
-def test_invalid_eligibility_inputs_are_refused(changes: dict) -> None:
+def test_invalid_eligibility_inputs_are_refused(changes: dict[str, Any]) -> None:
     # #given / #when / #then
     with pytest.raises(ValueError):
         replace(golden_config(), **changes).__post_init__()

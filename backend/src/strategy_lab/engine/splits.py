@@ -169,7 +169,10 @@ def _segment(
 
 
 def split_report(
-    result: BacktestResult, config: SplitConfig | None = None, *, version: int = SPLIT_REPORT_VERSION
+    result: BacktestResult,
+    config: SplitConfig | None = None,
+    *,
+    version: int = SPLIT_REPORT_VERSION,
 ) -> dict[str, Any]:
     """Every segment, plus the holdout entry count, as a JSON document.
 

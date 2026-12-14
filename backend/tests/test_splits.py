@@ -222,13 +222,20 @@ def _curve(values: list[float], initial: float) -> BacktestResult:
         for i, value in enumerate(values)
     )
     return replace(
-        _result(), equity=points, initial_equity_usd=initial, trades=(), decisions=(), open_positions=()
+        _result(),
+        equity=points,
+        initial_equity_usd=initial,
+        trades=(),
+        decisions=(),
+        open_positions=(),
     )
 
 
 def test_segment_drawdown_includes_the_opening_equity() -> None:
     # #given a loss on the first bar against the initial equity
-    result = _curve([9000.0, 9500.0, 9200.0, 9600.0, 9400.0, 9700.0, 9800.0, 9900.0, 9950.0, 10000.0], 10_000.0)
+    result = _curve(
+        [9000.0, 9500.0, 9200.0, 9600.0, 9400.0, 9700.0, 9800.0, 9900.0, 9950.0, 10000.0], 10_000.0
+    )
 
     # #when the current report version is computed
     report = split_report(result)
