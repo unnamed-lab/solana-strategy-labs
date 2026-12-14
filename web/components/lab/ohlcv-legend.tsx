@@ -28,7 +28,7 @@ function Metric({
 }) {
   const colour = tone === "pos" ? "text-pos" : tone === "neg" ? "text-neg" : "text-muted";
   return (
-    <span aria-label={`${fullLabel}: ${value}`} className="tnum inline-flex items-baseline gap-1 whitespace-nowrap text-faint">
+    <span aria-label={`${fullLabel}: ${value}`} className="tnum inline-flex items-baseline gap-1 whitespace-nowrap text-muted">
       <abbr title={fullLabel} className="no-underline">{label}</abbr>
       <span className={colour}>{value}</span>
     </span>
@@ -53,10 +53,10 @@ export function OhlcvLegend({
   return (
     <div
       data-testid="ohlcv-legend"
-      className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 px-1 py-1 text-[11px] leading-4"
+      className="flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-1 py-1 text-[11px] leading-4"
       aria-label="Selected candle"
     >
-      <span className="mr-1 max-w-full truncate font-medium text-ink" title={label}>{label}</span>
+      <span className="mr-1 min-w-0 max-w-full truncate font-medium text-ink" title={label}>{label}</span>
 
       {readout === null ? (
         <span className="text-faint">No bars</span>
@@ -80,8 +80,8 @@ export function OhlcvLegend({
                 : ` (${formatPercent(readout.changeFraction)})`}
             </span>
 
-          <span className="ml-auto flex items-center gap-2 whitespace-nowrap">
-            <span className={`tnum text-muted ${expanded ? "" : "hidden sm:inline"}`}>
+          <span className="ml-auto flex min-w-0 items-center gap-2">
+            <span className={`tnum truncate text-muted ${expanded ? "" : "hidden sm:inline"}`}>
               {formatShortTimestamp(readout.ts)} UTC · {timeframe}
             </span>
             {onDensityChange === undefined ? null : (

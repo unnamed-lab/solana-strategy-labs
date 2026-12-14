@@ -227,6 +227,16 @@ export const SessionResponseSchema = z.strictObject({
 });
 export type SessionResponse = z.infer<typeof SessionResponseSchema>;
 
+export const AccessSchema = z.strictObject({
+  tier: z.enum(["guest", "free", "judge"]),
+  address: z.string().min(32).max(44).nullable(),
+  daily: z.number().int().nonnegative(),
+  used: z.number().int().nonnegative(),
+  max_candles: z.number().int().positive(),
+  sample: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).nullable(),
+});
+export type Access = z.infer<typeof AccessSchema>;
+
 export const AnchorPrepareRequestSchema = z.strictObject({
   run_id: z.string().min(1),
   cluster: SolanaClusterSchema.default("devnet"),

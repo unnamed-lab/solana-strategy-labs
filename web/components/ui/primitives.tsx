@@ -95,10 +95,10 @@ export function Button({
   variant?: "primary" | "secondary" | "quiet";
 }) {
   const base =
-    "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-[13px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50";
+    "action inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-input px-4 py-2 text-sm font-medium transition-colors duration-100 disabled:cursor-not-allowed disabled:opacity-60";
   const variants = {
-    primary: "bg-accent text-accent-ink hover:brightness-110",
-    secondary: "border border-line-strong bg-surface-2 text-ink hover:bg-surface-3",
+    primary: "bg-accent text-accent-ink enabled:hover:brightness-110 disabled:bg-surface-3 disabled:text-muted",
+    secondary: "border border-line-strong bg-surface-2 text-ink enabled:hover:bg-surface-3",
     quiet: "text-muted hover:bg-surface-2 hover:text-ink",
   } as const;
 

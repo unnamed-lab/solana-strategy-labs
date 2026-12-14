@@ -27,6 +27,15 @@ import type { LiquidationEvent, Trade } from "@/lib/contract";
 import { oscillatorGuides, tooltipPosition, type PriceCandle as ChartCandle } from "@/lib/charts/presentation";
 import { CandleTooltip } from "@/components/charts/candle-tooltip";
 import { IndicatorLegend } from "@/components/charts/indicator-legend";
+import { DrawingStudio } from "@/components/charts/drawing-studio";
+import { ResearchOverlayLayer } from "@/components/charts/research-overlay-layer";
+import { commitDrawings, createDrawing, EMPTY_DRAWINGS, MAX_DRAWINGS, redoDrawing, undoDrawing,
+  type ChartDrawing, type DrawingHistory, type DrawingPoint, type DrawingTool } from "@/lib/charts/drawings";
+import type { ResearchOverlay } from "@/lib/charts/research-overlays";
+import { chartLineStyle } from "@/lib/charts/series-style";
+import { useSeriesTheme } from "@/lib/charts/use-series-theme";
+import { bindChartTypography } from "@/lib/charts/typography";
+import { bandFillPrimitive, bandSegments } from "@/lib/charts/band-fill";
 import { historyLogicalRange, snapToBucket } from "@/lib/lab/candles";
 import type { IndicatorGroup } from "@/lib/indicators/build";
 import { valueAt } from "@/lib/indicators/build";
@@ -109,11 +118,14 @@ interface PriceChartProps {
   bucketSeconds: number;
   /** Pool and timeframe identity. A change re-frames the viewport. */
   frameKey: string;
+  followReachedTail?: boolean;
   trades: readonly Trade[];
   liquidations: readonly LiquidationEvent[];
   /** Entry, stop, target and liquidation lines for one executed trade. */
   levels?: readonly TradeLevel[];
   showEvents: boolean;
+  /** Small previews identify fills with shapes and put exact prices on the level lines. */
+  markerShapesOnly?: boolean;
   precision: number;
   label: string;
   timeframeLabel: string;
@@ -130,6 +142,11 @@ interface PriceChartProps {
   /** Host height. The rail and the lab need different heights. */
   heightClass?: string;
   volumeAvailable?: boolean;
+  /** Reached-only detector records, drawn above the price pane. Never derived here. */
+  researchOverlays?: readonly ResearchOverlay[];
+  /** Hides the manual drawing studio on the synthetic workspace. */
+  hideManualTools?: boolean;
+  bandFill?: boolean;
 }
 
 interface Hover {
@@ -305,24 +322,22 @@ function formatLegendValue(format: ValueFormat, value: number | null, precision:
   }
 }
 
-function histogramColour(value: number, palette: ChartPalette): string {
-  return withAlpha(value >= 0 ? palette.pos : palette.neg, 0.55);
-}
-
 export function PriceChart({
   candles,
   bucketSeconds,
   frameKey,
+  followReachedTail = false,
   trades,
   liquidations,
   levels = [],
   showEvents,
+  markerShapesOnly = false,
   precision,
   label,
   timeframeLabel,
   density = "compact",
   onDensityChange,
-  groups,
+  groups: inputGroups,
   loadingOlder,
   hasMore,
   olderError,
@@ -331,8 +346,15 @@ export function PriceChart({
   compact = false,
   heightClass = DEFAULT_HEIGHT,
   volumeAvailable = true,
+  researchOverlays,
+  hideManualTools = false,
+  bandFill = false,
 }: PriceChartProps) {
   const host = useRef<HTMLDivElement | null>(null);
+  const seriesTheme = useSeriesTheme(host);
+  const groups = useMemo(() => inputGroups.map((group) => ({ ...group,
+    lines: group.lines.map((line) => ({ ...line, ...chartLineStyle(line, seriesTheme) })),
+  })), [inputGroups, seriesTheme]);
   const chartRef = useRef<IChartApi | null>(null);
   const priceRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const volumeRef = useRef<ISeriesApi<"Histogram"> | null>(null);
@@ -342,6 +364,8 @@ export function PriceChart({
   const initialised = useRef(false);
   const frameRef = useRef<string | null>(null);
   const renderedCandles = useRef<readonly ChartCandle[]>([]);
+  const [chartInstance, setChartInstance] = useState<IChartApi | null>(null);
+  const [priceInstance, setPriceInstance] = useState<ISeriesApi<"Candlestick"> | null>(null);
 
   const [palette, setPalette] = useState<ChartPalette>(FALLBACK_PALETTE);
   const [viewportRevision, setViewportRevision] = useState(0);
@@ -352,6 +376,37 @@ export function PriceChart({
   const [keyboard, setKeyboard] = useState<Hover | null>(null);
   const [cursor, setCursor] = useState<number | null>(null);
   const hintId = useId();
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [drawingSessions, setDrawingSessions] = useState<Record<string, DrawingHistory>>({});
+  const [drawingTool, setDrawingTool] = useState<{ frame: string; tool: DrawingTool; pending: DrawingPoint | null }>({ frame: frameKey, tool: "inspect", pending: null });
+  const [drawingMessage, setDrawingMessage] = useState("");
+  const drawingHistory = drawingSessions[frameKey] ?? EMPTY_DRAWINGS;
+  const manualToolsVisible = !hideManualTools;
+  const tool = manualToolsVisible && studioOpen && drawingTool.frame === frameKey ? drawingTool.tool : "inspect";
+  const pendingPoint = drawingTool.frame === frameKey ? drawingTool.pending : null;
+
+  function changeDrawings(drawings: readonly ChartDrawing[]): void {
+    setDrawingSessions((sessions) => ({ ...sessions, [frameKey]: commitDrawings(sessions[frameKey] ?? EMPTY_DRAWINGS, drawings) }));
+  }
+
+  function chooseDrawingTool(next: DrawingTool): void {
+    setDrawingTool({ frame: frameKey, tool: next, pending: null });
+    setDrawingMessage("");
+  }
+
+  function addDrawingPoint(point: DrawingPoint): void {
+    if (tool === "inspect") return;
+    if (drawingHistory.present.length >= MAX_DRAWINGS) { setDrawingMessage("Drawing limit reached. Delete a drawing before adding another."); return; }
+    if (tool === "trendline" && pendingPoint === null) {
+      setDrawingTool({ frame: frameKey, tool, pending: point }); setDrawingMessage(""); return;
+    }
+    try {
+      const drawing = createDrawing(crypto.randomUUID(), tool, pendingPoint === null ? [point] : [pendingPoint, point]);
+      changeDrawings([...drawingHistory.present, drawing]);
+      chooseDrawingTool("inspect");
+      setDrawingMessage(`${drawing.label} added. Edit its price or name below.`);
+    } catch { setDrawingMessage("Choose a different candle for the second anchor."); }
+  }
 
   useEffect(() => {
     const element = host.current;
@@ -386,17 +441,18 @@ export function PriceChart({
     [candles, palette],
   );
 
-  const markers = useMemo(
-    () => (showEvents ? buildMarkers(candles, bucketSeconds, trades, liquidations, palette) : []),
-    [candles, bucketSeconds, trades, liquidations, showEvents, palette],
-  );
+  const markers = useMemo(() => {
+    if (!showEvents) return [];
+    const events = buildMarkers(candles, bucketSeconds, trades, liquidations, palette);
+    return markerShapesOnly ? events.map((marker) => ({ ...marker, text: "" })) : events;
+  }, [candles, bucketSeconds, trades, liquidations, showEvents, markerShapesOnly, palette]);
 
   useEffect(() => {
     const chart = chartRef.current;
     const price = priceRef.current;
     const element = host.current;
     const range = chart?.timeScale().getVisibleLogicalRange() ?? null;
-    if (!showEvents || candles.length === 0 || chart === null || price === null || element === null || range === null) {
+    if (!showEvents || markerShapesOnly || candles.length === 0 || chart === null || price === null || element === null || range === null) {
       setFillLabels([]);
       return;
     }
@@ -467,7 +523,7 @@ export function PriceChart({
             }];
       }),
     );
-  }, [candles, trades, showEvents, bucketSeconds, viewportRevision]);
+  }, [candles, trades, showEvents, markerShapesOnly, bucketSeconds, viewportRevision]);
 
   const oscillatorCount = groups.filter((group) => group.pane === "oscillator" && group.lines.length > 0).length;
   const drawableGroups = useMemo(
@@ -489,7 +545,6 @@ export function PriceChart({
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
         textColor: readPalette(element).muted,
-        fontFamily: getComputedStyle(element).fontFamily || "sans-serif",
         fontSize: 11,
         attributionLogo: true,
         panes: {
@@ -532,6 +587,7 @@ export function PriceChart({
       },
     });
 
+    const releaseTypography = bindChartTypography(chart, element);
     const priceSeries = chart.addSeries(CandlestickSeries, {
       upColor: readPalette(element).pos,
       downColor: readPalette(element).neg,
@@ -563,6 +619,8 @@ export function PriceChart({
     priceRef.current = priceSeries;
     volumeRef.current = volumeSeries;
     markersRef.current = markersPlugin;
+    setChartInstance(chart);
+    setPriceInstance(priceSeries);
 
     chart.subscribeCrosshairMove((param) => {
       if (param.time === undefined || param.point === undefined) {
@@ -623,11 +681,14 @@ export function PriceChart({
     resize.observe(element);
 
     return () => {
+      releaseTypography();
       clearTimeout(pageTimer);
       element.removeEventListener("dblclick", onDoubleClick);
       resize.disconnect();
       markersRef.current = null;
       indicatorRef.current = [];
+      setChartInstance(null);
+      setPriceInstance(null);
       chartRef.current = null;
       priceRef.current = null;
       volumeRef.current = null;
@@ -636,6 +697,11 @@ export function PriceChart({
       chart.remove();
     };
   }, []);
+
+  useEffect(() => {
+    const element = host.current;
+    if (element !== null) chartRef.current?.applyOptions({ layout: { textColor: readPalette(element).muted } });
+  }, [seriesTheme]);
 
   // Data and viewport. On a new pool or timeframe the chart frames the newest
   // window; on a merge it restores the exact time range the reader was seeing.
@@ -670,6 +736,11 @@ export function PriceChart({
     }
 
     if (previous === null) return;
+    if (followReachedTail && (previous.to >= previousCandles.length - 1 || previous.from > lastIndex)) {
+      const width = previous.to - previous.from;
+      chart.timeScale().setVisibleLogicalRange({ from: lastIndex + RIGHT_OFFSET - width, to: lastIndex + RIGHT_OFFSET });
+      return;
+    }
     const restored = historyLogicalRange(previousCandles, candles, previous);
     try {
       if (restored !== null) chart.timeScale().setVisibleLogicalRange(restored);
@@ -680,7 +751,7 @@ export function PriceChart({
         to: lastIndex + RIGHT_OFFSET,
       });
     }
-  }, [ohlc, volume, markers, candles, frameKey, initialBars]);
+  }, [ohlc, volume, markers, candles, frameKey, initialBars, followReachedTail]);
 
   // Price format follows the instrument's precision without rebuilding the chart.
   useEffect(() => {
@@ -759,7 +830,7 @@ export function PriceChart({
             HistogramSeries,
             {
               ...base,
-              color: histogramColour(1, palette),
+              color: line.color,
               base: 0,
             },
             paneIndex,
@@ -768,7 +839,6 @@ export function PriceChart({
             line.points.map((point) => ({
               time: point.time as UTCTimestamp,
               value: point.value,
-              color: histogramColour(point.value, palette),
             })),
           );
           indicatorRef.current.push(series);
@@ -817,6 +887,21 @@ export function PriceChart({
 
   useEffect(() => {
     const chart = chartRef.current;
+    const price = priceRef.current;
+    if (!bandFill || chart === null || price === null) return;
+    const fills = drawableGroups.filter((group) => group.meta.name === "bbands").flatMap((group) => {
+      const upper = group.lines.find((line) => line.identity?.component === "upper");
+      const lower = group.lines.find((line) => line.identity?.component === "lower");
+      return upper === undefined || lower === undefined ? [] : [bandFillPrimitive(chart, price,
+        bandSegments(upper.points, lower.points, upper.history.length > 1
+          ? (upper.history[0]?.endTs ?? bucketSeconds) - (upper.history[0]?.ts ?? 0) : bucketSeconds), upper.color)];
+    });
+    for (const fill of fills) price.attachPrimitive(fill);
+    return () => { if (chartRef.current === chart) for (const fill of fills) price.detachPrimitive(fill); };
+  }, [bandFill, drawableGroups, bucketSeconds]);
+
+  useEffect(() => {
+    const chart = chartRef.current;
     if (chart === null) return;
     const layoutFrame = requestAnimationFrame(() => {
       const panes = chart.panes();
@@ -824,6 +909,51 @@ export function PriceChart({
     });
     return () => cancelAnimationFrame(layoutFrame);
   }, [viewportRevision]);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    const price = priceRef.current;
+    if (chart === null || price === null) return;
+    const lines: IPriceLine[] = [];
+    const series: ISeriesApi<"Line">[] = [];
+    for (const drawing of drawingHistory.present) {
+      if (!drawing.visible) continue;
+      const first = drawing.points[0];
+      if (first === undefined) continue;
+      if (drawing.kind === "horizontal") {
+        lines.push(price.createPriceLine({ price: first.price, color: palette.accent, lineWidth: 1,
+          lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: drawing.label }));
+      } else {
+        const line = chart.addSeries(LineSeries, { color: palette.accent, lineWidth: 2,
+          priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
+          autoscaleInfoProvider: () => null });
+        const known = new Set(candles.map((candle) => candle.ts));
+        line.setData(drawing.points.filter((point) => known.has(point.time)).map((point) => ({ time: point.time as UTCTimestamp, value: point.price })));
+        series.push(line);
+      }
+    }
+    return () => { if (chartRef.current !== chart) return; for (const line of lines) price.removePriceLine(line); for (const line of series) chart.removeSeries(line); };
+  }, [drawingHistory.present, palette, candles]);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    const price = priceRef.current;
+    if (chart === null || price === null || tool === "inspect") return;
+    const click = (event: { time?: Time; point?: { x: number; y: number } }) => {
+      if (event.time === undefined || event.point === undefined || event.point.y >= (chart.panes()[0]?.getHeight() ?? 0)) return;
+      const time = Number(event.time);
+      const value = price.coordinateToPrice(event.point.y);
+      if (value === null || !Number.isFinite(value) || value <= 0 || !candles.some((candle) => candle.ts === time)) return;
+      addDrawingPoint({ time, price: value });
+    };
+    chart.subscribeClick(click);
+    chart.applyOptions({ handleScroll: { pressedMouseMove: false, horzTouchDrag: false } });
+    return () => {
+      if (chartRef.current !== chart) return;
+      chart.unsubscribeClick(click);
+      chart.applyOptions({ handleScroll: { pressedMouseMove: true, horzTouchDrag: true } });
+    };
+  });
 
   const active = hover ?? keyboard;
   const shownIndex =
@@ -834,6 +964,7 @@ export function PriceChart({
   function legendValues(group: IndicatorGroup) {
     return group.lines.map((line) => ({
       id: line.id, label: line.label, colour: line.color,
+      dashed: line.dashed, width: line.width,
       value: formatLegendValue(group.format, legendTs === null ? line.last : valueAt(line, legendTs, bucketSeconds), precision),
     }));
   }
@@ -864,6 +995,7 @@ export function PriceChart({
     else if (event.key === "Home") next = 0;
     else if (event.key === "End") next = candles.length - 1;
     else if (event.key === "Escape") {
+      chooseDrawingTool("inspect");
       setCursor(null);
       setKeyboard(null);
       setHover(null);
@@ -896,7 +1028,7 @@ export function PriceChart({
           )}, volume ${readout.volume === null ? "unavailable" : formatCompact(readout.volume)}.`;
 
   return (
-    <div className="relative">
+    <div className="relative min-w-0 max-w-full">
       <OhlcvLegend
         readout={readout}
         label={label}
@@ -907,39 +1039,10 @@ export function PriceChart({
 
       {groups.length === 0 ? null : (
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 px-1 pb-1.5 text-[10px] leading-4">
-          {overlayGroups.map((group) => {
-            const values =
-              group.lines.length === 0
-                ? []
-                : group.lines.map((line) => ({
-                    id: line.id,
-                    text: formatLegendValue(
-                      group.format,
-                      legendTs === null ? line.last : valueAt(line, legendTs, bucketSeconds),
-                      precision,
-                    ),
-                  }));
-            return (
-              <span key={group.id} className="inline-flex flex-wrap items-center gap-1.5">
-                <span
-                  aria-hidden
-                  className="h-px w-3"
-                  style={{ background: group.lines[0]?.color ?? "rgba(255,255,255,0.3)" }}
-                />
-                <span className="text-muted">{group.label}</span>
-                {group.source === "study" ? (
-                  <span className="rounded-full border border-line px-1 text-[9px] text-faint">study</span>
-                ) : null}
-                {group.unavailable === null ? (
-                  <span className="tnum inline-flex gap-2 text-muted">{values.map((value) => <span key={value.id} style={{ color: group.lines.find((line) => line.id === value.id)?.color }}>{value.text}</span>)}</span>
-                ) : (
-                  <span className="text-faint" title={group.unavailable}>
-                    not drawable
-                  </span>
-                )}
-              </span>
-            );
-          })}
+          {overlayGroups.map((group) => <div key={group.id}>
+            <IndicatorLegend label={group.label} values={legendValues(group)} study={group.source === "study"} />
+            {group.unavailable === null ? null : <span className="text-faint" title={group.unavailable}>not drawable</span>}
+          </div>)}
           {oscillatorCount === 0 ? null : (
             <button
               type="button"
@@ -953,7 +1056,13 @@ export function PriceChart({
         </div>
       )}
 
-      <div className="relative">
+      {compact || !manualToolsVisible ? null : <div className="flex flex-wrap items-center justify-between gap-2 border-y border-line px-1 py-2">
+        <button type="button" aria-expanded={studioOpen} onClick={() => { setStudioOpen((open) => !open); chooseDrawingTool("inspect"); }}
+          className="min-h-11 rounded-input border border-line-strong bg-surface-2 px-3 text-xs text-ink focus-visible:outline-2 focus-visible:outline-accent motion-safe:transition-colors motion-safe:duration-100 hover:bg-surface-3">{studioOpen ? "Close drawing tools" : "Price action drawings"}</button>
+        <span className="text-xs text-muted">Manual annotations · {drawingHistory.present.length} drawings · session only</span>
+      </div>}
+      <div className={manualToolsVisible && studioOpen && !compact ? "grid min-w-0 lg:grid-cols-[minmax(0,1fr)_280px]" : "min-w-0"}>
+      <div className="relative min-w-0">
         <div
           ref={host}
           role="group"
@@ -966,8 +1075,17 @@ export function PriceChart({
             setKeyboard(null);
             setCursor(null);
           }}
-          className={`${heightClass} w-full overflow-hidden rounded-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60`}
+          className={`tnum ${heightClass} w-full overflow-hidden rounded-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${tool === "inspect" ? "" : "cursor-crosshair"}`}
           style={oscillatorGroups.length === 0 ? undefined : { minHeight: 340 + oscillatorGroups.length * 100 }}
+        />
+
+        <ResearchOverlayLayer
+          chart={chartInstance}
+          priceSeries={priceInstance}
+          host={host}
+          candles={candles}
+          overlays={researchOverlays}
+          revision={`${viewportRevision}:${oscillatorGroups.length}:${groups.map((group) => group.id).join(",")}`}
         />
 
         {paneLayout.map((pane) => {
@@ -978,7 +1096,7 @@ export function PriceChart({
           </div>;
         })}
         {volumeAvailable ? null : <span className="pointer-events-none absolute bottom-8 left-3 text-[11px] text-muted">Volume unavailable</span>}
-        {active === null || readout === null ? null : <CandleTooltip readout={readout} left={active.left} top={active.top}
+        {tool !== "inspect" || active === null || readout === null ? null : <CandleTooltip readout={readout} left={active.left} top={active.top}
           indicators={groups.flatMap(legendValues)} />}
 
         {fillLabels.map((callout) => {
@@ -994,7 +1112,7 @@ export function PriceChart({
             <span
               key={callout.id}
               data-testid="fill-callout"
-              className="pointer-events-none absolute z-[5] max-w-[132px] truncate rounded-full border px-2 py-1 text-[10px] font-medium leading-3 shadow-sm"
+              className="tnum pointer-events-none absolute z-[5] max-w-[132px] truncate rounded-full border px-2 py-1 text-[10px] font-medium leading-3 shadow-sm"
               style={{
                 left: callout.left,
                 top: callout.top,
@@ -1008,6 +1126,13 @@ export function PriceChart({
             </span>
           );
         })}
+      </div>
+      {manualToolsVisible && studioOpen && !compact ? <DrawingStudio history={drawingHistory} tool={tool} pending={pendingPoint} message={drawingMessage}
+        disabled={candles.length === 0 || drawingHistory.present.length >= MAX_DRAWINGS}
+        onTool={chooseDrawingTool} onChange={changeDrawings}
+        onUndo={() => { setDrawingSessions((sessions) => ({ ...sessions, [frameKey]: undoDrawing(sessions[frameKey] ?? EMPTY_DRAWINGS) })); chooseDrawingTool("inspect"); }}
+        onRedo={() => { setDrawingSessions((sessions) => ({ ...sessions, [frameKey]: redoDrawing(sessions[frameKey] ?? EMPTY_DRAWINGS) })); chooseDrawingTool("inspect"); }}
+        onUseCandle={() => { if (shown) addDrawingPoint({ time: shown.ts, price: shown.c }); }} /> : null}
       </div>
       <p id={hintId} className="sr-only">
         Use the left and right arrow keys to inspect candles. Home and End move to the first and
@@ -1031,7 +1156,7 @@ export function PriceChart({
       )}
 
       {compact ? null : (
-        <p className="px-1 pt-1 text-[10px] leading-4 text-faint">
+        <p className="px-1 pt-1 text-[10px] leading-4 text-muted">
           {hasMore ? "Scroll back for older bars" : "Oldest stored bar is on the left"} · wheel to zoom, drag to pan,
           double click to reset. Arrow keys inspect candles.
         </p>
