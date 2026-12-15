@@ -85,7 +85,7 @@ async def _import(args: argparse.Namespace, settings: Settings) -> int:
             settings.require_api_key()
         elif args.provider != "crypto":
             require_key(settings.twelvedata_api_key)
-        connection = connect(settings.db_file)
+        connection = connect(settings.database)
         try:
             initialise(connection)
             store = MarketStore(connection)
@@ -110,9 +110,10 @@ async def _import(args: argparse.Namespace, settings: Settings) -> int:
             return 0
         finally:
             connection.close()
-    if not settings.db_file.is_file():
-        raise ValueError("Import a catalogue before requesting history")
-    reader = sqlite3.connect(settings.db_file.resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        reader = connect(settings.database, read_only=True)
+    except (FileNotFoundError, sqlite3.Error):
+        raise ValueError("Import a catalogue before requesting history") from None
     try:
         reader_store = MarketStore(reader)
         asset = reader_store.asset(args.asset) if reader_store.available() else None
@@ -127,7 +128,7 @@ async def _import(args: argparse.Namespace, settings: Settings) -> int:
         require_key(settings.twelvedata_api_key)
         if args.tf == "1d" or args.start is not None or args.end is not None:
             raise ValueError("Twelve Data imports support intraday intervals and --before only")
-    connection = connect(settings.db_file)
+    connection = connect(settings.database)
     try:
         initialise(connection)
         store = MarketStore(connection)
