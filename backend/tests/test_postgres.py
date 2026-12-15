@@ -2,13 +2,29 @@
 
 import sqlite3
 from pathlib import Path
+from typing import Any, cast
 
+import psycopg
 import pytest
 from pydantic import SecretStr
 
 from strategy_lab.config import Settings
-from strategy_lab.postgres import close_pools
+from strategy_lab.postgres import _configure, close_pools
 from strategy_lab.store import connect
+
+
+class _RecordingConnection:
+    def __init__(self) -> None:
+        self.statements: list[str] = []
+
+    def execute(self, statement: str) -> None:
+        self.statements.append(statement)
+
+
+def test_configure_requests_exact_float_output() -> None:
+    fake = _RecordingConnection()
+    _configure(cast(psycopg.Connection[Any], fake))
+    assert "SET extra_float_digits TO '1'" in fake.statements
 
 
 @pytest.mark.parametrize(

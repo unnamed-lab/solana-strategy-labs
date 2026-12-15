@@ -155,6 +155,9 @@ def migrate(
         db.execute("CREATE SCHEMA strategy_lab")  # Deliberately refuse existing schemas.
         db.execute("REVOKE ALL ON SCHEMA strategy_lab FROM PUBLIC")
         db.execute("SET LOCAL search_path TO strategy_lab, pg_catalog")
+        # Exact float output for the evidence check below: sessions that
+        # default to extra_float_digits=0 round o/h/l/c/v on read-out.
+        db.execute("SET LOCAL extra_float_digits TO '1'")
         _bootstrap(db)
         for table in _TABLES:
             if (

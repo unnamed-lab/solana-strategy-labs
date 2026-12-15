@@ -41,6 +41,10 @@ def validate_url(value: SecretStr) -> None:
 
 def _configure(db: psycopg.Connection[Any]) -> None:
     db.execute("SET search_path TO strategy_lab, pg_catalog")
+    # Supabase sessions default to extra_float_digits=0, whose rounded
+    # output breaks exact double round-trips (and candle evidence hashes).
+    # 1 selects the shortest exact representation on output.
+    db.execute("SET extra_float_digits TO '1'")
     db.execute("SET statement_timeout TO '10s'")
     db.execute("SET lock_timeout TO '2s'")
     db.execute("SET idle_in_transaction_session_timeout TO '30s'")

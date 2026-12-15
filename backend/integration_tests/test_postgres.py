@@ -27,6 +27,20 @@ def local_only() -> None:
     assert not os.environ.get("COINGECKO_API_KEY")
 
 
+def test_float_round_trip_is_exact_after_configure() -> None:
+    local_only()
+    from strategy_lab.postgres import _configure
+
+    url = os.environ["DATABASE_URL"]
+    value = 67.23729837706244
+    with psycopg.connect(url, autocommit=True, connect_timeout=5) as db:
+        _configure(db)
+        db.execute("CREATE TEMP TABLE float_probe (x double precision)")
+        db.execute("INSERT INTO float_probe VALUES (%s)", (value,))
+        row = db.execute("SELECT x FROM float_probe").fetchone()
+        assert row is not None and row[0] == value
+
+
 def test_postgres_snapshot_and_queries() -> None:
     local_only()
     from strategy_lab.api.app import app
