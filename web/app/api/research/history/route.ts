@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { backendBaseUrl } from "@/lib/api/backend-url";
 import { apiMode } from "@/lib/api/client";
 import { appOrigin, strategyProxyRefusal } from "@/lib/api/strategy-proxy";
 import { ApiErrorSchema } from "@/lib/contract";
@@ -23,8 +24,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     if (value) headers.set(name, value);
   }
   try {
-    const base = process.env.API_BASE_URL ?? "http://127.0.0.1:8000";
-    const response = await fetch(`${base}/api/research/history`, {
+    const response = await fetch(`${backendBaseUrl()}/api/research/history`, {
       method: "POST", body: JSON.stringify(body.data), headers, cache: "no-store", signal: AbortSignal.timeout(115_000),
     });
     const payload: unknown = await response.json();

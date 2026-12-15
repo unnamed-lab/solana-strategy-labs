@@ -84,9 +84,10 @@ implements it against fixtures today and against `API_BASE_URL` when
 
 - `NEXT_PUBLIC_API_MODE=fixtures` (default): the client reads
   `web/fixtures/*.json` on the server, validates it, and returns it. No network.
-- `NEXT_PUBLIC_API_MODE=live`: the client calls `API_BASE_URL` (server only,
-  default `http://127.0.0.1:8000`). The CoinGecko key is never in the browser and
-  never in this package.
+- `NEXT_PUBLIC_API_MODE=live`: the client calls the backend resolved by
+  `lib/api/backend-url.ts` (server only): `BACKEND_URL` when Vercel injects
+  the service binding, else `API_BASE_URL`, else `http://127.0.0.1:8000`.
+  The CoinGecko key is never in the browser and never in this package.
 
 Browser code never imports `lib/api/client.ts`. It calls the app's own
 `app/api/*` routes, which call the client. That keeps the server-only boundary

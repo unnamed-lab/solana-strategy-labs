@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { cookies } from "next/headers";
 import type { z } from "zod";
+import { backendBaseUrl } from "@/lib/api/backend-url";
 import { DatasetPreviewSchema } from "@/lib/contract/dataset";
 import { ResearchPoolsSchema } from "@/lib/contract/research";
 import { DiscoveryDocumentSchema, PoolDetailSchema } from "@/lib/contract/discovery";
@@ -98,7 +99,6 @@ function configuredMode(): ApiMode {
 
 const MODE = configuredMode();
 
-const API_BASE_URL = process.env.API_BASE_URL ?? "http://127.0.0.1:8000";
 const FIXTURES_DIR = process.env.FIXTURES_DIR ?? path.join(process.cwd(), "fixtures");
 
 /** Run ids the fixture generator writes, in the order the Lab screen offers them. */
@@ -178,7 +178,7 @@ async function apiFetch<Schema extends z.ZodType>(
     if (values.length) headers.cookie = values.join("; ");
   }
   try {
-    response = await fetch(`${API_BASE_URL}${route}`, {
+    response = await fetch(`${backendBaseUrl()}${route}`, {
       ...init,
       signal: init?.signal ?? AbortSignal.timeout(40_000),
       redirect: "error",

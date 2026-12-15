@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { SavedStrategyEnvelopeSchema, UpdateSavedStrategySchema } from "@/lib/contract";
+import { backendBaseUrl } from "@/lib/api/backend-url";
 import { appOrigin, strategyProxyRefusal } from "@/lib/api/strategy-proxy";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ async function forward(request: Request, context: RouteContext, method: "GET" | 
   if (body !== undefined) headers.set("content-type", "application/json");
   try {
     const response = await fetch(
-      `${process.env.API_BASE_URL ?? "http://127.0.0.1:8000"}/api/strategies/${encodeURIComponent(id)}${new URL(request.url).search}`,
+      `${backendBaseUrl()}/api/strategies/${encodeURIComponent(id)}${new URL(request.url).search}`,
       { method, headers, ...(body === undefined ? {} : { body }), cache: "no-store" },
     );
     const responseBody: unknown = await response.json().catch(() => null);

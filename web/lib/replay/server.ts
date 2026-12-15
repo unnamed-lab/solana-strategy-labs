@@ -7,6 +7,7 @@ import path from "node:path";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
+import { backendBaseUrl } from "@/lib/api/backend-url";
 import { ApiClientError, apiMode, getReplayDescriptor, isReplayFixtureId } from "@/lib/api/client";
 import { ReplayDescriptorSchema, ReplayFramesResponseSchema, type ReplayDescriptor } from "@/lib/contract/replay";
 import type { ReplayAuthContext } from "@/lib/replay/load";
@@ -64,7 +65,7 @@ export function replayAccessHeaders(auth: ReplayAuthContext, artifact: string | 
 }
 
 async function backendReplay(route: string, cookie: string | undefined, signal?: AbortSignal): Promise<Response> {
-  const response = await fetch(`${process.env.API_BASE_URL ?? "http://127.0.0.1:8000"}${route}`, {
+  const response = await fetch(`${backendBaseUrl()}${route}`, {
     cache: "no-store", redirect: "error",
     signal: signal === undefined ? AbortSignal.timeout(5000) : AbortSignal.any([signal, AbortSignal.timeout(5000)]),
     headers: { accept: "application/json", ...(cookie === undefined ? {} : { cookie }) },

@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
 
 import { CreateSavedStrategySchema, SavedStrategiesSchema, SavedStrategyEnvelopeSchema } from "@/lib/contract";
+import { backendBaseUrl } from "@/lib/api/backend-url";
 import { appOrigin, strategyProxyRefusal } from "@/lib/api/strategy-proxy";
 
 export const dynamic = "force-dynamic";
-
-const API_BASE_URL = process.env.API_BASE_URL ?? "http://127.0.0.1:8000";
 
 /*
  * Only the parameters the list endpoint documents are allowed through. Blind
@@ -35,7 +34,7 @@ async function forward(request: Request, method: "GET" | "POST", body?: string) 
   }
   const suffix = method === "GET" ? forwardedStrategyQuery(request) : "";
   try {
-    const response = await fetch(`${API_BASE_URL}/api/strategies${suffix}`, {
+    const response = await fetch(`${backendBaseUrl()}/api/strategies${suffix}`, {
       method,
       headers,
       ...(body === undefined ? {} : { body }),

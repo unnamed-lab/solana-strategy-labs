@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
 import type { ZodType } from "zod";
 
+import { backendBaseUrl } from "./backend-url";
 import { appOrigin, strategyProxyRefusal } from "./strategy-proxy";
-
-const API_BASE_URL = process.env.API_BASE_URL ?? "http://127.0.0.1:8000";
 
 /**
  * Same-origin relay for the private paper and anchor APIs. Only the session
@@ -30,7 +29,7 @@ export async function backendProxy(
     if (key) headers.set("idempotency-key", key);
   }
   try {
-    const response = await fetch(`${API_BASE_URL}${backendPath}`, {
+    const response = await fetch(`${backendBaseUrl()}${backendPath}`, {
       method: options.method,
       headers,
       ...(options.body === undefined ? {} : { body: options.body }),

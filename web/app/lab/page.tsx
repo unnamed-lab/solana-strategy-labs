@@ -38,7 +38,7 @@ export default async function LabPage({ searchParams }: {
       <h1 className="text-2xl font-medium text-ink">{error.code === "backend_unreachable" ? "The data service is offline" : params.run ? "This run is unavailable" : "The Lab could not load stored data"}</h1>
       <p role="alert" className="max-w-prose text-sm leading-6 text-muted">No prices or results have been substituted. Check the data service and retry. Simulation only.</p>
       <Link className="inline-flex min-h-11 items-center text-accent underline" href={`/lab${query.size ? `?${query}` : ""}`}>Retry Lab</Link>
-      <details><summary className="min-h-11 cursor-pointer text-sm text-ink">Local setup and recovery</summary><p className="text-sm text-muted">Start <code>pnpm api</code> alongside the web app. Check the server-only API_BASE_URL. Retrying reads the local cache, not CoinGecko.</p></details>
+      <details><summary className="min-h-11 cursor-pointer text-sm text-ink">Local setup and recovery</summary><p className="text-sm text-muted">Start <code>pnpm api</code> alongside the web app. Check the server-only backend address. Retrying reads the local cache, not CoinGecko.</p></details>
     </section>;
   }
   return content.kind === "run" ? <CompletedRun data={{ run: content.run, risk_events: content.risk.events, mode: apiMode(), notice: null }} />

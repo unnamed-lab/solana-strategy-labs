@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { backendBaseUrl } from "@/lib/api/backend-url";
 import { DetectionSettingsSchema, FormationResultSchema } from "@/lib/contract/synthetic";
 
 const LIMIT = 6 * 1024 * 1024;
@@ -31,7 +32,7 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: "Check the timeframe, OHLCV and detection thresholds." }, { status: 422 });
   } finally { reader?.releaseLock(); }
   try {
-    const response = await fetch(`${process.env.API_BASE_URL ?? "http://127.0.0.1:8000"}/api/research/structures`, {
+    const response = await fetch(`${backendBaseUrl()}/api/research/structures`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input), cache: "no-store",
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(90_000)]),
     });

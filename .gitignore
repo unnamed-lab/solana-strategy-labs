@@ -41,6 +41,7 @@ data/
 *.db
 
 # Tooling artefacts
+.vercel/
 .playwright-mcp/
 test-results/
 playwright-report/

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { ZodType } from "zod";
 
+import { backendBaseUrl } from "@/lib/api/backend-url";
 import { appOrigin, strategyProxyRefusal } from "@/lib/api/strategy-proxy";
 import {
   AccessSchema, NonceRequestSchema, NonceResponseSchema, SessionResponseSchema,
@@ -8,7 +9,6 @@ import {
 } from "@/lib/contract/api";
 
 type Context = { params: Promise<{ action: string }> };
-const base = process.env.API_BASE_URL ?? "http://127.0.0.1:8000";
 const operations = new Map<string, ZodType>([
   ["POST nonce", NonceResponseSchema], ["POST verify", SignInVerifyResponseSchema],
   ["GET access", AccessSchema], ["GET session", SessionResponseSchema],
@@ -36,7 +36,7 @@ async function relay(request: Request, { params }: Context): Promise<NextRespons
   const csrf = request.headers.get("x-strategy-csrf");
   if (csrf) headers.set("x-strategy-csrf", csrf);
   try {
-    const upstream = await fetch(`${base}/api/auth/${action}`, {
+    const upstream = await fetch(`${backendBaseUrl()}/api/auth/${action}`, {
       method, headers, body, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(8000),
     });
     const output = new Headers({ "cache-control": "private, no-store" });

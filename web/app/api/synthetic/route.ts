@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { backendBaseUrl } from "@/lib/api/backend-url";
 import { DetectionSettingsSchema, SyntheticConfigSchema, SyntheticExperimentSchema } from "@/lib/contract/synthetic";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +44,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   }
   catch { return NextResponse.json({error:"Check the generation fields and try again."},{status:422}); }
   try {
-    const response = await fetch(`${process.env.API_BASE_URL ?? "http://127.0.0.1:8000"}/api/synthetic/experiment`,{
+    const response = await fetch(`${backendBaseUrl()}/api/synthetic/experiment`,{
       method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(parsed),cache:"no-store",
       signal:AbortSignal.any([request.signal, AbortSignal.timeout(90_000)]),
     });

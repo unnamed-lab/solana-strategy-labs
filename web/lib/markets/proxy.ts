@@ -2,9 +2,11 @@ import "server-only";
 
 import { z } from "zod";
 
+import { backendBaseUrl } from "@/lib/api/backend-url";
+
 export async function marketProxy<T>(route: string, schema: z.ZodType<T>): Promise<Response> {
   try {
-    const response = await fetch(`${process.env.API_BASE_URL ?? "http://127.0.0.1:8000"}${route}`, {
+    const response = await fetch(`${backendBaseUrl()}${route}`, {
       cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10_000),
       headers: { accept: "application/json" },
     });
