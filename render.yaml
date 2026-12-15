@@ -1,6 +1,6 @@
 # Render Blueprint: Strategy Lab backend (FastAPI) only.
 #
-# The Next.js web service stays on Vercel at https://strategy-lab.vercel.app
+# The Next.js web service stays on Vercel at https://strategy-labs.vercel.app
 # and reaches this API through API_BASE_URL. Create the services from this
 # Blueprint in the Render dashboard, then set the sync:false values when
 # prompted. The same values live in the local-only .env.staging file.
@@ -35,9 +35,9 @@ services:
       - key: PUBLIC_ACCESS
         value: "true"
       - key: WEB_ORIGIN
-        value: https://strategy-lab.vercel.app
+        value: https://strategy-labs.vercel.app
       - key: SIWS_DOMAIN
-        value: strategy-lab.vercel.app
+        value: strategy-labs.vercel.app
       - key: SOLANA_NETWORK
         value: devnet
       - key: SOLANA_RPC_URL
