@@ -119,6 +119,24 @@ def test_wallet_session_wins_over_leftover_judge_cookie(
     assert any(row["id"] == created.json()["strategy"]["id"] for row in listed)
 
 
+def test_judge_reservation_creates_sentinel_account(connection, gated: Settings) -> None:
+    # given a judge cookie minted before the sentinel account existed
+    from strategy_lab.api.access import reserve
+
+    # when
+    job, prior = reserve(connection, gated, "judge:shared", "d" * 64, work=10, now=1_800_000_000)
+    # then
+    assert prior is None
+    row = connection.execute(
+        "SELECT 1 FROM accounts WHERE address='judge:shared'"
+    ).fetchone()
+    assert row is not None
+    job_row = connection.execute(
+        "SELECT owner FROM backtest_jobs WHERE id=?", (job,)
+    ).fetchone()
+    assert job_row[0] == "judge:shared"
+
+
 def test_judge_run_creation_passes_auth(api_client: TestClient, gated: Settings) -> None:
     # given
     api_client.post("/api/auth/judge-access", json={"code": CODE})

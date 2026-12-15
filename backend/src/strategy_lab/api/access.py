@@ -112,6 +112,13 @@ def reserve(
         if (usage["total"] + 1) * 5 >= settings.backtest_global_daily * 4:
             logging.getLogger(__name__).warning("Backtest budget at or above 80 percent")
         job = secrets.token_hex(16)
+        if owner == JUDGE_OWNER:
+            # Judge cookies minted before the sentinel row existed still need
+            # the FK parent row before their first reservation.
+            db.execute(
+                "INSERT INTO accounts(address,created_at) VALUES (?,?) ON CONFLICT DO NOTHING",
+                (owner, now),
+            )
         db.execute(
             "INSERT INTO backtest_jobs(id,owner,digest,started_at,deadline,work,state) "
             "VALUES (?,?,?,?,?,?,'running')",

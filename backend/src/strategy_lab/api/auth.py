@@ -183,6 +183,7 @@ def read_session(
 def judge_access(
     body: JudgeAccessRequest,
     settings: SettingsDep,
+    connection: ConnectionDep,
     response: Response,
 ) -> dict[str, Any]:
     """Redeem the shared judge code for a signed cookie. No wallet involved."""
@@ -195,6 +196,12 @@ def judge_access(
     if not hmac.compare_digest(body.code, configured.get_secret_value()):
         raise ApiError(401, "invalid_access_code", "That access code was not accepted.")
     now = _now()
+    # backtest_jobs.owner references accounts; the shared judge identity
+    # needs its sentinel row before any bounded run can reserve work.
+    connection.execute(
+        "INSERT INTO accounts(address,created_at) VALUES (?,?) ON CONFLICT DO NOTHING",
+        (JUDGE_OWNER, now),
+    )
     token = mint_judge_token(settings, now=now)
     assert token is not None
     response.set_cookie(
