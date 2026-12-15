@@ -47,7 +47,11 @@
     ".next-e2e/types/**/*.ts",
     ".next-e2e/dev/types/**/*.ts",
     ".next-e2e/production/types/**/*.ts",
-    ".next-e2e/production/dev/types/**/*.ts"
+    ".next-e2e/production/dev/types/**/*.ts",
+    ".next-ogcheck/types/**/*.ts",
+    ".next-ogcheck/dev/types/**/*.ts",
+    ".next-e2e/3105/types/**/*.ts",
+    ".next-e2e/3105/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",
