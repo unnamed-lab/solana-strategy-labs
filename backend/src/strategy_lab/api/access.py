@@ -58,6 +58,13 @@ def bound(request: CreateRunRequest, settings: Settings) -> int:
     return work
 
 
+def _bounded_timeout_seconds(settings: Settings) -> int:
+    # A spawned child re-imports the application and opens a fresh pool
+    # before it simulates; on the hosted free instance that startup alone can
+    # exceed a small configured allowance. 50s is the floor, env may raise it.
+    return max(settings.backtest_timeout_seconds, 50)
+
+
 def daily_limit(db: sqlite3.Connection, settings: Settings, owner: str, now: int) -> int:
     if owner == JUDGE_OWNER:
         return settings.backtest_judge_daily
@@ -122,7 +129,7 @@ def reserve(
         db.execute(
             "INSERT INTO backtest_jobs(id,owner,digest,started_at,deadline,work,state) "
             "VALUES (?,?,?,?,?,?,'running')",
-            (job, owner, digest, now, now + settings.backtest_timeout_seconds + 15, work),
+            (job, owner, digest, now, now + _bounded_timeout_seconds(settings) + 15, work),
         )
         db.execute("COMMIT")
         return job, None
@@ -185,7 +192,7 @@ def execute_bounded(
     job, prior = reserve(db, settings, owner, digest, work, now=int(time.time()))
     if prior:
         return prior
-    deadline = time.monotonic() + settings.backtest_timeout_seconds
+    deadline = time.monotonic() + _bounded_timeout_seconds(settings)
     try:
         process = get_context("spawn").Process(
             target=_compute, args=(settings, job, dict(owner=owner, **arguments), deadline)
