@@ -10,6 +10,19 @@ export interface MessageWallet {
 
 export class WalletServiceError extends Error {}
 
+/** User-facing sign-in failure. A rejected signature is a wallet decision, not a service outage. */
+export function walletFailureMessage(failure: unknown): string {
+  if (failure instanceof WalletServiceError) {
+    return "The account service could not confirm sign-in. Check the connection and retry shortly.";
+  }
+  const code = (failure as { code?: unknown } | null)?.code;
+  const detail = failure instanceof Error ? failure.message : "";
+  if (code === 4001 || /rejected|declined|denied/i.test(detail)) {
+    return "The signature request was rejected in your wallet. Sign-in needs your approval of the login message only; no transaction is sent.";
+  }
+  return "Sign-in was not confirmed. Unlock your wallet and try again.";
+}
+
 export async function accountRequest(path: string, init?: RequestInit): Promise<unknown> {
   const signal = init?.signal
     ? AbortSignal.any([init.signal, AbortSignal.timeout(40000)])
