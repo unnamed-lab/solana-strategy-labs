@@ -14,7 +14,7 @@ from psycopg import sql
 
 from strategy_lab.api.research import _evidence
 from strategy_lab.config import get_settings
-from strategy_lab.markets.store import _SCHEMA
+from strategy_lab.markets.store import _schema_statements
 from strategy_lab.paper_schema import PAPER_SCHEMA
 from strategy_lab.store import ACCESS_SCHEMA, SCHEMA_SQL
 from strategy_lab.upgrade import install_paper
@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS pool_discovery_pages (
     PRIMARY KEY(dataset, page), CHECK(octet_length(payload_json) <= 1048576)
 );
 """
-_V4 = SCHEMA_SQL + _SCHEMA + _DISCOVERY
+_V4 = SCHEMA_SQL + "\n".join(_schema_statements(postgres=True)) + _DISCOVERY
 _TABLES = re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", _V4)
 _ACCESS_TABLES = re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", ACCESS_SCHEMA)
 _PAPER_TABLES = re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", PAPER_SCHEMA)

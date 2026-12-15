@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
@@ -119,7 +120,9 @@ def test_wallet_session_wins_over_leftover_judge_cookie(
     assert any(row["id"] == created.json()["strategy"]["id"] for row in listed)
 
 
-def test_judge_reservation_creates_sentinel_account(connection, gated: Settings) -> None:
+def test_judge_reservation_creates_sentinel_account(
+    connection: sqlite3.Connection, gated: Settings
+) -> None:
     # given a judge cookie minted before the sentinel account existed
     from strategy_lab.api.access import reserve
 
