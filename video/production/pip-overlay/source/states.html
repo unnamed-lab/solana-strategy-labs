@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Pip overlay states</title>
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; }
+  #stage { width: 600px; height: 600px; display: grid; place-items: center; }
+  #stage svg { display: block; width: 600px; height: 600px; overflow: visible; }
+</style>
+<script src="../../project/assets/vendor/gsap.min.js"></script>
+<script src="pip-rig.js"></script>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+  var params = new URLSearchParams(location.search);
+  var state = params.get('state') || 'idle';
+  var parts = window.PipOverlay.mount('#stage');
+  // immediateRender off: chained fromTo tweens on one property must not
+  // overwrite each other when the timeline is seeked frame by frame.
+  var tl = gsap.timeline({ paused: true, defaults: { immediateRender: false } });
+  var duration = 0.1;
+  if (window.PipOverlay.BUILDERS[state]) {
+    duration = window.PipOverlay.BUILDERS[state](tl, parts);
+  }
+  window.__duration = duration;
+  window.__seek = function (t) { tl.seek(Math.min(Math.max(t, 0), duration)); };
+  window.__seek(0);
+</script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; }
+    #pip-overlay-slot { position: absolute; right: 56px; bottom: 190px; width: 300px; height: 300px; pointer-events: none; }
+    #pip-overlay-slot svg { display: block; width: 300px; height: 300px; overflow: visible; }
+  </style>
+  <!--
+    Pip overlay for the HyperFrames film. Mount in index.html as a timed host
+    above the scene lane, e.g.:
+      <div id="pip-overlay" class="clip" data-composition-id="pip-overlay"
+           data-composition-src="compositions/pip-overlay.html" data-start="0"
+           data-duration="18.461538" data-width="1920" data-height="1080"
+           data-track-kind="graphics" data-track-index="1"></div>
+    This file plays the idle/listening loop for one 18.46 s scene slot.
+    To use another state, copy its builder from source/pip-rig.js into the
+    script below and adjust the tween times to the slot. Position and size
+    are set in the style block: 300 px wide (about 16% of frame width),
+    bottom-right, clear of the caption strip.
+  -->
+  <div id="root" data-composition-id="pip-overlay" data-width="1920" data-height="1080">
+    <div id="pip-overlay-slot">
+      <svg viewBox="-25 -30 250 250" role="img" aria-label="Pip">
+        <g id="pip-bob"><g id="pip-scale"><g id="pip-lean"><g id="pip-bars">
+          <rect x="61" y="34" width="78" height="132" rx="39" fill="#a7f04b"/>
+          <rect id="pip-sprout" x="112" y="4" width="27" height="62" rx="13.5" fill="#12c98b" transform="rotate(-27 125.5 64)"/>
+          <rect id="pip-arm" x="39" y="122" width="18" height="36" rx="9" fill="#1ff07c" transform="rotate(40 48 140)"/>
+        </g><g id="pip-face" fill="#06130f">
+          <rect id="pip-eye-l" x="72.8" y="105.8" width="12.4" height="12.4" rx="6.2"/>
+          <rect id="pip-eye-r" x="114.8" y="105.8" width="12.4" height="12.4" rx="6.2"/>
+          <ellipse id="pip-mouth" cx="100" cy="131" rx="5.4" ry="6.8" opacity="0"/>
+        </g></g></g></g>
+      </svg>
+    </div>
+  </div>
+  <script>
+    var tl = gsap.timeline({ paused: true, defaults: { immediateRender: false } });
+    // Idle bob: 2.2 s sine cycles across the slot, matching pip.js.
+    for (var c = 0; c < 8; c++) {
+      var t0 = c * 2.2;
+      tl.fromTo('#pip-bob', { y: 0 }, { y: -4, duration: 1.1, ease: 'sine.inOut' }, t0);
+      tl.fromTo('#pip-bob', { y: -4 }, { y: 0, duration: 1.1, ease: 'sine.inOut' }, t0 + 1.1);
+    }
+    function blink(at) {
+      ['#pip-eye-l', '#pip-eye-r'].forEach(function (sel, i) {
+        var origin = i === 0 ? '79 112' : '121 112';
+        tl.fromTo(sel, { scaleY: 1 }, { scaleY: 0.18, duration: 0.07, ease: 'none', svgOrigin: origin }, at);
+        tl.fromTo(sel, { scaleY: 0.18 }, { scaleY: 1, duration: 0.07, ease: 'none', svgOrigin: origin }, at + 0.07);
+      });
+    }
+    blink(2.6); blink(7.9); blink(13.1); blink(16.9);
+    // Looks: eyes lead, body follows. Returns to centre by the slot end.
+    tl.fromTo('#pip-face', { x: 0, y: 0 }, { x: -2.6, y: -1.2, duration: 0.35, ease: 'power2.out' }, 6.5);
+    tl.fromTo('#pip-lean', { rotation: 0 }, { rotation: -3, duration: 0.55, ease: 'power2.out', svgOrigin: '100 166' }, 6.59);
+    tl.fromTo('#pip-face', { x: -2.6, y: -1.2 }, { x: 1.8, y: -1.2, duration: 0.45, ease: 'power2.inOut' }, 10.8);
+    tl.fromTo('#pip-lean', { rotation: -3 }, { rotation: 2, duration: 0.6, ease: 'power2.inOut', svgOrigin: '100 166' }, 10.89);
+    tl.fromTo('#pip-face', { x: 1.8, y: -1.2 }, { x: 0, y: 0, duration: 0.5, ease: 'power2.inOut' }, 16.9);
+    tl.fromTo('#pip-lean', { rotation: 2 }, { rotation: 0, duration: 0.6, ease: 'power2.inOut', svgOrigin: '100 166' }, 16.99);
+    window.__timelines = window.__timelines || {};
+    window.__timelines["pip-overlay"] = tl;
+  </script>
+</template>
