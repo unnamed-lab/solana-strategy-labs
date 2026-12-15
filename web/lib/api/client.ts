@@ -509,12 +509,12 @@ export async function listUniverses() {
   };
 }
 
-export async function getPools(query?: { q?: string; ranked?: boolean }) {
+export async function getPools(query?: { q?: string; ranked?: boolean }, signal?: AbortSignal) {
   if (MODE === "live") {
     const params = new URLSearchParams();
     if (query?.q) params.set("q", query.q);
     if (query?.ranked) params.set("ranked", "true");
-    return apiFetch(`/api/pools${params.size ? `?${params}` : ""}`, PoolsDocumentSchema);
+    return apiFetch(`/api/pools${params.size ? `?${params}` : ""}`, PoolsDocumentSchema, { signal });
   }
   return readFixture("pools.json", PoolsDocumentSchema);
 }

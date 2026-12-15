@@ -79,7 +79,9 @@ async function loadSummaries(): Promise<{ summaries: RunSummary[]; truncated: bo
 
 async function loadPools(): Promise<{ pools: PoolRow[]; byId: Map<string, PoolRow> }> {
   try {
-    const document = await getPools();
+    // Decorative labels only: never let the full pools scan (which can outrun
+    // the hosted pool budget) stall a list page for two timeout rounds.
+    const document = await getPools(undefined, AbortSignal.timeout(8_000));
     const pools = document.pools;
     return { pools, byId: new Map(pools.map((pool) => [pool.pool_id, pool])) };
   } catch {
@@ -100,7 +102,7 @@ export async function loadRuns({ riskEvents = true, selectedId }: {
   ]);
   const ordered = [...summaries].sort((a, b) => b.created_at - a.created_at);
 
-  const window = riskEvents ? ordered.slice(0, EVIDENCE_WINDOW) : ordered;
+  const window = ordered.slice(0, riskEvents ? EVIDENCE_WINDOW : 100);
   const selected = selectedId && ordered.find(summary => summary.id === selectedId);
   if (selected && !window.includes(selected)) window.push(selected);
 
