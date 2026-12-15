@@ -16,6 +16,7 @@ from typing import Literal
 
 from strategy_lab.engine.manifest import Manifest
 from strategy_lab.ingest.client import candle_checksum
+from strategy_lab.ingest.datasets import coin_id_of
 from strategy_lab.ingest.models import Candle, Timeframe
 
 MAX_POOLS = 50
@@ -110,11 +111,27 @@ def read_inputs(connection: sqlite3.Connection, manifest: Manifest) -> ReplayInp
         last = details.get("last_ts")
         start = first if type(first) is int else manifest.window_start
         end = last + timeframe.seconds if type(last) is int else manifest.window_end
-        rows = connection.execute(
-            "SELECT ts, o, h, l, c, v, flags FROM candles WHERE pool_id = ? AND tf = ? "
-            "AND (? IS NULL OR ts >= ?) AND (? IS NULL OR ts < ?) ORDER BY ts LIMIT ?",
-            (pool_id, tf, start, start, end, end, remaining + 1),
-        ).fetchall()
+        coin_id = coin_id_of(pool_id)
+        if coin_id is not None:
+            has_table = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'market_candles'"
+            ).fetchone()
+            rows = (
+                connection.execute(
+                    "SELECT ts, o, h, l, c, 0.0 AS v, 0 AS flags FROM market_candles "
+                    "WHERE asset_id = ? AND timeframe = ? "
+                    "AND (? IS NULL OR ts >= ?) AND (? IS NULL OR ts < ?) ORDER BY ts LIMIT ?",
+                    (f"coingecko:crypto:{coin_id}", tf, start, start, end, end, remaining + 1),
+                ).fetchall()
+                if has_table
+                else []
+            )
+        else:
+            rows = connection.execute(
+                "SELECT ts, o, h, l, c, v, flags FROM candles WHERE pool_id = ? AND tf = ? "
+                "AND (? IS NULL OR ts >= ?) AND (? IS NULL OR ts < ?) ORDER BY ts LIMIT ?",
+                (pool_id, tf, start, start, end, end, remaining + 1),
+            ).fetchall()
         if len(rows) > remaining:
             raise ReplayInputError("tooLarge")
         if not rows and details.get("rows") != 0:

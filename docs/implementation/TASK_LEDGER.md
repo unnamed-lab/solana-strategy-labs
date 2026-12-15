@@ -46,7 +46,12 @@ Use `BACKLOG`, `READY`, `IN_PROGRESS`, `BLOCKED`, `IMPLEMENTED`, `VERIFIED`, `DE
 | MM-04 Lab asset mode and Markets page | P0 VERIFIED | MM-02, MM-03 | `web/components/lab/{asset-market-selector,asset-history-form,research-lab}.tsx`, `web/app/markets/page.tsx`. Search, inspect coverage, load, validate, review, run. | Browser pass 2026-12-15 at desktop and 390px: BTC and ETH flows complete, Markets chart links into Lab, no horizontal overflow. |
 | MM-05 Solana pool regression | P0 VERIFIED | None | Existing pool wizard path unchanged. | SOL/USDC pool run `run_4c43582b9852c92f` completed in browser with pool identity and costs intact. |
 
-Plan and audit: [MULTI_MARKET_PLAN.md](MULTI_MARKET_PLAN.md). Deferred: mixed pool+asset portfolios, asset margin/shorts and paper sessions, stock/forex backtests (chart-only), reproduce for asset runs created without a frozen dataset.
+| MM-06 Gap follow-up: reproduce fallback, asset portfolios, long margin | P1 IMPLEMENTED | Hosted PG verification pending | `engine/reproduce.py`, `engine/replay_inputs.py`, `ingest/cache.py` (`read_coin_candles`), `api/runs.py`. Coin runs without frozen snapshots reproduce from `market_candles`; multi-coin portfolios run in the shared engine; long margin is synthetic modelled borrowing, shorts refused. | Backend tests pass locally (asset suite 24, reproduce/replay/datasets suites green). Hosted seeding on PostgreSQL follows the portable `MarketStore` (per-statement DDL, BIGINT/DOUBLE PRECISION, transaction helper) in the same change. |
+| MM-07 Hosted history access | P1 IMPLEMENTED | Wallet session in restricted mode | `api/app.py` registers `history_router` unconditionally; discovery still refuses itself when restricted, history loads require wallet + key + hourly allowance. | Fixes hosted `POST /api/research/asset-history` 404 seen in Render logs 2026-12-15. Deploy verification follows the push. |
+| MM-08 Mixed portfolios, asset shorts/paper, stock/forex backtests | P2 BLOCKED | Per-instrument cost models; borrow venue semantics; maintained coin feed; exchange calendars | Refusals stay named 422s. No fabricated substitutes. | See MULTI_MARKET_PLAN section 7 for the concrete blocker per item. |
+| MM-09 Judge access code gate | P1 IMPLEMENTED | Owner sets `JUDGE_ACCESS_CODE` in the Render dashboard | `api/auth.py` judge-access + access fields, `api/run_access.py`, mutation guard, quotas; web gate forms. Without a code, restricted mode reports `sign_in_required` and wallet sign-in on the free quota is compulsory. | Backend tests pass locally. Hosted activation pending the owner setting the code; cold-backend SSR retry covers the observed 503s. |
+
+Plan and audit: [MULTI_MARKET_PLAN.md](MULTI_MARKET_PLAN.md).
 
 ## Experimental and later work
 

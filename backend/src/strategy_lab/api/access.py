@@ -16,6 +16,7 @@ from threading import Timer
 from typing import Any
 
 from strategy_lab.api.errors import ApiError
+from strategy_lab.api.run_access import JUDGE_OWNER
 from strategy_lab.api.schemas import CreateRunRequest
 from strategy_lab.config import Settings
 from strategy_lab.engine.runner import single_pool_run
@@ -58,6 +59,8 @@ def bound(request: CreateRunRequest, settings: Settings) -> int:
 
 
 def daily_limit(db: sqlite3.Connection, settings: Settings, owner: str, now: int) -> int:
+    if owner == JUDGE_OWNER:
+        return settings.backtest_judge_daily
     row = db.execute(
         "SELECT 1 FROM judge_grants WHERE address=? AND expires_at>?", (owner, now)
     ).fetchone()

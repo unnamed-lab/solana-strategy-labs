@@ -29,7 +29,7 @@ from strategy_lab.api.build import (
 )
 from strategy_lab.api.deps import CacheDep, ConnectionDep, SettingsDep, StoreDep
 from strategy_lab.api.errors import ApiError
-from strategy_lab.api.run_access import GUEST_COOKIE_NAME, run_identity
+from strategy_lab.api.run_access import GUEST_COOKIE_NAME, JUDGE_OWNER, run_identity
 from strategy_lab.api.schemas import CreateRunRequest
 from strategy_lab.api.strategies import _mutation_guard
 from strategy_lab.engine.costs import CostModel, SlippageModel
@@ -43,7 +43,7 @@ from strategy_lab.engine.runstore import RunRow, StoredRun
 from strategy_lab.ingest.cache import CandleCache
 from strategy_lab.ingest.datasets import coin_id_of, describe_asset_dataset, describe_dataset
 from strategy_lab.markets.store import MarketStore
-from strategy_lab.risk.config import MarketMode, RiskConfig
+from strategy_lab.risk.config import RiskConfig
 from strategy_lab.strategy.registry import get as get_indicator
 from strategy_lab.strategy.registry.base import InputField
 from strategy_lab.strategy.schema import Strategy
@@ -59,11 +59,16 @@ def _authorise_run(request: Request, connection: ConnectionDep, settings: Settin
     if settings.restricted and request.url.path.rstrip("/").endswith("/reproduce"):
         raise ApiError(403, "operation_disabled", "Use the stored replay for this run.")
     row = connection.execute("SELECT owner FROM runs WHERE id = ?", (run_id,)).fetchone()
-    identity = run_identity(request, connection)
+    identity = run_identity(request, connection, settings)
+    readable = identity is not None and (
+        identity.owner == row["owner"] if row is not None else False
+    )
+    judge_readable = identity is not None and identity.owner == JUDGE_OWNER
     if row is None or (
         (settings.restricted or row["owner"] is not None)
         and run_id not in settings.replay_public_run_ids
-        and (identity is None or row["owner"] != identity.owner)
+        and not readable
+        and not judge_readable
     ):
         raise ApiError(404, "not_found", "No accessible run was found.")
 
@@ -148,10 +153,15 @@ def create_run(
     x_strategy_csrf: Annotated[str | None, Header(alias="X-Strategy-CSRF")] = None,
 ) -> dict[str, Any]:
     """Run a strategy over cached bars and record it."""
-    identity = run_identity(http_request, connection)
+    identity = run_identity(http_request, connection, settings)
     owner = identity.owner if identity else None
     if settings.restricted and (not owner or owner.startswith("guest:")):
-        raise ApiError(401, "login_required", "Sign in to run a historical backtest.")
+        guidance = (
+            "Sign in with Solana, or enter the judge access code on the Access page."
+            if settings.judge_gate_enabled
+            else "Sign in to run a historical backtest."
+        )
+        raise ApiError(401, "login_required", guidance)
     if owner is not None or GUEST_COOKIE_NAME in http_request.cookies:
         principal = _mutation_guard(http_request, connection, settings, x_strategy_csrf)
         if settings.restricted and principal != f"wallet:{owner}":
@@ -348,9 +358,10 @@ def _volume_reference(document: object) -> str | None:
 def _require_asset_run_terms(costs: CostModel, risk: RiskConfig, strategy: Strategy) -> None:
     """Asset reference candles have no venue, volume or borrow market.
 
-    The run is a spot, long-only simulation at reference prices with fixed
-    per-side slippage. Anything else is refused by name instead of being
-    silently repriced.
+    The run is a long-only simulation at reference prices with fixed per-side
+    slippage. Long margin is synthetic modelled borrowing on those closes,
+    exactly as pool margin is modelled, and is labelled as such. Shorts are
+    refused by name instead of being silently repriced.
     """
     volume_use = _volume_reference(strategy.model_dump(mode="json"))
     if volume_use is not None:
@@ -369,13 +380,14 @@ def _require_asset_run_terms(costs: CostModel, risk: RiskConfig, strategy: Strat
             "volume and no pool liquidity to model participation against.",
             [{"path": "costs.slippage_model", "message": "choose referencePrice"}],
         )
-    if risk.market_mode is not MarketMode.SPOT or risk.allow_short:
+    if risk.allow_short:
         raise ApiError(
             422,
             "validation_error",
-            "Asset reference runs are spot and long only: an aggregated reference "
-            "price is not a venue that can lend, margin or fill a short.",
-            [{"path": "risk.market_mode", "message": "choose the spot account"}],
+            "Asset reference runs cannot short: an aggregated reference price has "
+            "no base to borrow and no venue to sell into. Long margin stays a "
+            "synthetic modelled-borrow simulation on reference closes.",
+            [{"path": "risk.allow_short", "message": "choose a long-only account"}],
         )
 
 
@@ -460,13 +472,14 @@ def list_runs(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> dict[str, Any]:
-    identity = run_identity(request, connection)
+    identity = run_identity(request, connection, settings)
+    judge = identity is not None and identity.owner == JUDGE_OWNER
     rows = store.list_rows(
         limit=limit,
         offset=offset,
-        owner_filter=identity.owner if identity else None,
+        owner_filter=None if judge else (identity.owner if identity else None),
         public_run_ids=settings.replay_public_run_ids,
-        include_unowned=not settings.restricted,
+        include_unowned=not settings.restricted or judge,
     )
     by_pools = cache.universe_id_by_pool_set()
     summaries = []

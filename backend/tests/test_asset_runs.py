@@ -331,7 +331,14 @@ def test_asset_run_with_zero_trades_is_a_valid_result(
     "overrides",
     [
         {"costs": {"slippage_model": "volumeParticipation"}},
-        {"leverage": 2.0},
+        {
+            "direction": "both",
+            "leverage": 2.0,
+            "strategy": {
+                **daily_strategy(),
+                "shortEntry": {"any": [{"left": {"price": "close"}, "op": "<", "right": 9.0}]},
+            },
+        },
         {"pool_ids": [INSTRUMENT, "some-solana-pool"]},
     ],
 )
@@ -383,6 +390,126 @@ def test_asset_run_refuses_volume_rules(
     # then
     assert response.status_code == 422, response.text
     assert "volume" in response.text
+
+
+def test_history_routes_register_in_restricted_mode(tmp_path: Any) -> None:
+    # given: a fresh interpreter with public-access settings, as hosted runs
+    import os
+    import subprocess
+    import sys
+
+    env = {
+        **os.environ,
+        "PUBLIC_ACCESS": "true",
+        "DB_PATH": str(tmp_path / "restricted.sqlite"),
+        "PYTHONPATH": "backend/src",
+    }
+    env.pop("DATABASE_URL", None)
+    script = "from strategy_lab.api.app import app; print('\\n'.join(app.openapi()['paths']))"
+    # when
+    result = subprocess.run(  # noqa: S603 - fixed interpreter and script, no shell
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=120,
+        check=False,
+    )
+    # then
+    assert result.returncode == 0, result.stderr
+    assert "/api/research/asset-history" in result.stdout
+    assert "/api/research/history" in result.stdout
+
+
+def test_asset_long_margin_runs_as_modelled_borrowing(
+    api_client: TestClient, seeded_asset: Settings
+) -> None:
+    # given / when
+    created = api_client.post("/api/runs", json=run_body(leverage=2.0))
+    # then
+    assert created.status_code == 200, created.text
+    stored = api_client.get(f"/api/runs/{created.json()['run_id']}").json()
+    risk = stored["manifest"]["risk_config"]
+    assert risk["market_mode"] == "margin"
+    assert risk["allow_short"] is False
+
+
+def test_asset_portfolio_of_two_coins_runs(api_client: TestClient, seeded_asset: Settings) -> None:
+    # given
+    connection = connect(seeded_asset.db_file, check_same_thread=False)
+    try:
+        initialise(connection)
+        store = MarketStore(connection)
+        second = synthetic_asset().model_copy(
+            update={
+                "id": "coingecko:crypto:second-coin",
+                "provider_asset_id": "second-coin",
+                "symbol": "SEC",
+                "name": "Second Coin",
+                "rank": 2,
+            }
+        )
+        store.save_assets([second])
+        store.save_candles(
+            second,
+            "1d",
+            synthetic_daily_bars(120),
+            retrieved_at=START + 121 * DAY,
+            volume_unit="unavailable",
+        )
+    finally:
+        connection.close()
+    # when
+    created = api_client.post("/api/runs", json=run_body(pool_ids=[INSTRUMENT, "coin:second-coin"]))
+    # then
+    assert created.status_code == 200, created.text
+    stored = api_client.get(f"/api/runs/{created.json()['run_id']}").json()
+    assert stored["manifest"]["allocation"]["mode"] == "portfolio"
+    assert stored["manifest"]["allocation"]["pool_ids"] == sorted([INSTRUMENT, "coin:second-coin"])
+
+
+def test_coin_run_without_frozen_dataset_reproduces_from_market_cache(
+    seeded_asset: Settings,
+) -> None:
+    # given: a direct engine run with no frozen dataset snapshot (legacy path)
+    from strategy_lab.engine.costs import CostModel, SlippageModel
+    from strategy_lab.engine.replay_inputs import read_inputs
+    from strategy_lab.engine.reproduce import reproduce_run
+    from strategy_lab.engine.runner import single_pool_run
+    from strategy_lab.engine.runstore import RunStore
+    from strategy_lab.ingest.models import Candle
+    from strategy_lab.strategy.schema import Strategy
+
+    connection = connect(seeded_asset.db_file, check_same_thread=False)
+    try:
+        bars = [
+            Candle(ts=bar.ts, o=bar.o, h=bar.h, l=bar.l, c=bar.c, v=0.0)
+            for bar in synthetic_daily_bars(120)
+        ]
+        outcome = single_pool_run(
+            strategy=Strategy.model_validate(daily_strategy()),
+            pool_id=INSTRUMENT,
+            candles=bars,
+            store=RunStore(connection),
+            costs=CostModel(
+                fee_bps=10.0,
+                network_fee_usd=0.0,
+                slippage_model=SlippageModel.REFERENCE_PRICE,
+                base_slippage_bps=5.0,
+            ),
+        )
+        assert outcome.manifest.validation.get("datasets") is None
+        # when
+        report = reproduce_run(
+            outcome.run_id, store=RunStore(connection), cache=CandleCache(connection)
+        )
+        connection.execute("BEGIN")
+        inputs = read_inputs(connection, outcome.manifest)
+        # then
+        assert report.ok, report.message
+        assert len(inputs.candles[INSTRUMENT]) == 120
+    finally:
+        connection.close()
 
 
 def test_asset_dataset_preview(api_client: TestClient, seeded_asset: Settings) -> None:

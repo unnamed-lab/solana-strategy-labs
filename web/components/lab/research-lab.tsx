@@ -398,7 +398,7 @@ export function ResearchLab({ presets, mode, initialStrategyId, initialPoolId, o
             </>}
             <p className="tnum text-sm text-muted">{utc(selection.start)} to {utc(selection.end)} (exclusive) · {preview.dataset.candle_count} verified candles · {preview.dataset.missing_intervals} missing intervals · {preview.dataset.flagged_candles} flagged</p>
             <p className="text-sm text-muted">Retrieved {utc(preview.dataset.retrieved_at)}.{isAsset ? " Coverage follows the stated provider range and interval limits." : " Indexed coverage may omit delisted pools."}</p>
-            {isAsset && config.direction !== "long" ? <p role="alert" className="text-sm text-warn">This saved setup uses margin or shorts. Asset reference runs are spot and long only, so the run will be refused until a spot long strategy is chosen.</p> : null}
+            {isAsset && config.direction !== "long" ? <p role="alert" className="text-sm text-warn">This saved setup trades shorts. Asset reference runs cannot short an aggregated reference series, so the run will be refused until a long-only strategy is chosen. Long margin on a reference series is synthetic modelled borrowing on reference closes, not a venue margin account.</p> : null}
             <RuleReview strategy={strategy} />
             <h3 className="border-t border-line pt-4 font-semibold">Risk and execution costs</h3>
             <dl className="workflow-facts">

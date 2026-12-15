@@ -163,7 +163,8 @@ async function apiFetch<Schema extends z.ZodType>(
   schema: Schema,
   init?: RequestInit,
 ): Promise<z.infer<Schema>> {
-  let response: Response;
+  // Assigned by the retry loop below on every non-throwing exit.
+  let response!: Response;
   const headers: Record<string, string> = { accept: "application/json" };
   if (init?.body) {
     headers["content-type"] = "application/json";
@@ -177,20 +178,32 @@ async function apiFetch<Schema extends z.ZodType>(
     });
     if (values.length) headers.cookie = values.join("; ");
   }
-  try {
-    response = await fetch(`${backendBaseUrl()}${route}`, {
-      ...init,
-      signal: init?.signal ?? AbortSignal.timeout(40_000),
-      redirect: "error",
-      cache: "no-store",
-      headers: { ...headers, ...Object.fromEntries(forwardedHeaders) },
-    });
-  } catch {
-    throw new ApiClientError(
-      "The research service did not answer. Check Runs before retrying.",
-      503,
-      "backend_unreachable",
-    );
+  // The hosted backend sleeps when idle; its first answer can arrive after a
+  // cold start longer than one attempt. Idempotent reads retry once, writes
+  // never retry.
+  const method = (init?.method ?? "GET").toUpperCase();
+  const attempts = method === "GET" && !init?.body ? 2 : 1;
+  const attemptFetch = async (): Promise<Response> => fetch(`${backendBaseUrl()}${route}`, {
+    ...init,
+    signal: init?.signal ?? AbortSignal.timeout(40_000),
+    redirect: "error",
+    cache: "no-store",
+    headers: { ...headers, ...Object.fromEntries(forwardedHeaders) },
+  });
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      response = await attemptFetch();
+      break;
+    } catch {
+      if (attempt + 1 >= attempts) {
+        throw new ApiClientError(
+          "The research service did not answer. Check Runs before retrying.",
+          503,
+          "backend_unreachable",
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+    }
   }
 
   if (!response.ok) {

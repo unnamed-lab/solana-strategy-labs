@@ -1,0 +1,113 @@
+"""Judge access-code gate: shared code in, signed cookie identity out."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+
+from helpers import simple_strategy
+from strategy_lab.config import Settings
+
+CODE = "test-judge-code-42"
+
+
+@pytest.fixture
+def gated(settings: Settings) -> Settings:
+    settings.public_access = True
+    settings.judge_access_code = SecretStr(CODE)
+    return settings
+
+
+def unlock(client: TestClient) -> dict[str, str]:
+    token = client.get("/api/strategies/session").json()["csrf_token"]
+    return {"origin": "http://localhost:3000", "x-strategy-csrf": token}
+
+
+def test_wrong_code_is_refused_and_right_code_unlocks(
+    api_client: TestClient, gated: Settings
+) -> None:
+    # given / when
+    wrong = api_client.post("/api/auth/judge-access", json={"code": "nope"})
+    right = api_client.post("/api/auth/judge-access", json={"code": CODE})
+    access = api_client.get("/api/auth/access").json()
+    # then
+    assert wrong.status_code == 401
+    assert right.status_code == 200, right.text
+    assert access["judge_gate"] is True
+    assert access["judge_active"] is True
+    assert access["tier"] == "judge"
+    assert access["daily"] == gated.backtest_judge_daily
+
+
+def test_gate_is_hidden_without_a_configured_code(
+    api_client: TestClient, settings: Settings
+) -> None:
+    # given / when
+    response = api_client.post("/api/auth/judge-access", json={"code": CODE})
+    access = api_client.get("/api/auth/access").json()
+    # then
+    assert response.status_code == 503
+    assert access["judge_gate"] is False
+    assert access["judge_active"] is False
+
+
+def test_restricted_without_code_requires_wallet_sign_in(
+    api_client: TestClient, settings: Settings
+) -> None:
+    # given: restricted deployment, no judge code configured
+    settings.public_access = True
+    # when
+    access = api_client.get("/api/auth/access").json()
+    # then
+    assert access["sign_in_required"] is True
+    assert access["judge_gate"] is False
+    assert access["daily"] == settings.backtest_free_daily
+    assert settings.backtest_free_daily < settings.backtest_judge_daily
+
+
+def test_judge_can_read_a_seeded_run_anonymously_denied(
+    api_client: TestClient, gated: Settings, seeded_run: str
+) -> None:
+    # given / when
+    denied = api_client.get(f"/api/runs/{seeded_run}")
+    api_client.post("/api/auth/judge-access", json={"code": CODE})
+    allowed = api_client.get(f"/api/runs/{seeded_run}")
+    listed = api_client.get("/api/runs").json()["runs"]
+    # then
+    assert denied.status_code == 404
+    assert allowed.status_code == 200, allowed.text
+    assert any(row["id"] == seeded_run for row in listed)
+
+
+def test_judge_can_save_and_list_strategies(api_client: TestClient, gated: Settings) -> None:
+    # given
+    api_client.post("/api/auth/judge-access", json={"code": CODE})
+    headers = unlock(api_client)
+    # when
+    created = api_client.post(
+        "/api/strategies",
+        json={"document": json.loads(simple_strategy().canonical())},
+        headers=headers,
+    )
+    listed = api_client.get("/api/strategies").json()["strategies"]
+    # then
+    assert created.status_code == 200, created.text
+    assert any(row["id"] == created.json()["strategy"]["id"] for row in listed)
+
+
+def test_judge_run_creation_passes_auth(api_client: TestClient, gated: Settings) -> None:
+    # given
+    api_client.post("/api/auth/judge-access", json={"code": CODE})
+    headers = unlock(api_client)
+    # when
+    response = api_client.post(
+        "/api/runs",
+        json={"strategy": json.loads(simple_strategy().canonical())},
+        headers=headers,
+    )
+    # then: admission may refuse the shape, but never the identity
+    assert response.status_code != 401, response.text
+    assert response.status_code != 403, response.text

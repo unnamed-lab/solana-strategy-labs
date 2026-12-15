@@ -234,8 +234,19 @@ export const AccessSchema = z.strictObject({
   used: z.number().int().nonnegative(),
   max_candles: z.number().int().positive(),
   sample: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).nullable(),
+  judge_gate: z.boolean().default(false),
+  judge_active: z.boolean().default(false),
+  sign_in_required: z.boolean().default(false),
 });
 export type Access = z.infer<typeof AccessSchema>;
+
+export const JudgeAccessRequestSchema = z.strictObject({
+  code: z.string().trim().min(1).max(200),
+});
+export const JudgeAccessResponseSchema = z.strictObject({
+  judge_active: z.literal(true),
+  expires_at: EpochSecondsSchema,
+});
 
 export const AnchorPrepareRequestSchema = z.strictObject({
   run_id: z.string().min(1),

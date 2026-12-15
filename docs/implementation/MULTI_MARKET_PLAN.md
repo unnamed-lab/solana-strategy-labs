@@ -119,13 +119,30 @@ Rejected alternatives:
 - `chart_only` semantics: markets API responses stay chart-only for the browser; Lab
   backtests consume run-store datasets, not chart responses. Copy must keep that split clear.
 
-## 7. Explicitly deferred
+## 7. Deferred, with blockers (2026-12-15 follow-up)
 
-Mixed pool+asset portfolios; asset margin/shorts; asset paper sessions; non-crypto
-asset classes (stock/forex remain chart-only as today); 15m/4h asset data (provider does
-not offer native coin OHLC at those intervals on this endpoint; 4h can be resampled from
-1h by the engine when a strategy base is 1h, which the existing resampler already does);
-reproduce for asset runs created without a frozen dataset through the legacy cache path.
+Covered since the first version: long-only synthetic margin on asset reference
+closes (shorts refused), asset-only portfolios through the shared portfolio
+engine, and reproduce plus historical-replay input reads for coin runs without
+a frozen dataset (market-cache fallback keyed by manifest candle hashes).
+
+Still blocked, deliberately not faked:
+
+- Mixed pool+asset portfolios: one run carries one cost model. Pool pricing
+  needs prior-bar volume or a liquidity snapshot; reference pricing forbids
+  both. Per-instrument cost dispatch would touch sizing, fills, sensitivity
+  and replay; refused with a named 422 until that exists.
+- Asset shorts: an aggregated reference series has no borrowable base or
+  venue to sell into. Refused by name.
+- Asset paper sessions: forward paper syncs closed pool bars from the pool
+  cache. Asset paper needs a maintained coin-bar feed and worker admission
+  (PAPER-003 gates); no such feed is claimed.
+- Stock/forex backtests: those catalogues are chart-only by model design.
+  Stocks need exchange-calendar and adjustment semantics that do not exist
+  (reason code R10); neither is a CoinGecko-core dataset.
+- 15m/4h asset data: the provider offers native hourly/daily coin OHLC only
+  on this endpoint. 4h operands resample from a 1h base in the engine; finer
+  bases are refused, never substituted.
 
 ## 8. Hackathon feature statement
 

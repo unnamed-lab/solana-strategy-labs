@@ -135,8 +135,11 @@ app.include_router(replay_router)
 app.include_router(auth_router)
 app.include_router(strategies_router)
 if not get_settings().restricted:
-    app.include_router(history_router)
     app.include_router(paper_router)
     app.include_router(anchor_router)
     app.include_router(synthetic_router)
+# History stays registered in restricted mode: discovery refuses itself there,
+# and history loads require a wallet session (the mutation guard), a
+# configured key, the shared single-flight lock and the hourly allowance.
+app.include_router(history_router)
 app.include_router(universe_router)

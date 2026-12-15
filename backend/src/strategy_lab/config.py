@@ -87,9 +87,19 @@ class Settings(BaseSettings):
     replay_public_run_ids: tuple[str, ...] = ()
 
     session_secret: SecretStr | None = None
+    # Shared judge access code for the hosted gate. Unset means the gate is
+    # hidden and wallet sign-in is the only restricted-mode identity.
+    judge_access_code: SecretStr | None = None
     siws_domain: str = "localhost:3000"
     solana_rpc_url: str = "https://api.devnet.solana.com"
     solana_network: str = Field(default="devnet", pattern="^(devnet|mainnet-beta)$")
+
+    @property
+    def judge_gate_enabled(self) -> bool:
+        return self.restricted and (
+            self.judge_access_code is not None
+            and bool(self.judge_access_code.get_secret_value().strip())
+        )
 
     @property
     def has_api_key(self) -> bool:

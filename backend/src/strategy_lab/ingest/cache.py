@@ -212,6 +212,44 @@ class CandleCache:
             for row in rows
         ]
 
+    def read_coin_candles(
+        self,
+        coin_id: str,
+        timeframe: Timeframe,
+        *,
+        start: int | None = None,
+        end: int | None = None,
+    ) -> list[Candle]:
+        """Stored coin OHLC as engine candles. Volume is the internal zero
+        sentinel: coin candles carry no volume, and only reference-price
+        execution may consume them."""
+        has_table = self._db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'market_candles'"
+        ).fetchone()
+        if has_table is None:
+            return []
+        query = "SELECT ts, o, h, l, c FROM market_candles WHERE asset_id = ? AND timeframe = ?"
+        params: list[object] = [f"coingecko:crypto:{coin_id}", timeframe.value]
+        if start is not None:
+            query += " AND ts >= ?"
+            params.append(start)
+        if end is not None:
+            query += " AND ts < ?"
+            params.append(end)
+        query += " ORDER BY ts"
+        rows = self._db.execute(query, params).fetchall()
+        return [
+            Candle(
+                ts=int(row["ts"]),
+                o=float(row["o"]),
+                h=float(row["h"]),
+                l=float(row["l"]),
+                c=float(row["c"]),
+                v=0.0,
+            )
+            for row in rows
+        ]
+
     def row_count(self, pool_id: str | None = None, timeframe: Timeframe | None = None) -> int:
         query = "SELECT COUNT(*) AS n FROM candles WHERE 1 = 1"
         params: list[object] = []

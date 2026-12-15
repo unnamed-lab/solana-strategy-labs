@@ -1,4 +1,4 @@
-import { AccessSchema, NonceResponseSchema, type Access } from "@/lib/contract/api";
+import { AccessSchema, JudgeAccessResponseSchema, NonceResponseSchema, type Access } from "@/lib/contract/api";
 import { StrategySessionSchema } from "@/lib/contract/saved-strategies";
 
 /** Sign In With Solana against the injected wallet (`window.solana`). */
@@ -12,8 +12,8 @@ export class WalletServiceError extends Error {}
 
 export async function accountRequest(path: string, init?: RequestInit): Promise<unknown> {
   const signal = init?.signal
-    ? AbortSignal.any([init.signal, AbortSignal.timeout(10000)])
-    : AbortSignal.timeout(10000);
+    ? AbortSignal.any([init.signal, AbortSignal.timeout(40000)])
+    : AbortSignal.timeout(40000);
   const result = await fetch(path, { ...init, cache: "no-store", signal }).catch(() => {
     throw new WalletServiceError();
   });
@@ -23,6 +23,14 @@ export async function accountRequest(path: string, init?: RequestInit): Promise<
 
 export async function fetchAccess(): Promise<Access> {
   return AccessSchema.parse(await accountRequest("/api/auth/access"));
+}
+
+export async function submitJudgeAccess(code: string): Promise<void> {
+  JudgeAccessResponseSchema.parse(await accountRequest("/api/auth/judge-access", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ code }),
+  }));
 }
 
 interface PhantomNamespace {

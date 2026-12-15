@@ -48,6 +48,8 @@ __all__ = [
 LIMITS: tuple[tuple[str, int, int], ...] = (
     ("POST /api/research/history", 6, 60),
     ("POST /api/research/discovery", 10, 60),
+    ("POST /api/research/asset-history", 10, 60),
+    ("POST /api/markets/search", 10, 60),
     ("POST /api/research/structures", 6, 60),
     ("POST /api/synthetic/experiment", 6, 60),
     ("POST /api/runs", 6, 60),
@@ -60,6 +62,7 @@ LIMITS: tuple[tuple[str, int, int], ...] = (
     ("POST /api/paper/forward-sessions/{id}/controls", 30, 60),
     ("POST /api/auth/nonce", 20, 60),
     ("POST /api/auth/verify", 20, 60),
+    ("POST /api/auth/judge-access", 10, 60),
     ("POST /api/anchor/prepare", 10, 60),
     ("POST /api/anchor/confirm", 10, 60),
     ("GET /api/anchor/verify/{signature}", 10, 60),
@@ -187,7 +190,7 @@ def shared_limit(request: Request, settings: Settings, *, now: int) -> int:
             )
     start = now - now % window
     with closing(connect(settings.database)) as db:
-        identity = run_identity(request, db)
+        identity = run_identity(request, db, settings)
         subjects = ["ip:" + peer]
         if identity:
             subjects.append("owner:" + identity.owner)

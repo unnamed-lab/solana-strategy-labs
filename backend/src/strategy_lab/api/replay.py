@@ -9,7 +9,7 @@ from fastapi import APIRouter, Path, Query, Request, Response
 
 from strategy_lab.api.deps import ReadConnectionDep, SettingsDep
 from strategy_lab.api.errors import ApiError
-from strategy_lab.api.run_access import run_identity
+from strategy_lab.api.run_access import JUDGE_OWNER, run_identity
 from strategy_lab.engine.replaystore import ReplayError, ReplayStore
 
 router = APIRouter(prefix="/api/runs", tags=["replay"])
@@ -25,8 +25,13 @@ def _authorise(
         raise ApiError(404, "not_found", "No accessible replay was found for this run.")
     if run_id in settings.replay_public_run_ids:
         return {"x-replay-access": "public"}
-    identity = run_identity(request, connection)
-    if row["owner"] is None or identity is None or identity.owner != row["owner"]:
+    identity = run_identity(request, connection, settings)
+    judge_readable = identity is not None and identity.owner == JUDGE_OWNER
+    if (
+        row["owner"] is None
+        or identity is None
+        or (identity.owner != row["owner"] and not judge_readable)
+    ):
         # Do not disclose whether a private, unowned or unknown run exists.
         raise ApiError(404, "not_found", "No accessible replay was found for this run.")
     return {

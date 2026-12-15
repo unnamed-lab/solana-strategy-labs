@@ -47,6 +47,7 @@ from strategy_lab.engine.sensitivity import (
 )
 from strategy_lab.engine.splits import SPLIT_REPORT_VERSION, SplitConfig, split_report
 from strategy_lab.ingest.client import candle_checksum
+from strategy_lab.ingest.datasets import coin_id_of
 from strategy_lab.ingest.models import Candle, Timeframe
 from strategy_lab.strategy.schema import Strategy
 
@@ -59,6 +60,15 @@ class CandleSource(Protocol):
     def read_candles(
         self,
         pool_id: str,
+        timeframe: Timeframe,
+        *,
+        start: int | None = None,
+        end: int | None = None,
+    ) -> list[Candle]: ...
+
+    def read_coin_candles(
+        self,
+        coin_id: str,
         timeframe: Timeframe,
         *,
         start: int | None = None,
@@ -154,12 +164,21 @@ def reproduce_run(
                 return refuse("The run's frozen dataset is missing. Nothing was recomputed.")
             candles = frozen
         else:
-            candles = cache.read_candles(
-                pool_id,
-                timeframe,
-                start=manifest.window_start,
-                end=manifest.window_end,
-            )
+            coin_id = coin_id_of(pool_id)
+            if coin_id is not None:
+                candles = cache.read_coin_candles(
+                    coin_id,
+                    timeframe,
+                    start=manifest.window_start,
+                    end=manifest.window_end,
+                )
+            else:
+                candles = cache.read_candles(
+                    pool_id,
+                    timeframe,
+                    start=manifest.window_start,
+                    end=manifest.window_end,
+                )
         actual_hash = candle_checksum(candles)
         if actual_hash != expected_hash:
             return refuse(

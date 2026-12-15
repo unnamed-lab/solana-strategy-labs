@@ -34,6 +34,8 @@ services:
         sync: false
       - key: COINGECKO_API_KEY
         sync: false
+      - key: JUDGE_ACCESS_CODE
+        sync: false
       # Restricted public boot on the Vercel web origin.
       - key: PUBLIC_ACCESS
         value: "true"

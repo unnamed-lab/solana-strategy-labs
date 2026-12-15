@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import time
 from collections.abc import Callable
 from typing import Annotated, Any
@@ -10,7 +11,13 @@ from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from strategy_lab.api.auth import COOKIE_NAME
+from strategy_lab.api.auth import (
+    COOKIE_NAME,
+    JUDGE_COOKIE_NAME,
+    JUDGE_OWNER,
+    judge_csrf,
+    judge_identity,
+)
 from strategy_lab.api.deps import ConnectionDep, SettingsDep
 from strategy_lab.api.errors import ApiError
 from strategy_lab.api.security import MAX_BODY_BYTES
@@ -81,11 +88,18 @@ def _mutation_guard(
             "SELECT csrf_hash FROM auth_sessions WHERE token_hash = ? AND expires_at > ?",
             (token_hash(auth_token), now),
         ).fetchone()
-        if row is not None and row["csrf_hash"] is not None:
-            import hmac
+        if (
+            row is not None
+            and row["csrf_hash"] is not None
+            and hmac.compare_digest(str(row["csrf_hash"]), token_hash(csrf_token))
+        ):
+            return f"wallet:{account.address}"
+        raise ApiError(403, "csrf_refused", "The strategy session token is invalid or expired.")
 
-            if hmac.compare_digest(str(row["csrf_hash"]), token_hash(csrf_token)):
-                return f"wallet:{account.address}"
+    if judge_identity(request, settings) is not None:
+        expected = judge_csrf(settings, request.cookies.get(JUDGE_COOKIE_NAME, ""))
+        if expected is not None and hmac.compare_digest(csrf_token, expected):
+            return f"wallet:{JUDGE_OWNER}"
         raise ApiError(403, "csrf_refused", "The strategy session token is invalid or expired.")
 
     if settings.restricted:
@@ -157,6 +171,10 @@ def strategy_session(
     """Return a CSRF token and establish an isolated anonymous draft identity."""
     _trusted_request(request, settings.web_origin)
     now = _now()
+    if judge_identity(request, settings) is not None:
+        csrf = judge_csrf(settings, request.cookies.get(JUDGE_COOKIE_NAME, ""))
+        if csrf is not None:
+            return {"csrf_token": csrf}
     auth_token = request.cookies.get(COOKIE_NAME)
     account = AuthStore(connection).session(auth_token or "", now=now)
     if account is not None and auth_token:
@@ -188,10 +206,11 @@ def strategy_session(
 def list_strategies(
     request: Request,
     connection: ConnectionDep,
+    settings: SettingsDep,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> dict[str, Any]:
-    owner = _owner(request, connection)
+    owner = _owner(request, connection, settings)
     strategies = _store_call(
         lambda: SavedStrategyStore(connection).list(owner, limit=limit, offset=offset)
     )
@@ -218,8 +237,9 @@ def get_strategy(
     strategy_id: Annotated[str, Path(min_length=1, max_length=64)],
     request: Request,
     connection: ConnectionDep,
+    settings: SettingsDep,
 ) -> dict[str, Any]:
-    owner = _owner(request, connection)
+    owner = _owner(request, connection, settings)
     strategy = _store_call(lambda: SavedStrategyStore(connection).get(owner, strategy_id))
     if strategy is None:
         raise ApiError(404, "not_found", "No saved strategy with that id.")
@@ -267,12 +287,14 @@ def delete_strategy(
     return {"deleted": True}
 
 
-def _owner(request: Request, connection: ConnectionDep) -> str:
+def _owner(request: Request, connection: ConnectionDep, settings: SettingsDep) -> str:
     now = _now()
     auth_token = request.cookies.get(COOKIE_NAME)
     account = AuthStore(connection).session(auth_token or "", now=now)
     if account is not None:
         return f"wallet:{account.address}"
+    if judge_identity(request, settings) is not None:
+        return f"wallet:{JUDGE_OWNER}"
     guest_token = request.cookies.get(GUEST_COOKIE_NAME)
     if guest_token:
         GuestSession(connection).purge_expired(now=now)

@@ -88,7 +88,9 @@ Asset reference research uses a separate, explicit path:
 - Coin OHLC reports no candle volume. Volume is shown as unavailable, never
   as zero, and asset backtests are priced with fixed reference-price slippage
   plus the configured fee. There is no participation or liquidity model for
-  reference prices, and runs are spot and long only.
+  reference prices. Asset runs are long only: long margin is synthetic modelled
+  borrowing on reference closes (labelled as such), and shorts are refused
+  because an aggregated reference series has no base to borrow.
 - The Markets page charts the same stored candles for inspection. Charts do
   not confer execution support; Lab backtests consume validated, frozen
   datasets.
@@ -116,8 +118,13 @@ Pool research keeps pool identity, both token mints, DEX, liquidity and volume
 observations and pool-specific costs visible, including for inactive pools that
 remain indexed.
 
-Wallet connection is optional and never required for research or backtests.
-When used, Sign In With Solana attaches saved work to an address, and a run
+On a local build, wallet connection is optional. On the hosted
+(public-access) deployment it is compulsory unless a judge access code is
+configured: anonymous visitors can browse, but saving strategies, loading new
+history and running backtests require Sign In With Solana on the free tier
+(3 backtests a day by default), or the judge code on the Access page
+(12 a day, shared read access to stored runs). When used, Sign In With Solana
+attaches saved work to an address, and a run
 result hash can be anchored with one SPL Memo transaction that the wallet
 signs in the browser (devnet by default). The public verify page recomputes
 the hash from the stored run.
@@ -140,8 +147,10 @@ Asset reference runs share the same engine, splits and reporting, with one
 named difference: aggregated reference candles have no volume or venue depth,
 so fills use fixed reference-price slippage and the configured fee, with no
 participation cap. A run that completes with zero trades is shown as a valid
-zero-trade result, distinct from a blocked or failed run. Mixed pool and asset
-portfolios, and margin or short asset runs, are refused rather than modelled.
+zero-trade result, distinct from a blocked or failed run. Asset-only
+portfolios run through the shared portfolio engine. Mixed pool and asset
+portfolios are refused because one run carries one cost model, and asset
+shorts are refused because a reference series cannot be borrowed.
 
 Hackathon feature (built from 1 December 2026): unified multi-market research
 with Solana on-chain pool validation and risk-aware backtesting. New work
