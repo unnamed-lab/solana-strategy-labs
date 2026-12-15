@@ -35,7 +35,7 @@ const RUN_PAGE_MAX = 200;
 const EVIDENCE_WINDOW = 50;
 
 /** How many run envelopes are in flight at once, so one page cannot saturate the backend. */
-const ENVELOPE_CONCURRENCY = 8;
+const ENVELOPE_CONCURRENCY = 3;
 
 async function mapLimit<T, R>(
   items: readonly T[],
@@ -78,9 +78,16 @@ async function loadSummaries(): Promise<{ summaries: RunSummary[]; truncated: bo
 }
 
 async function loadPools(): Promise<{ pools: PoolRow[]; byId: Map<string, PoolRow> }> {
-  const document = await getPools();
-  const pools = document.pools;
-  return { pools, byId: new Map(pools.map((pool) => [pool.pool_id, pool])) };
+  try {
+    const document = await getPools();
+    const pools = document.pools;
+    return { pools, byId: new Map(pools.map((pool) => [pool.pool_id, pool])) };
+  } catch {
+    // Pool labels only decorate run rows (the fallback is a truncated pool
+    // id). The hosted pools scan can time out under pool pressure; that must
+    // not take down Runs, Strategies and Reports with it.
+    return { pools: [], byId: new Map() };
+  }
 }
 
 export async function loadRuns({ riskEvents = true, selectedId }: {
