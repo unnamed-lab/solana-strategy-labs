@@ -21,6 +21,12 @@
   },
   "rewrites": [
     {
+      "source": "/api/health",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
       "source": "/(.*)",
       "destination": {
         "service": "web"
