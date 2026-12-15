@@ -22,7 +22,7 @@ export function replaySessionBinding(runId: string, cookie: string | undefined):
 
 export async function replaySessionCookie(): Promise<string | undefined> {
   const jar = await cookies();
-  const values = ["sslab_session", "sslab_strategy_guest"].flatMap((name) => {
+  const values = ["sslab_session", "sslab_strategy_guest", "sslab_judge"].flatMap((name) => {
     const value = jar.get(name)?.value;
     return value === undefined ? [] : [`${name}=${encodeURIComponent(value)}`];
   });
