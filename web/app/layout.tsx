@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 
 import { SiteShell } from "@/components/shell/site-shell";
+import { CARD_ALT, siteOrigin } from "@/lib/marketing/metadata";
 
 import "./globals.css";
 import "./marketing.css";
@@ -35,13 +36,19 @@ const geistMono = localFont({
   preload: false,
 });
 
+const origin = siteOrigin();
+const cardImage = { url: "/og-card.png", width: 1200, height: 630, alt: CARD_ALT };
+
 export const metadata: Metadata = {
+  ...(origin ? { metadataBase: origin } : {}),
   title: {
     default: "Strategy Lab",
     template: "%s | Strategy Lab",
   },
   description:
     "A simulation-only lab for testing leveraged setups on Solana DEX pools, including the ones that died. Not a venue.",
+  openGraph: { images: [cardImage] },
+  twitter: { card: "summary_large_image", images: [cardImage] },
 };
 
 export const viewport: Viewport = {

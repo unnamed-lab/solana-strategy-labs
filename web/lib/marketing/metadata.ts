@@ -15,18 +15,23 @@ export function siteOrigin(): URL | null {
   return new URL(OriginSchema.parse(value));
 }
 
+export const CARD_ALT =
+  "Strategy Labs. Pip, the lime pod mascot, waves beside the words: Test your strategy before you risk capital. Simulation only, no live orders. Market data by CoinGecko.";
+
 export function marketingMetadata(title: string, description: string, pathname: string): Metadata {
   const origin = siteOrigin();
-  // No explicit image URLs: Next generates the hashed opengraph-image and
-  // twitter-image file-route URLs at build time, and the hosted deployment
-  // 404s the plain paths a hardcoded URL would point at.
+  // Explicit static asset URL: the hosted deployment 404s both the plain and
+  // hashed opengraph-image file routes (owner verified by direct open), while
+  // the same build serves them locally. A public file is served by the
+  // filesystem layer before the vercel.json service rewrite.
+  const cardImage = { url: "/og-card.png", width: 1200, height: 630, alt: CARD_ALT };
   return {
     title: { absolute: `${title} | Strategy Labs` },
     description,
     ...(origin ? { metadataBase: origin, alternates: { canonical: new URL(pathname, origin).href } } : {}),
-    openGraph: { title: `${title} | Strategy Labs`, description, type: "website", siteName: "Strategy Labs", locale: "en_GB",
+    openGraph: { title: `${title} | Strategy Labs`, description, type: "website", siteName: "Strategy Labs", locale: "en_GB", images: [cardImage],
       ...(origin ? { url: new URL(pathname, origin).href } : {}) },
-    twitter: { card: "summary_large_image", title: `${title} | Strategy Labs`, description },
+    twitter: { card: "summary_large_image", title: `${title} | Strategy Labs`, description, images: [cardImage] },
     robots: { index: true, follow: true },
     other: { "page-type": "software", "site-kind": "software" },
   };
