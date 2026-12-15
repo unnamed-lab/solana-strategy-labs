@@ -54,7 +54,7 @@ No unexpected statuses in the successful pass; 0/23 measured reads failed. These
 
 The checkout already contained unpublished work. These groups identify paths touched for public evaluation; they do not attribute every change in a shared file to this work.
 
-- Configuration and tracking: `.env.example`, `Dockerfile`, `backend/pyproject.toml`, `DECISIONS.md`, `DESIGN.md`, `RUNBOOK.md`, `PROGRESS.md`, `task_plan.md`, `notes.md`, `docs/superpowers/plans/2026-12-13-public-evaluation.md`.
+- Configuration and tracking: `.env.example`, `Dockerfile`, `backend/pyproject.toml`, `DECISIONS.md`, `DESIGN.md`, `RUNBOOK.md`, `PROGRESS.md`, `docs/implementation/task_plan.md`, `docs/implementation/notes.md`, `docs/superpowers/plans/2026-12-13-public-evaluation.md`.
 - Storage and engine under `backend/src/strategy_lab/`: `config.py`, `store.py`, `postgres.py`, `migrate.py`, `upgrade.py`, `auth/store.py`, `engine/runstore.py`, `ingest/client.py`, `ingest/ledger.py`.
 - Under `backend/src/strategy_lab/api/`: `access.py`, `app.py`, `auth.py`, `deps.py`, `errors.py`, `markets.py`, `reference.py`, `research.py`, `runs.py`, `security.py`, `strategies.py`, `universe.py`.
 - Under `backend/tests/`: `conftest.py`, `test_postgres.py`, `test_public_access.py`, `test_entitlements.py`, `test_client.py`, `test_web_history.py`, `test_runstore.py`. Under `backend/integration_tests/`: `test_postgres.py`, `test_pg_import.py`, `test_public_capacity.py`.

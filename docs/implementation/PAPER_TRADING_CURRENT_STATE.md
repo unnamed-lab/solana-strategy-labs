@@ -11,7 +11,7 @@ would give different, incomplete answers.
 ## What changed when one candle arrived?
 
 The [audit, FIN-11](../audit/BACKTEST_AND_DATA_CORRECTNESS.md) identifies the
-forced close at a data boundary. The older investigation in `notes.md` places it
+forced close at a data boundary. The older investigation in `docs/implementation/notes.md` places it
 at seconds 3600 then 4500 on 0.8.1. We could run the committed 0.8.0 and the
 working 0.9.0, not an exact 0.8.1 checkout. Both runs used the same synthetic
 15-minute `test_paper_tick.session()` and `bars()`, a fresh SQLite store and a
