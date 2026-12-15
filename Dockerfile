@@ -24,6 +24,10 @@ RUN python -m pip install --no-cache-dir /app/backend
 COPY fixtures /app/fixtures
 COPY scripts /app/scripts
 COPY package.json /app/package.json
+# Supabase root CA (public certificate, fingerprint in DECISIONS). Hosted
+# DATABASE_URL values select it with sslrootcert=/app/certs/prod-ca-2021.crt;
+# verify-full has no usable default root file inside this image.
+COPY certs/prod-ca-2021.crt /app/certs/prod-ca-2021.crt
 
 RUN useradd --create-home --uid 10001 lab \
     && mkdir -p /data \

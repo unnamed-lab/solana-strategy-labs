@@ -14,8 +14,11 @@
 # connection string carries no sslmode, so paste a URL you control (for
 # example Supabase, or a Render external connection string with
 # ?sslmode=verify-full appended) instead of referencing a Blueprint
-# database. Keep numInstances at 1: admission, pools and the per-process
-# limiter are designed for a single API process.
+# database. Supabase URLs also need sslrootcert=/app/certs/prod-ca-2021.crt
+# (the public Supabase root CA bundled in the image); without it startup
+# fails looking for a root file under the service home directory. Keep
+# numInstances at 1: admission, pools and the per-process limiter are
+# designed for a single API process.
 
 services:
   - type: web
