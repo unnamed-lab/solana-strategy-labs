@@ -21,13 +21,22 @@ import {
 import { SavedStrategiesSchema, StrategySessionSchema } from "@/lib/contract/saved-strategies";
 import { formatTimestamp, formatUsd } from "@/lib/format";
 
+class PaperRequestError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 async function readJson<T>(path: string, schema: ZodType<T>): Promise<T> {
   const response = await fetch(path, { cache: "no-store" });
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const parsed = ApiErrorSchema.safeParse(payload);
-    throw new Error(
+    throw new PaperRequestError(
       parsed.success ? parsed.data.error.message : `Request failed (${response.status}).`,
+      response.status,
     );
   }
   return schema.parse(payload);
@@ -56,8 +65,9 @@ async function mutate<T>(
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const parsed = ApiErrorSchema.safeParse(payload);
-    throw new Error(
+    throw new PaperRequestError(
       parsed.success ? parsed.data.error.message : `Request failed (${response.status}).`,
+      response.status,
     );
   }
   return schema.parse(payload);
@@ -90,6 +100,7 @@ export function ForwardPaperPanel() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
 
   const loadDetail = useCallback(async (id: string) => {
     const [nextDetail, nextTrades, nextPositions, nextEvents] = await Promise.all([
@@ -118,6 +129,7 @@ export function ForwardPaperPanel() {
       const listed = await readJson("/api/paper/forward-sessions?limit=20", ForwardSessionsResponseSchema);
       setSessions(listed.sessions);
       setSignedOut(false);
+      setUnavailable(false);
       const current = listed.sessions[0];
       if (current) {
         setSelectedId(current.id);
@@ -127,6 +139,15 @@ export function ForwardPaperPanel() {
         setDetail(null);
       }
     } catch (failure) {
+      if (failure instanceof PaperRequestError && failure.status === 404) {
+        // The paper router is not registered on restricted deployments.
+        // That is a deployment fact, not a session failure to alarm about.
+        setUnavailable(true);
+        setSignedOut(false);
+        setSessions([]);
+        setError("");
+        return;
+      }
       setSignedOut(true);
       setSessions([]);
       setError(failure instanceof Error ? failure.message : "Sessions unavailable.");
@@ -244,7 +265,9 @@ export function ForwardPaperPanel() {
           to a venue. Processing happens only when you press Advance; there is no background
           worker, so gaps and stale data suspend new entries until Advance reconciles them.
         </p>
-        {signedOut ? (
+        {unavailable ? (
+          <p role="status">Forward paper sessions are not available on this deployment.</p>
+        ) : signedOut ? (
           <p role="status">
             Sign in with your wallet to start or inspect a forward paper session.{" "}
             <Link className="text-accent hover:underline" href="/access">
@@ -258,6 +281,7 @@ export function ForwardPaperPanel() {
           </p>
         ) : null}
         <form
+          hidden={unavailable}
           className="grid gap-2 sm:grid-cols-[1fr_1fr_auto_auto]"
           onSubmit={(event) => {
             event.preventDefault();
