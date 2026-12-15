@@ -418,4 +418,77 @@ code, kbd, pre, samp, .font-mono {
 }
 @media (prefers-reduced-motion: no-preference) {
   html:not(.reduce-motion) .workspace .action:enabled:active { transform: translateY(1px); }
+  /* Pip's idle bob from the concept sheet: 4 px over 2.2 s, sine-like ease. */
+  html:not(.reduce-motion) .pip-bob { animation: pip-bob 2.2s ease-in-out infinite alternate; }
+  /* The wave arm swings from its shoulder point in the 200-unit Pip space. */
+  html:not(.reduce-motion) .pip-arm {
+    transform-box: view-box;
+    transform-origin: 140px 55px;
+    animation: pip-wave 1.6s ease-in-out infinite alternate;
+  }
+  /* Blink: eyes close for a beat every few seconds, per the concept sheet. */
+  html:not(.reduce-motion) .pip-eyes {
+    transform-box: view-box;
+    transform-origin: 100px 112px;
+    animation: pip-blink 4.4s ease-in-out infinite;
+  }
+  /* The sprout trails the body by a small sway from its base. */
+  html:not(.reduce-motion) .pip-sprout {
+    transform-box: view-box;
+    transform-origin: 126px 62px;
+    animation: pip-sway 2.2s ease-in-out infinite alternate;
+  }
+  /* Smile and laugh mouth breathe gently; origins sit on the mouth itself. */
+  html:not(.reduce-motion) .pip-smile {
+    transform-box: view-box;
+    transform-origin: 107px 127px;
+    animation: pip-smile 2.2s ease-in-out infinite alternate;
+  }
+  html:not(.reduce-motion) .pip-mouth {
+    transform-box: view-box;
+    transform-origin: 100px 131px;
+    animation: pip-mouth 0.9s ease-in-out infinite alternate;
+  }
+  /* React pose laughs in short bursts: still, then a small rocking chuckle. */
+  html:not(.reduce-motion) .pip-laugh-body {
+    transform-box: view-box;
+    transform-origin: 100px 166px;
+    animation: pip-laugh 2.6s ease-in-out infinite;
+  }
+  html:not(.reduce-motion) .pip-loading-bar { animation: pip-loading-bar 1.6s ease-in-out infinite; }
+}
+@keyframes pip-bob {
+  from { transform: translateY(0); }
+  to { transform: translateY(-4px); }
+}
+@keyframes pip-wave {
+  from { transform: rotate(-6deg); }
+  to { transform: rotate(8deg); }
+}
+@keyframes pip-blink {
+  0%, 91%, 100% { transform: scaleY(1); }
+  94% { transform: scaleY(0.08); }
+}
+@keyframes pip-sway {
+  from { transform: rotate(-2.5deg); }
+  to { transform: rotate(2.5deg); }
+}
+@keyframes pip-smile {
+  from { transform: scale(1); }
+  to { transform: scale(1.18); }
+}
+@keyframes pip-mouth {
+  from { transform: scaleY(0.82); }
+  to { transform: scaleY(1.18); }
+}
+@keyframes pip-laugh {
+  0%, 55%, 100% { transform: rotate(0deg) translateY(0); }
+  62% { transform: rotate(-2deg) translateY(1px); }
+  70% { transform: rotate(2deg) translateY(0); }
+  78% { transform: rotate(-2deg) translateY(1px); }
+  86% { transform: rotate(1deg) translateY(0); }
+}
+@keyframes pip-loading-bar {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(320%); }
 }

@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Unmatched URLs render app/global-not-found.tsx without the root layout,
+  // so a mistyped address does not frame the app sidebar around the 404.
+  experimental: { globalNotFound: true },
   reactStrictMode: true,
   poweredByHeader: false,
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
