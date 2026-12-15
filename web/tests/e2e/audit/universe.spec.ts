@@ -85,11 +85,20 @@ test("duplicate symbols retain pool address, interval, chart and Lab identity", 
   await panel.getByText(/Chart data table/).click();
   const rows = panel.getByRole("table").locator("tbody tr");
   await expect(rows.last().locator("td").nth(3)).toHaveText("22");
-  if (await panel.getByRole("button", {name: "Load older history"}).isVisible()) {
-    await panel.getByRole("button", {name: "Load older history"}).click();
+  // The chart also pages older candles automatically when the visible range
+  // reaches the first bars, which can unmount the button mid-click. Either
+  // path must end with the older fixture candles loaded.
+  if ((await rows.count()) < 6) {
+    await panel.getByRole("button", {name: "Load older history"}).click({timeout: 5_000}).catch(() => undefined);
   }
   await expect(rows).toHaveCount(6);
-  await panel.getByRole("link", {name: "Use in Lab"}).click();
+  // Chart paging re-renders the panel; a link click can be lost while that
+  // settles. Retry the click until navigation lands, then assert the URL.
+  const useInLab = panel.getByRole("link", {name: "Use in Lab"});
+  await expect.poll(async () => {
+    if (!page.url().includes("/lab?")) await useInLab.click({timeout: 3_000}).catch(() => undefined);
+    return page.url();
+  }, {timeout: 20_000}).toMatch(new RegExp(`/lab\\?pool=${second.address}.*timeframe=1h`));
   // #then the Lab automatically inspects the same historical market without running
   await expect(page).toHaveURL(new RegExp(`/lab\\?pool=${second.address}.*timeframe=1h`));
   const preview = page.getByRole("region", {name: "Market carried from Universe"});

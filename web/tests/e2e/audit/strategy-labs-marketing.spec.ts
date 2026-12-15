@@ -9,7 +9,8 @@ test("Strategy Labs homepage exposes the simulation research workflow and real a
   await expect(page.getByText("Simulation only. No live orders.", { exact: true })).toBeVisible();
   await expect(page.locator("#workflow").getByRole("listitem")).toHaveCount(6);
   await expect(page.locator("#workflow").getByText("Available", { exact: true })).toHaveCount(4);
-  await expect(page.locator("#workflow").getByText("Planned", { exact: true })).toHaveCount(2);
+  await expect(page.locator("#workflow").getByText("In development", { exact: true })).toHaveCount(1);
+  await expect(page.locator("#workflow").getByText("Planned", { exact: true })).toHaveCount(1);
 
   // #then the main buttons point to the currently supported research and replay routes
   const intro = page.locator(".m-hero");
