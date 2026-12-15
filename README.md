@@ -21,6 +21,18 @@ Pip explains the workflow. He is the Strategy Lab mark standing up: same three b
 
 ![How Strategy Lab works in four steps, explained by Pip](docs/submission/graphics/infographic-how-it-works.png)
 
+## Judge quick start
+
+Live staging site: <https://strategy-labs.vercel.app> (API health:
+<https://strategy-lab-api-3emg.onrender.com/api/health>).
+
+Judges: open the [Access page](https://strategy-labs.vercel.app/access),
+enter the judge access code from [JUDGE_ACCESS.md](JUDGE_ACCESS.md), then
+open the Lab and run the cached experiment. The code activates judge
+access in that browser for 7 days and allows 12 new backtests per UTC
+day on staging. No wallet is needed for the code path, and the site stays
+simulation only.
+
 ## Run locally
 
 Use Python 3.12+, current Node LTS and pnpm 12.11.2. From the repository root:
