@@ -137,3 +137,8 @@ Append checkpoints in order. Earlier notes remain in [PROGRESS.md](PROGRESS.md) 
 - Checks actually run: rig and overlay script syntax (
 ode --check), full render + preview scripts, ffprobe and alpha measurements above, visual inspection of contact sheet, preview and individual frames. No product code changed; pnpm check not run for this asset-only slice.
 
+
+## 2026-12-15 - Pip pack playable formats follow-up
+
+- Owner confirmed the qtrle MOVs do not play in their player. Alpha WebM was retested three more ways and still fails in this environment: libaom AV1 drops alpha on mux (decoded alpha fully opaque), and Chrome MediaRecorder (headed and headless) writes zero-byte files. Added playable magenta chroma-key WebM for all six states (output/pipp_*_magenta.webm, key colour #ff00ff, derived by source/encode-magenta.mjs from the WebP masters). Verified with ffprobe frame counts/durations (198 frames/6.6 s idle, 102/3.4 s wave, others matching) and by playing the wave WebM in Chromium at 2.2 s beside the transparent WebP: video readyState 4, both rendered correctly. Guidance now leads with WebP (transparent) and magenta WebM (playable, key in editor); MOV stays as a lossless master for editors that read qtrle.
+

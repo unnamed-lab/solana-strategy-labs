@@ -19,9 +19,16 @@ rig seeked through a GSAP timeline, so proportions cannot drift between states.
 
 ## Files
 
-All animations are 600 x 600, 30 fps, transparent. Each state ships as a
-lossless alpha MOV (qtrle) for video editors and an animated WebP for browsers
-and tools that prefer WebP.
+All animations are 600 x 600, 30 fps. Each state ships in three flavours:
+
+- `.webp` animated WebP with alpha. Plays in browsers and as an `<img>` in
+  HyperFrames. This is the transparent option that plays everywhere modern.
+- `.mov` lossless alpha MOV (qtrle) for video editors that read it. Note: it
+  does not play in browsers or Windows players (confirmed by the owner), so
+  do not use it to preview.
+- `_magenta.webm` VP9 WebM on a solid magenta (#ff00ff) background. Plays in
+  browsers, VLC and Windows. Key the magenta out in the editor; it is far
+  from every Pip colour, so the key is clean.
 
 | File | State | Duration | Loops |
 | --- | --- | --- | --- |
@@ -39,9 +46,14 @@ product screenshot; the background there is a detail crop, for scale checking
 only).
 
 Alpha WebM was tested first and rejected: the ffmpeg build in this environment
-drops the alpha plane when muxing VP8/VP9 (decoded frames are fully opaque),
-so WebM would have shipped with a wrong background. MOV and WebP alpha were
-verified by decoding frames and measuring the alpha channel (min 0, max 255).
+drops the alpha plane when muxing VP8, VP9 and AV1 (decoded frames are fully
+opaque), so alpha in a video container would have shipped with a wrong
+background. Chrome MediaRecorder was also tested and produced zero-byte files
+in this Chromium build, headed and headless. WebP alpha (ffmpeg) and MOV
+alpha were verified by decoding frames and measuring the alpha channel
+(min 0, max 255). The magenta WebMs were verified by decoding with ffprobe
+(frame counts and durations match the WebP masters) and by playing one in
+Chromium at 2.2 s next to the transparent WebP; both rendered Pip correctly.
 
 ## Where to use each state
 
@@ -62,7 +74,9 @@ genuine product error.
 
 ## How to place Pip in an editor
 
-1. Import the MOV (or WebP) onto a track above the screen recording.
+1. Import the WebP (transparent, no keying needed), or the magenta WebM with
+   a chroma key on #ff00ff, onto a track above the screen recording. Skip the
+   MOV unless your editor reads qtrle alpha and you want the lossless master.
 2. Scale to about 230 to 380 px wide (12 to 20% of a 1920 px frame; the pack
    previews use 300 px). Keep one consistent corner for the whole film.
 3. Recommended spot: bottom-right, about 56 px from the right edge and 190 px
@@ -92,6 +106,8 @@ clips horizontally so he still looks toward the product.
   It writes PNG sequences to `frames/` first (regenerable, not committed).
 - `source/make-preview.mjs`: rebuilds `contact-sheet.png` and
   `preview-1080p.png` from the rendered frames.
+- `source/encode-magenta.mjs`: derives the magenta WebM versions from the
+  WebP masters (frame-exact, then deletes its temporary frames).
 - `overlay/preview.html`: reusable 1920 x 1080 overlay preview. Open it (or
   add `?state=wave_goodbye&t=2.2&size=300`) to check placement and size over a
   real product screenshot before editing.
@@ -122,9 +138,13 @@ t=0 and a displaced arm mid-swing).
 
 ## Limitations
 
-- No alpha WebM from this ffmpeg build; use MOV in the editor or WebP in
-  browser-side tooling. If the editing tool only accepts WebM, re-encode the
-  PNG sequences with a WebM alpha-capable encoder elsewhere.
+- No alpha WebM from this ffmpeg build (VP8, VP9 and AV1 all drop alpha;
+  Chrome MediaRecorder wrote zero-byte files). Use the transparent WebP in
+  browsers and HyperFrames, or the magenta WebM with a #ff00ff chroma key in
+  a desktop editor. The qtrle MOV is a lossless master for editors that read
+  it; it will not preview in browsers or Windows players. If a tool only
+  accepts alpha WebM, re-encode the PNG sequences with a WebM alpha-capable
+  encoder elsewhere.
 - `preview-1080p.png` uses a detail crop as its background, so product text is
   cropped there; it checks Pip scale and placement only.
 - The HyperFrames overlay composition has not been through `hyperframes check`
