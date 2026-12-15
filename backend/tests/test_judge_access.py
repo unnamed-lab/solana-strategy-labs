@@ -69,7 +69,7 @@ def test_restricted_without_code_requires_wallet_sign_in(
     assert settings.backtest_free_daily < settings.backtest_judge_daily
 
 
-def test_judge_list_rows_include_all_owners(connection) -> None:
+def test_judge_list_rows_include_all_owners(connection: sqlite3.Connection) -> None:
     # given two stored runs owned by different identities
     from helpers import simple_strategy, trending_bars
     from strategy_lab.engine.runner import single_pool_run
