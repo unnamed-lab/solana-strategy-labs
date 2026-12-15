@@ -127,13 +127,9 @@ def test_judge_reservation_creates_sentinel_account(connection, gated: Settings)
     job, prior = reserve(connection, gated, "judge:shared", "d" * 64, work=10, now=1_800_000_000)
     # then
     assert prior is None
-    row = connection.execute(
-        "SELECT 1 FROM accounts WHERE address='judge:shared'"
-    ).fetchone()
+    row = connection.execute("SELECT 1 FROM accounts WHERE address='judge:shared'").fetchone()
     assert row is not None
-    job_row = connection.execute(
-        "SELECT owner FROM backtest_jobs WHERE id=?", (job,)
-    ).fetchone()
+    job_row = connection.execute("SELECT owner FROM backtest_jobs WHERE id=?", (job,)).fetchone()
     assert job_row[0] == "judge:shared"
 
 
