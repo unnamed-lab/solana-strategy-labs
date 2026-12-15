@@ -26,6 +26,12 @@ export default async function BuilderPage({ searchParams }: {
 }
 
 async function loadBuilderData() {
-  const [pools, presets, catalogue] = await Promise.all([getPools({ ranked: true }), getRiskPresets(), getIndicators()]);
+  // The ranked pools scan can outrun the hosted pool budget and time out.
+  // Pool choices are only a prefill here (the Lab picks its pool separately),
+  // so degrade to an empty list instead of failing the whole builder.
+  const pools = await getPools({ ranked: true }).catch(
+    () => ({ pools: [] }) as Awaited<ReturnType<typeof getPools>>,
+  );
+  const [presets, catalogue] = await Promise.all([getRiskPresets(), getIndicators()]);
   return { pools, presets, catalogue };
 }
