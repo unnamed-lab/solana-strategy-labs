@@ -2,6 +2,10 @@
 
 **Public evaluation:** follow [the PostgreSQL runbook](docs/deployment/PUBLIC_ACCESS_ARCHITECTURE.md), [migration and recovery](docs/deployment/SUPABASE_MIGRATION_PLAN.md) and [judge checklist](docs/deployment/JUDGE_ACCESS_PLAN.md). The SQLite service and paper worker below are for the separate local workflow.
 
+Pip guards the budget and explains the operator path. Cache first, network last.
+
+![Operator path from empty clone to demo, explained by Pip](docs/submission/graphics/infographic-operator-path.png)
+
 Everything an operator needs, in the order they would need it. Written for one
 instance: a single API process and a single paper worker over one SQLite file.
 Two replicas would double the rate limits and contend for the write lock, so

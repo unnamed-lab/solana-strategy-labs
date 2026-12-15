@@ -24,3 +24,9 @@ available. Nothing in the roadmap is a delivery or profitability promise.
 
 The marketing identity is Strategy Labs. The operational research application
 retains the visible workspace name Strategy Lab.
+
+Pip is the lime pod mascot built from the Strategy Lab mark (the same three
+bars, standing upright). He introduces the workflow in the README banner
+and infographics, and explains contributing and the operator path in
+CONTRIBUTING.md and RUNBOOK.md. He waves; he never trades, and he never
+covers a number.

@@ -1,3 +1,5 @@
+![Strategy Lab banner with Pip, the Strategy Lab mark](docs/submission/graphics/readme-banner.png)
+
 # Solana Strategy Lab
 
 Test a rule-based Solana spot setup against cached pool candles. Inspect what
@@ -7,6 +9,10 @@ filled, what costs changed and what remained unsold before revising the rules.
 ![Strategy Lab workspace](docs/submission/graphics/02-strategy-lab.png)
 
 ![Strategy testing view](docs/submission/graphics/04-strategy-testing.png)
+
+Pip explains the workflow. He is the Strategy Lab mark standing up: same three bars, turned upright, waving hello. He never trades.
+
+![How Strategy Lab works in four steps, explained by Pip](docs/submission/graphics/infographic-how-it-works.png)
 
 ## Run locally
 
