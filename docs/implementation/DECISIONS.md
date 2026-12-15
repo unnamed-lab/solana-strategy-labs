@@ -6,7 +6,7 @@
 
 ## Paper continuity, 13 December 2026
 
-- Keep the shared 0.9.0 terminal mark. Append verified trade, risk and equity suffixes; only positions are a replaceable account projection. A conflicting settled observation cannot replace an accepted candle. [Design and later release gates](docs/architecture/PAPER_TRADING_DESIGN.md).
+- Keep the shared 0.9.0 terminal mark. Append verified trade, risk and equity suffixes; only positions are a replaceable account projection. A conflicting settled observation cannot replace an accepted candle. [Design and later release gates](..\architecture\PAPER_TRADING_DESIGN.md).
 - Forward fill identity is session-scoped and corrections enter the keyed journal. Rollback holds the write lock across its empty check (SQLite `BEGIN IMMEDIATE`, PostgreSQL `ACCESS EXCLUSIVE`), and every SQLite connection enables recursive triggers so `REPLACE` cannot bypass history guards.
 - `@solana/web3.js` 1.99.0 (web) builds and sends the single SPL Memo anchoring transaction in the browser; the wallet signs, the server confirms by reading the transaction back. No backend key handling.
 
@@ -24,7 +24,7 @@ day it happens.
   assumptions (including decisions 42 and 57). `prior-bar/v1` bounds entry and
   full exit participation by the adjacent completed interval. A rejected exit
   leaves exposure. `mark-last-close/v1` values inventory without a trade.
-  See [execution contract](docs/execution-integrity.md) for formulae and limits.
+  See [execution contract](..\execution-integrity.md) for formulae and limits.
 - Store version tags inside hashed manifest validation and inventory in result
   JSON. Do not backfill old records. Legacy builds reproduce their own results.
 - Experimental paper folds reject incompatible versions and changed published

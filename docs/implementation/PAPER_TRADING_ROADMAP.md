@@ -25,7 +25,7 @@ isolated regression before the follow-up changes to `paper/service.py`,
 `paper/sync.py` and `worker.py`. The initial session and its bars now commit
 together. Verification compares the four published sets inside its write
 transaction. A stale worker checks the session again before staging or recording
-a failure. See [operating limits](../../RUNBOOK.md#when-the-feed-is-stale).
+a failure. See [operating limits](../RUNBOOK.md#when-the-feed-is-stale).
 
 The code paths above are relative to `backend/src/strategy_lab/` unless
 qualified. Documentation changes comprise the four paper documents, the

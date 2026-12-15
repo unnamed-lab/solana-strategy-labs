@@ -1,6 +1,6 @@
 # Strategy Lab session log
 
-Append checkpoints in order. Earlier notes remain in [PROGRESS.md](../../PROGRESS.md) and [task_plan.md](task_plan.md). [Current state](PROJECT_STATE.md) and [task ledger](TASK_LEDGER.md) supersede their scheduling notes. Technical decisions stay in the root [DECISIONS.md](../../DECISIONS.md).
+Append checkpoints in order. Earlier notes remain in [PROGRESS.md](PROGRESS.md) and [task_plan.md](task_plan.md). [Current state](PROJECT_STATE.md) and [task ledger](TASK_LEDGER.md) supersede their scheduling notes. Technical decisions stay in the root [DECISIONS.md](DECISIONS.md).
 
 ## 2026-12-13 · Recovery and baseline · ENG-001, FIN-01 to FIN-04, QA-001
 

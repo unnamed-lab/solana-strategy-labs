@@ -9,7 +9,7 @@ workspace uses indexed CoinGecko pool history. Inactive records can remain in
 the cache, but missing and delisted pools may be absent. This is survivorship-aware
 research. Engine 0.9.0 uses prior volume for participation and reports unsold
 inventory at its last close separately from cash. Synthetic margin is an engine
-model. No live orders are placed. See [feature status](README.md#feature-status).
+model. No live orders are placed. See [feature status](..\README.md#feature-status).
 
 Historical Replay explains an already-computed run. Users inspect signals, fills,
 stops, exits and account state at a historical close. Recorded engine evidence is

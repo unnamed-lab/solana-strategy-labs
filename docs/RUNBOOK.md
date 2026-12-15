@@ -1,6 +1,6 @@
 # Runbook
 
-**Public evaluation:** follow [the PostgreSQL runbook](docs/deployment/PUBLIC_ACCESS_ARCHITECTURE.md), [migration and recovery](docs/deployment/SUPABASE_MIGRATION_PLAN.md) and [judge checklist](docs/deployment/JUDGE_ACCESS_PLAN.md). The SQLite service and paper worker below are for the separate local workflow.
+**Public evaluation:** follow [the PostgreSQL runbook](deployment\PUBLIC_ACCESS_ARCHITECTURE.md), [migration and recovery](deployment\SUPABASE_MIGRATION_PLAN.md) and [judge checklist](deployment\JUDGE_ACCESS_PLAN.md). The SQLite service and paper worker below are for the separate local workflow.
 
 Pip guards the budget and explains the operator path. Cache first, network last.
 
@@ -128,7 +128,7 @@ A kill blocks entries. An exit requires capacity and a new bar. Check remaining
 positions rather than treating a killed session as flat. Keep old sessions on
 their original build. Late backfills that change a published prefix require a
 separate experiment. On resume the experimental worker catches up on missed
-bars. It does not manage stops while paused. See the [continuity decision](docs/architecture/PAPER_TRADING_DESIGN.md)
+bars. It does not manage stops while paused. See the [continuity decision](architecture\PAPER_TRADING_DESIGN.md)
 for the distinction between stored bars and published account history.
 
 ## When the feed is stale

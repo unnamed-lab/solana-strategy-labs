@@ -33,7 +33,7 @@ one rule and compare a separate run in Runs. Guest access depends on retaining
 the browser session. A starter does not require saving a strategy first.
 
 An empty database cannot run a historical experiment. Operators should follow
-[RUNBOOK.md](RUNBOOK.md) and the example environment settings. Prepare verified
+[docs/RUNBOOK.md](docs\RUNBOOK.md) and the example environment settings. Prepare verified
 CoinGecko history in the API's persistent database. `pnpm seed -- --pool
 <address> --tf 1h --days 30` previews an import; review `pnpm budget` before
 authorising provider calls. Never put credentials in browser code. Cached
@@ -58,7 +58,7 @@ Status describes this build and local evidence, not deployed availability.
 | Live orders, account coordination, automated live stops | [Roadmap](docs/implementation/PRODUCT_EVOLUTION_ROADMAP.md) | Planned only | Separate future integrations | Unavailable |
 
 Backend paths above are relative to `backend/src/strategy_lab`; tests live in
-`backend/tests`. See [product scope](PRODUCT.md) and [capabilities](docs/marketing/capabilities.md).
+`backend/tests`. See [product scope](docs/PRODUCT.md) and [capabilities](docs/marketing/capabilities.md).
 
 ## How the CoinGecko API is used
 

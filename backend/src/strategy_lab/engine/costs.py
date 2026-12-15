@@ -6,7 +6,7 @@ model. Prior completed USD turnover bounds participation, not pool reserves.
 Entries may be reduced. Exits are all-or-none and can remain unfilled.
 
 `Candle.v` is assumed to be quote (USD) volume, because the client requests
-`currency=usd`. That assumption is recorded in DECISIONS.md.
+`currency=usd`. That assumption is recorded in docs/implementation/DECISIONS.md.
 """
 
 from __future__ import annotations

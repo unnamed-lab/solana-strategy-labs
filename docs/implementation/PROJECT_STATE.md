@@ -31,4 +31,4 @@ Start PAPER-002 (M2 forward processing) only behind its admission and feed gates
 
 ## References
 
-[Operating instructions](../../AGENTS.md) · [Decisions](../../DECISIONS.md) · [Research rules](../research-framework.md) · [Risk rules](../risk-rulebook.md) · [Roadmap](STRATEGY_LAB_ROADMAP.md) · [Acceptance](ACCEPTANCE_CRITERIA.md). Local handoffs also include `docs/execution-integrity.md`, `docs/audit/REMEDIATION_PLAN.md`, `docs/implementation/PRODUCT_EVOLUTION_ROADMAP.md`, `docs/implementation/PAPER_TRADING_ROADMAP.md` and `docs/deployment/PUBLIC_EVALUATION_RESULTS.md`. These local references were untracked at intake.
+[Operating instructions](../../AGENTS.md) · [Decisions](DECISIONS.md) · [Research rules](../research-framework.md) · [Risk rules](../risk-rulebook.md) · [Roadmap](STRATEGY_LAB_ROADMAP.md) · [Acceptance](ACCEPTANCE_CRITERIA.md). Local handoffs also include `docs/execution-integrity.md`, `docs/audit/REMEDIATION_PLAN.md`, `docs/implementation/PRODUCT_EVOLUTION_ROADMAP.md`, `docs/implementation/PAPER_TRADING_ROADMAP.md` and `docs/deployment/PUBLIC_EVALUATION_RESULTS.md`. These local references were untracked at intake.

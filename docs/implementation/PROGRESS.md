@@ -1,6 +1,6 @@
 # Progress
 
-Historical notes. Resume from [current state](docs/implementation/PROJECT_STATE.md), [task ledger](docs/implementation/TASK_LEDGER.md) and [session log](docs/implementation/SESSION_LOG.md). These supersede older next actions, gate results and commit instructions below.
+Historical notes. Resume from [current state](PROJECT_STATE.md), [task ledger](TASK_LEDGER.md) and [session log](SESSION_LOG.md). These supersede older next actions, gate results and commit instructions below.
 
 ## State
 
@@ -26,7 +26,7 @@ Historical notes. Resume from [current state](docs/implementation/PROJECT_STATE.
 
 ### Public evaluation, 13 December 2026
 
-Local PostgreSQL 17.9 migration, recovery, SIWS login, signed browser backtest, judge API run, owner isolation, replay and two-client checks passed. Public cutover is on hold. See [results and changed paths](docs/deployment/PUBLIC_EVALUATION_RESULTS.md). Next: (1) isolate the 12 remaining SQLite browser failures, (2) repeat full checks on a stable source snapshot, (3) verify an approved private Supabase staging project, TLS and grants, (4) rehearse hosted restore and ingress limits, (5) verify the judge checklist before requesting release approval. No live provider calls or production changes for this work.
+Local PostgreSQL 17.9 migration, recovery, SIWS login, signed browser backtest, judge API run, owner isolation, replay and two-client checks passed. Public cutover is on hold. See [results and changed paths](..\deployment\PUBLIC_EVALUATION_RESULTS.md). Next: (1) isolate the 12 remaining SQLite browser failures, (2) repeat full checks on a stable source snapshot, (3) verify an approved private Supabase staging project, TLS and grants, (4) rehearse hosted restore and ingress limits, (5) verify the judge checklist before requesting release approval. No live provider calls or production changes for this work.
 
 ### Paper continuity: first correction, 13 December 2026
 
@@ -41,8 +41,8 @@ Local PostgreSQL 17.9 migration, recovery, SIWS login, signed browser backtest, 
 - `pnpm check`: 1,846 backend tests passed and scans clean. Blocked at web
   typecheck by TS2353 in `web/tests/lab/synthetic-replay.test.ts:182`
   (`SyntheticVisibility.confirmed`). No web build or browser acceptance. No commit.
-- [Audit](docs/implementation/PAPER_TRADING_CURRENT_STATE.md), [design](docs/architecture/PAPER_TRADING_DESIGN.md),
-  [roadmap and checks](docs/implementation/PAPER_TRADING_ROADMAP.md), [offline reproduction](docs/implementation/PAPER_TRADING_TEST_PLAN.md).
+- [Audit](PAPER_TRADING_CURRENT_STATE.md), [design](..\architecture\PAPER_TRADING_DESIGN.md),
+  [roadmap and checks](PAPER_TRADING_ROADMAP.md), [offline reproduction](PAPER_TRADING_TEST_PLAN.md).
   No provider spend or migration. Keep current public copy and router restrictions.
 - Next: (1) version the forward snapshot and saved revision, (2) add stable
   execution event IDs and a durable processing cursor, (3) enforce warm-up and
