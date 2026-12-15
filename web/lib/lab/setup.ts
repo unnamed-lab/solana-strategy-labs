@@ -64,7 +64,11 @@ export function researchRequest(config: BuilderConfig, document: Strategy, prese
     direction: config.direction, leverage: 1, riskPct: config.risk_pct, maxPositions: config.max_positions,
     dailyLossPct: presets[0].config.daily_loss_limit_pct, maxDrawdownPct: presets[0].config.max_drawdown_pct };
   const request = buildRequest(ticket, presets, selection.poolId, undefined, document);
+  const isAsset = selection.poolId.startsWith("coin:");
   return { ...request, initial_equity_usd: config.initial_capital,
-    costs: { ...request.costs!, fee_bps: config.fee_bps, base_slippage_bps: config.slippage_bps },
+    costs: { ...request.costs!, fee_bps: config.fee_bps, base_slippage_bps: config.slippage_bps,
+      // Asset reference candles carry no volume or pool depth to model. The
+      // review step states this; the run sends exactly that model.
+      ...(isAsset ? { slippage_model: "referencePrice" as const, network_fee_usd: 0 } : {}) },
     dataset: { start: selection.start, end: selection.end, fingerprint: preview.dataset.fingerprint, allow_partial: false } };
 }

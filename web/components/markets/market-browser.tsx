@@ -128,7 +128,7 @@ function MarketSelection({ kind, onKindChange }: { kind: MarketKind; onKindChang
         </div>}
       </div>
     </div>
-    <p className="mt-3 text-xs leading-5 text-muted">Charts are separate from Solana-pool backtesting. Data by <a href={kind === "crypto" ? "https://www.coingecko.com" : "https://twelvedata.com"} className="underline underline-offset-4">{kind === "crypto" ? "CoinGecko" : "Twelve Data"}</a>. Historical prices are not executable quotes.</p>
+    <p className="mt-3 text-xs leading-5 text-muted">Charts are for inspection. Backtests run in the Lab on stored, validated datasets. Data by <a href={kind === "crypto" ? "https://www.coingecko.com" : "https://twelvedata.com"} className="underline underline-offset-4">{kind === "crypto" ? "CoinGecko" : "Twelve Data"}</a>. Historical prices are not executable quotes.</p>
   </>;
 }
 

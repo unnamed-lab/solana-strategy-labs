@@ -36,6 +36,18 @@ Use `BACKLOG`, `READY`, `IN_PROGRESS`, `BLOCKED`, `IMPLEMENTED`, `VERIFIED`, `DE
 | R7 Progressive historical replay | P1 IMPLEMENTED | Verified cache, owner-bound recording | `web/lib/replay/load.ts`, `web/components/replay`, `web/tests/replay`. Seek across verified chunks with retries, no future data, final equity matches, 50,000 frames / 200,000 events, keyboard and mobile. | Limits present. Prove the six-month recording and maximum-size single timeline in browser. R2–R6 baseline `50d71d5`. |
 | DEPLOY-001 Public evaluation | P1 BLOCKED | QA-001/002, approved staging, TLS, grants, ingress and restore | `docs/deployment/`, `backend/integration_tests/test_public_capacity.py`, `RUNBOOK.md`. Rehearse isolated restore, quota, restart and signed judge flow on approved host. | Prior loopback evidence only. Release held. |
 
+## Multi-market research (2026-12-15)
+
+| ID and task | Priority / status | Dependencies or blockers | Paths and acceptance check | Evidence or remaining work |
+|---|---|---|---|---|
+| MM-01 Reference-price execution model | P0 VERIFIED | None | `engine/costs.py`, `risk/sizing.py`. Fixed base slippage with no volume, participation or liquidity snapshot; existing models unchanged. | `test_asset_runs.py` cost tests; adjacent engine suites green. Sizing no-volume gate bypassed only for this model. |
+| MM-02 Asset datasets, discovery and history | P0 VERIFIED | Analyst plan for live calls | `ingest/datasets.py` (`describe_asset_dataset`), `ingest/client.py` (`fetch_coin_search`), `api/history.py` (asset-history), `api/markets.py` (search, coverage). Native 1h/1d only, volume unavailable. | Backend tests pass. Live imports: ETH 1d 180 bars, BTC 1h 500 bars, ledgered. Browser load fetched the missing BTC head chunk (720 candles). |
+| MM-03 Asset runs in the shared engine | P0 VERIFIED | MM-01, MM-02 | `api/build.py` (`coin:` resolution), `api/runs.py` (referencePrice + spot-only named refusals), frozen snapshots. | BTC 1h run `run_7ec8e7757759ed4e` (7 trades) reproduced exactly via CLI; ETH 1d run `run_a5d81326113c9b46` completed with a valid zero-trade result. |
+| MM-04 Lab asset mode and Markets page | P0 VERIFIED | MM-02, MM-03 | `web/components/lab/{asset-market-selector,asset-history-form,research-lab}.tsx`, `web/app/markets/page.tsx`. Search, inspect coverage, load, validate, review, run. | Browser pass 2026-12-15 at desktop and 390px: BTC and ETH flows complete, Markets chart links into Lab, no horizontal overflow. |
+| MM-05 Solana pool regression | P0 VERIFIED | None | Existing pool wizard path unchanged. | SOL/USDC pool run `run_4c43582b9852c92f` completed in browser with pool identity and costs intact. |
+
+Plan and audit: [MULTI_MARKET_PLAN.md](MULTI_MARKET_PLAN.md). Deferred: mixed pool+asset portfolios, asset margin/shorts and paper sessions, stock/forex backtests (chart-only), reproduce for asset runs created without a frozen dataset.
+
 ## Experimental and later work
 
 | ID and task | Priority / status | Dependencies or blockers | Paths and acceptance check | Evidence or remaining work |

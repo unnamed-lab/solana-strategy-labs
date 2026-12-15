@@ -1,16 +1,29 @@
-"""Bounded cache-only browsing. No provider calls or schema writes on reads."""
+"""Bounded cache-only browsing, plus one guarded live coin search.
+
+Reads never call a provider and never write. The single POST search mirrors
+pool discovery: session CSRF, the shared single-flight lock and hourly
+allowance, a timeout, and plain named errors. A search hit proves identity
+only, never historical coverage.
+"""
 
 from __future__ import annotations
 
+import asyncio
 import sqlite3
+import time
 from collections.abc import Iterator
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query
-from pydantic import ValidationError
+from fastapi import APIRouter, Depends, Header, Query, Request
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from strategy_lab.api.deps import SettingsDep
+from strategy_lab.api.deps import ConnectionDep, SettingsDep
 from strategy_lab.api.errors import ApiError
+from strategy_lab.ingest.cache import CandleCache
+from strategy_lab.ingest.client import CoinGeckoClient, CoinGeckoError
+from strategy_lab.ingest.datasets import coin_instrument_id
+from strategy_lab.ingest.ledger import ApiLedger, BudgetRefused
+from strategy_lab.ingest.limiter import RetryPolicy
 from strategy_lab.markets.models import MAX_TIMESTAMP, TIMEFRAMES, AssetKind, ChartTimeframe
 from strategy_lab.markets.store import MarketStore
 from strategy_lab.store import connect
@@ -73,8 +86,15 @@ def assets(
     rows, total = store.search(kind=kind, query=q, exchange=exchange, limit=limit, offset=offset)
     kinds: tuple[AssetKind, ...] = (kind,) if kind is not None else ("crypto", "stock", "forex")
     catalogue_count = sum(store.counts(asset_kind)[0] for asset_kind in kinds)
+    coverage = store.coverage([asset.id for asset in rows if asset.kind == "crypto"])
+    assets = []
+    for asset in rows:
+        document = asset.public_document()
+        if asset.kind == "crypto":
+            document["history"] = coverage.get(asset.id, {})
+        assets.append(document)
     return {
-        "assets": [asset.public_document() for asset in rows],
+        "assets": assets,
         "total": total,
         "has_more": offset + len(rows) < total,
         "notice": CATALOGUE_NOTICE if catalogue_count == 0 else None,
@@ -182,5 +202,96 @@ def status(store: MarketStoreDep, settings: SettingsDep) -> dict[str, object]:
         "cache_available": store is not None,
         "providers": providers,
         "delay": "unknown",
-        "notice": "Chart-only cached data. No stock or forex backtesting.",
+        "notice": "Cached chart data. Lab backtests use stored run datasets, not this browser.",
+    }
+
+
+class AssetSearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    q: str = Field(min_length=1, max_length=100)
+
+
+@router.post("/search")
+async def search_assets(
+    body: AssetSearchRequest,
+    request: Request,
+    connection: ConnectionDep,
+    settings: SettingsDep,
+    csrf: Annotated[str | None, Header(alias="X-Strategy-CSRF")] = None,
+) -> dict[str, Any]:
+    """One bounded live identity lookup. Only the raw response and ledger persist."""
+    from strategy_lab.api.history import _importing, _remaining
+    from strategy_lab.api.strategies import _mutation_guard
+
+    _mutation_guard(request, connection, settings, csrf)
+    if settings.restricted or not settings.has_api_key:
+        raise ApiError(
+            503, "asset_search_offline", "Asset search is offline. Use the cached catalogue."
+        )
+    if not _importing.acquire(blocking=False):
+        raise ApiError(409, "asset_search_busy", "Another data request is running. Retry shortly.")
+    try:
+        limit = _remaining(connection, settings.web_history_hourly_limit, int(time.time()))
+        attempts = max(0, min(limit, 2, settings.coingecko_max_attempts))
+        async with (
+            CoinGeckoClient(
+                settings,
+                CandleCache(connection),
+                ApiLedger(connection),
+                retry=RetryPolicy(max_attempts=max(1, attempts)),
+                max_total_attempts=attempts,
+            ) as client,
+            asyncio.timeout(25),
+        ):
+            coins = await client.fetch_coin_search(body.q)
+        dispatched = client.dispatched_attempts
+    except BudgetRefused as exc:
+        raise ApiError(
+            429, "asset_search_limit", "Data budget reached. Use the cached catalogue."
+        ) from exc
+    except TimeoutError as exc:
+        raise ApiError(
+            504, "asset_search_timeout", "Asset search timed out. Retry the search."
+        ) from exc
+    except ValueError as exc:
+        raise ApiError(422, "invalid_search", "Enter 1 to 100 printable characters.") from exc
+    except CoinGeckoError as exc:
+        if limit <= 0:
+            raise ApiError(
+                429, "asset_search_limit", "Hourly data limit reached. Retry later."
+            ) from exc
+        if exc.status in (401, 403, 404):
+            raise ApiError(
+                403,
+                "asset_search_unsupported",
+                "Coin search is unavailable with this provider access. Use the cached catalogue.",
+            ) from exc
+        if exc.status == 429:
+            raise ApiError(429, "asset_search_limit", "CoinGecko is busy. Retry later.") from exc
+        raise ApiError(502, "asset_search_failed", "Coin search failed. Retry the search.") from exc
+    finally:
+        _importing.release()
+    store = MarketStore(connection)
+    catalogue = store if store.available() else None
+    results = []
+    for coin in coins:
+        coin_id = str(coin["id"])
+        asset_id = f"coingecko:crypto:{coin_id}"
+        results.append(
+            {
+                "id": coin_id,
+                "coin_id": coin_id,
+                "asset_id": asset_id,
+                "instrument_id": coin_instrument_id(coin_id),
+                "symbol": coin["symbol"],
+                "name": coin["name"],
+                "market_cap_rank": coin["market_cap_rank"],
+                "in_catalogue": catalogue.asset(asset_id) is not None if catalogue else False,
+            }
+        )
+    return {
+        "q": body.q,
+        "source": "coingecko",
+        "cache_hit": dispatched == 0,
+        "coins": results,
     }

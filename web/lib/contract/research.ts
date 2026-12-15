@@ -24,6 +24,12 @@ export const HistoryRequestSchema = z.strictObject({
   start: z.int().nonnegative(), end: z.int().positive(),
 }).refine(({ start, end, base_mint, quote_mint }) => end > start && end - start <= 366 * 86400 && !!base_mint === !!quote_mint);
 export const HistoryResponseSchema = z.strictObject({ dataset: DatasetDescriptionSchema, cache_hit: z.boolean() });
+export const AssetHistoryRequestSchema = z.strictObject({
+  coin_id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/),
+  symbol: z.string().trim().min(1).max(100).optional(), name: z.string().trim().min(1).max(300).optional(),
+  timeframe: z.enum(["1h", "1d"]),
+  start: z.int().nonnegative(), end: z.int().positive(),
+}).refine(({ start, end }) => end > start && end - start <= 366 * 86400);
 
 const CoverageSchema = z.object({
   source: z.enum(["coingecko", "fixture", "unknown"]).optional(),

@@ -6,8 +6,8 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request): Promise<NextResponse> {
   const params = new URL(request.url).searchParams;
   const pool = params.get("pool");
-  if (!pool || !/^[a-zA-Z0-9_-]{1,128}$/.test(pool)) {
-    return NextResponse.json({ error: { code: "invalid_pool", message: "Choose a Solana pool first." } }, { status: 400 });
+  if (!pool || !/^(?:[a-zA-Z0-9_-]{1,128}|coin:[a-z0-9-]{1,128})$/.test(pool)) {
+    return NextResponse.json({ error: { code: "invalid_pool", message: "Choose a Solana pool or asset first." } }, { status: 400 });
   }
   const query = new URLSearchParams();
   for (const key of ["timeframe", "months", "start", "end"]) {

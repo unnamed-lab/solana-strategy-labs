@@ -4,6 +4,9 @@ Costs are not a detail to tune later: a strategy that only works at zero cost is
 not a strategy. Every fill here carries a fee, a flat network fee and a slippage
 model. Prior completed USD turnover bounds participation, not pool reserves.
 Entries may be reduced. Exits are all-or-none and can remain unfilled.
+The referencePrice model prices aggregated asset reference candles, which carry
+no volume: a fixed base slippage per side plus the configured fee, with no
+participation or impact curve invented from missing volume.
 
 `Candle.v` is assumed to be quote (USD) volume, because the client requests
 `currency=usd`. That assumption is recorded in docs/implementation/DECISIONS.md.
@@ -19,6 +22,7 @@ from enum import StrEnum
 class SlippageModel(StrEnum):
     VOLUME_PARTICIPATION = "volumeParticipation"
     CPMM_LIQUIDITY = "cpmmLiquidity"
+    REFERENCE_PRICE = "referencePrice"
 
 
 def _require_finite(item: object) -> None:
@@ -80,6 +84,8 @@ class CostModel:
             raise ValueError("dead_pool_haircut must be a fraction between 0 and 1")
         if self.slippage_model is SlippageModel.CPMM_LIQUIDITY and self.liquidity_usd is None:
             raise ValueError("the cpmmLiquidity model needs a liquidity snapshot")
+        if self.slippage_model is SlippageModel.REFERENCE_PRICE and self.liquidity_usd is not None:
+            raise ValueError("the referencePrice model does not use a liquidity snapshot")
 
     def scaled(self, multiplier: float) -> CostModel:
         """The same model with every per-unit cost multiplied.
@@ -107,6 +113,8 @@ class CostModel:
 
     def participation(self, notional_usd: float, bar_volume_usd: float) -> float:
         _positive(notional_usd, "order notional")
+        if self.slippage_model is SlippageModel.REFERENCE_PRICE:
+            raise OrderRejected("reference-price execution has no volume participation")
         if not math.isfinite(bar_volume_usd) or bar_volume_usd <= 0:
             raise OrderRejected("no volume available for participation")
         return notional_usd / bar_volume_usd
@@ -141,7 +149,13 @@ class CostModel:
         pool liquidity when the run models an x*y=k pool. Measuring capacity
         against one number and slippage against another would let an order pass
         the cap and then be priced as though it had not.
+
+        Reference-price execution has no observable depth, so there is no
+        participation capacity to measure against. Capacity is unbounded here
+        and position size is bounded only by the risk and sizing rules.
         """
+        if self.slippage_model is SlippageModel.REFERENCE_PRICE:
+            return math.inf
         return _positive(self.max_participation * self._depth(bar_volume_usd), "capacity")
 
     def entry_fill_notional(self, desired_usd: float, bar_volume_usd: float) -> float:
@@ -161,6 +175,11 @@ class CostModel:
         so this ceiling is a guard against a caller that skipped the clamp, not
         the place an oversized entry is refused.
         """
+        if self.slippage_model is SlippageModel.REFERENCE_PRICE:
+            _positive(notional_usd, "order notional")
+            if not 0 <= self.base_slippage_bps < 10_000:
+                raise OrderRejected("base slippage is outside the reference price domain")
+            return self.base_slippage_bps
         share = self.participation(notional_usd, self._depth(bar_volume_usd))
         if notional_usd > self.entry_capacity_usd(bar_volume_usd):
             raise OrderRejected(

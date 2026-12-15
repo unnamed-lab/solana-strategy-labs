@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from strategy_lab.ingest.cache import CandleCache
 from strategy_lab.ingest.models import Candle, Interval
 from strategy_lab.ingest.provenance import combined_source, verified_candle_source
+from strategy_lab.markets.models import MarketAsset
 from strategy_lab.timeframes import Timeframe
 
 MONTHS = (2, 3, 4, 6, 12)
@@ -190,5 +191,159 @@ def describe_dataset(
         ),
         "coverage_complete": not missing,
         "unfetched_ranges": [asdict(part) for part in missing],
+        "warnings": warnings,
+    }, bars
+
+
+def coin_instrument_id(coin_id: str) -> str:
+    """The run-facing identity of an asset-reference instrument."""
+    return f"coin:{coin_id}"
+
+
+def coin_id_of(instrument_id: str) -> str | None:
+    return instrument_id.removeprefix("coin:") if instrument_id.startswith("coin:") else None
+
+
+def describe_asset_dataset(
+    connection: sqlite3.Connection,
+    asset: MarketAsset,
+    timeframe: Timeframe,
+    window: DatasetWindow,
+    *,
+    now: int,
+) -> tuple[dict[str, Any], list[Candle]]:
+    """Content-bound description of stored CoinGecko coin OHLC bars.
+
+    Coin OHLC carries no volume. Bars convert to engine candles with an
+    internal zero volume that no cost model may read as traded volume: the
+    description states `volume_unit: unavailable` and asset runs are priced
+    with the fixed reference-price model only.
+    """
+    if asset.kind != "crypto" or asset.provider != "coingecko":
+        raise ValueError("Asset datasets cover CoinGecko crypto assets only")
+    if asset.id != f"coingecko:crypto:{asset.provider_asset_id}":
+        raise ValueError("Asset catalogue identity does not match its CoinGecko coin id")
+    if timeframe not in (Timeframe.H1, Timeframe.D1):
+        raise ValueError("CoinGecko coin OHLC is native hourly or daily only")
+    step = timeframe.seconds
+    if window.start % step or window.end % step:
+        raise ValueError("Dataset boundaries must align with the selected UTC candle interval")
+    if window.end + 15 > now:
+        raise ValueError("Dataset end must exclude forming candles and the 15-second close grace")
+    if (window.end - window.start) // step > MAX_DATASET_ROWS:
+        raise ValueError("This dataset exceeds 40,000 intervals; choose a coarser timeframe")
+    has_table = connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'market_candles'"
+    ).fetchone()
+    rows = (
+        connection.execute(
+            "SELECT ts, o, h, l, c, v, provider, retrieved_at FROM market_candles "
+            "WHERE asset_id = ? AND timeframe = ? AND ts >= ? AND ts < ? ORDER BY ts",
+            (asset.id, timeframe.value, window.start, window.end),
+        ).fetchall()
+        if has_table
+        else []
+    )
+    bars: list[Candle] = []
+    providers: set[object] = set()
+    retrieved: list[int] = []
+    previous = -1
+    for row in rows:
+        ts, o, h, low, c, v, provider, retrieved_at = row
+        if (
+            type(ts) is not int
+            or ts <= previous
+            or ts % step
+            or not all(
+                isinstance(value, (int, float)) and not isinstance(value, bool)
+                for value in (o, h, low, c)
+            )
+            or (v is not None and (not isinstance(v, (int, float)) or isinstance(v, bool)))
+        ):
+            raise ValueError("Dataset contains invalid coin OHLC; check ingestion quality")
+        values = (float(o), float(h), float(low), float(c))
+        if (
+            not all(math.isfinite(value) for value in values)
+            or min(values) <= 0
+            or not values[2] <= min(values[0], values[3]) <= max(values[0], values[3]) <= values[1]
+            or (v is not None and float(v) != 0.0)
+        ):
+            raise ValueError("Dataset contains invalid coin OHLC; check ingestion quality")
+        providers.add(provider)
+        if type(retrieved_at) is int:
+            retrieved.append(retrieved_at)
+        previous = ts
+        bars.append(Candle(ts=ts, o=values[0], h=values[1], l=values[2], c=values[3], v=0.0))
+    provider = "coingecko" if bars and providers == {"coingecko"} else "unknown"
+    missing_ranges: list[dict[str, int]] = []
+    cursor = window.start
+    for bar in bars:
+        if bar.ts > cursor:
+            missing_ranges.append({"start": cursor, "end": bar.ts})
+        cursor = bar.ts + step
+    if cursor < window.end:
+        missing_ranges.append({"start": cursor, "end": window.end})
+    gaps = sum((part["end"] - part["start"]) // step for part in missing_ranges)
+    instrument_id = coin_instrument_id(asset.provider_asset_id)
+    identity = {
+        "schema": "dataset/v1",
+        "provider": provider,
+        "source_type": "coin_ohlcv",
+        "network": None,
+        "pool_id": instrument_id,
+        "timeframe": timeframe.value,
+        "currency": "usd",
+        "token_side": "reference",
+        "requested_start": window.start,
+        "requested_end": window.end,
+        "content_hash": hashlib.sha256(
+            json.dumps(
+                [asdict(bar) for bar in bars],
+                sort_keys=True,
+                separators=(",", ":"),
+                allow_nan=False,
+            ).encode()
+        ).hexdigest(),
+    }
+    fingerprint = hashlib.sha256(
+        json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    warnings = [
+        "CoinGecko coin OHLC reports no candle volume. Volume is unavailable, "
+        "not zero, and no participation or liquidity model is applied."
+    ]
+    if provider != "coingecko":
+        warnings.append("Not all candles have matching CoinGecko ingestion evidence")
+    if bars and (bars[0].ts > window.start or bars[-1].ts + step < window.end):
+        warnings.append(
+            "Returned candles do not span both requested boundaries. "
+            "Earlier history may be unavailable; the requested period has not been shortened."
+        )
+    if gaps:
+        warnings.append("No forward fill: signals execute at the next available native candle")
+    return {
+        **identity,
+        "fingerprint": fingerprint,
+        "endpoint": f"/coins/{asset.provider_asset_id}/ohlc/range",
+        "pair": f"{asset.symbol} / USD",
+        "dex": None,
+        "base_token": None,
+        "quote_token": None,
+        "asset_id": asset.id,
+        "coin_id": asset.provider_asset_id,
+        "symbol": asset.symbol,
+        "name": asset.name,
+        "volume_unit": "unavailable",
+        "execution_model": "referencePrice",
+        "actual_start": bars[0].ts if bars else None,
+        "actual_end": bars[-1].ts + step if bars else None,
+        "first_verified_ts": bars[0].ts if provider == "coingecko" and bars else None,
+        "last_verified_ts": bars[-1].ts if provider == "coingecko" and bars else None,
+        "candle_count": len(bars),
+        "missing_intervals": gaps,
+        "flagged_candles": 0,
+        "retrieved_at": max(retrieved, default=None),
+        "coverage_complete": gaps == 0 and bool(bars),
+        "unfetched_ranges": missing_ranges,
         "warnings": warnings,
     }, bars

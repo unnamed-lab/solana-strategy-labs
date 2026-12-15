@@ -32,6 +32,7 @@ from strategy_lab.api.errors import ApiError
 from strategy_lab.api.run_access import GUEST_COOKIE_NAME, run_identity
 from strategy_lab.api.schemas import CreateRunRequest
 from strategy_lab.api.strategies import _mutation_guard
+from strategy_lab.engine.costs import CostModel, SlippageModel
 from strategy_lab.engine.loop import PoolSpec
 from strategy_lab.engine.manifest import Manifest, risk_config_from_document
 from strategy_lab.engine.replay_inputs import DataOrigin
@@ -40,7 +41,11 @@ from strategy_lab.engine.reproduce import reproduce_run
 from strategy_lab.engine.runner import portfolio_run, single_pool_run
 from strategy_lab.engine.runstore import RunRow, StoredRun
 from strategy_lab.ingest.cache import CandleCache
-from strategy_lab.ingest.datasets import describe_dataset
+from strategy_lab.ingest.datasets import coin_id_of, describe_asset_dataset, describe_dataset
+from strategy_lab.markets.store import MarketStore
+from strategy_lab.risk.config import MarketMode, RiskConfig
+from strategy_lab.strategy.registry import get as get_indicator
+from strategy_lab.strategy.registry.base import InputField
 from strategy_lab.strategy.schema import Strategy
 from strategy_lab.timeframes import Timeframe
 
@@ -163,10 +168,21 @@ def create_run(
             cache=cache,
             start=request.dataset.start if request.dataset else None,
             end=request.dataset.end if request.dataset else None,
+            connection=connection,
         )
     except (ValueError, TypeError, OverflowError) as exc:
         raise _invalid_cached_candles() from exc
     _validate_cached_bars(specs, request.strategy.base_timeframe, connection, now=int(time.time()))
+    if coin_id_of(specs[0].pool_id) is not None:
+        if request.dataset is None:
+            raise ApiError(
+                422,
+                "validation_error",
+                "Asset runs require an explicit dataset window so the exact candles "
+                "are validated and frozen with the run.",
+                [{"path": "dataset", "message": "dataset window required for asset runs"}],
+            )
+        _require_asset_run_terms(costs, risk, request.strategy)
 
     datasets: dict[str, Any] | None = None
     origin: DataOrigin = "unknown"
@@ -174,13 +190,31 @@ def create_run(
         datasets = {}
         for spec in specs:
             try:
-                description, snapshot = describe_dataset(
-                    connection,
-                    spec.pool_id,
-                    request.strategy.base_timeframe,
-                    request.dataset,
-                    now=int(time.time()),
-                )
+                coin_id = coin_id_of(spec.pool_id)
+                if coin_id is not None:
+                    market_store = MarketStore(connection)
+                    asset = (
+                        market_store.asset(f"coingecko:crypto:{coin_id}")
+                        if market_store.available()
+                        else None
+                    )
+                    if asset is None:
+                        raise ValueError(f"Unknown asset instrument {spec.pool_id}")
+                    description, snapshot = describe_asset_dataset(
+                        connection,
+                        asset,
+                        request.strategy.base_timeframe,
+                        request.dataset,
+                        now=int(time.time()),
+                    )
+                else:
+                    description, snapshot = describe_dataset(
+                        connection,
+                        spec.pool_id,
+                        request.strategy.base_timeframe,
+                        request.dataset,
+                        now=int(time.time()),
+                    )
             except ValueError as exc:
                 raise ApiError(422, "invalid_dataset", str(exc)) from exc
             if tuple(snapshot) != spec.candles:
@@ -289,6 +323,60 @@ def create_run(
         raise ApiError(422, "run_refused", f"The engine refused this run: {exc}") from exc
 
     return {"run_id": outcome.run_id, "status": "succeeded"}
+
+
+def _volume_reference(document: object) -> str | None:
+    """First volume-consuming operand in a strategy document, if any."""
+    if isinstance(document, dict):
+        if document.get("price") == "volume":
+            return "the volume price field"
+        name = document.get("ind")
+        if isinstance(name, str) and InputField.VOLUME in get_indicator(name).inputs:
+            return f"the {name} indicator"
+        for value in document.values():
+            found = _volume_reference(value)
+            if found is not None:
+                return found
+    elif isinstance(document, list):
+        for value in document:
+            found = _volume_reference(value)
+            if found is not None:
+                return found
+    return None
+
+
+def _require_asset_run_terms(costs: CostModel, risk: RiskConfig, strategy: Strategy) -> None:
+    """Asset reference candles have no venue, volume or borrow market.
+
+    The run is a spot, long-only simulation at reference prices with fixed
+    per-side slippage. Anything else is refused by name instead of being
+    silently repriced.
+    """
+    volume_use = _volume_reference(strategy.model_dump(mode="json"))
+    if volume_use is not None:
+        raise ApiError(
+            422,
+            "validation_error",
+            f"This strategy reads {volume_use}, but coin OHLC reports no volume. "
+            "Remove volume rules before running it on an asset reference series.",
+            [{"path": "strategy", "message": f"{volume_use} is unavailable for asset runs"}],
+        )
+    if costs.slippage_model is not SlippageModel.REFERENCE_PRICE:
+        raise ApiError(
+            422,
+            "validation_error",
+            "Asset reference runs use referencePrice costs: coin OHLC has no bar "
+            "volume and no pool liquidity to model participation against.",
+            [{"path": "costs.slippage_model", "message": "choose referencePrice"}],
+        )
+    if risk.market_mode is not MarketMode.SPOT or risk.allow_short:
+        raise ApiError(
+            422,
+            "validation_error",
+            "Asset reference runs are spot and long only: an aggregated reference "
+            "price is not a venue that can lend, margin or fill a short.",
+            [{"path": "risk.market_mode", "message": "choose the spot account"}],
+        )
 
 
 def _invalid_cached_candles() -> ApiError:

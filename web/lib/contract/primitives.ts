@@ -104,7 +104,7 @@ export type FundingSource = z.infer<typeof FundingSourceSchema>;
 export const AllocationPolicySchema = z.enum(["liquidityFirst", "equalWeight", "riskFirst"]);
 export type AllocationPolicy = z.infer<typeof AllocationPolicySchema>;
 
-export const SlippageModelSchema = z.enum(["volumeParticipation", "cpmmLiquidity"]);
+export const SlippageModelSchema = z.enum(["volumeParticipation", "cpmmLiquidity", "referencePrice"]);
 export type SlippageModel = z.infer<typeof SlippageModelSchema>;
 
 export const Sha256Schema = z.string().regex(/^[0-9a-f]{64}$/, "expected a lowercase sha256");

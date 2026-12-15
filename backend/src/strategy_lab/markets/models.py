@@ -62,8 +62,11 @@ class MarketAsset(BaseModel):
     @model_validator(mode="after")
     def provider_and_rank(self) -> Self:
         if self.kind == "crypto":
-            if self.provider != "coingecko" or self.rank is None:
-                raise ValueError("Crypto catalogue requires a CoinGecko top-100 market-cap rank")
+            # The top-100 import always carries a rank. A coin found through
+            # live search outside that page has no rank to report, and None
+            # is stated rather than a guessed position.
+            if self.provider != "coingecko":
+                raise ValueError("Crypto catalogue requires the CoinGecko provider")
         elif self.provider != "twelvedata" or self.rank is not None:
             raise ValueError("Stock and forex catalogues are unranked Twelve Data instruments")
         if self.kind == "stock" and (self.exchange is None or self.country is None):

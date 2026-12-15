@@ -6,7 +6,7 @@ import asyncio
 import sqlite3
 import time
 from threading import Lock
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Header, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -17,12 +17,20 @@ from strategy_lab.api.research import ResearchTimeframe
 from strategy_lab.api.strategies import _mutation_guard
 from strategy_lab.ingest.cache import CandleCache
 from strategy_lab.ingest.client import CandleOrderError, CoinGeckoClient, CoinGeckoError
-from strategy_lab.ingest.datasets import DatasetWindow, describe_dataset, history_chunks
+from strategy_lab.ingest.datasets import (
+    DatasetWindow,
+    describe_asset_dataset,
+    describe_dataset,
+    history_chunks,
+)
 from strategy_lab.ingest.ledger import ApiLedger, BudgetRefused
 from strategy_lab.ingest.limiter import RetryPolicy
-from strategy_lab.ingest.models import PoolMeta
+from strategy_lab.ingest.models import Interval, PoolMeta
 from strategy_lab.ingest.universe_models import ADDRESS_LIKE, ADDRESS_PATTERN, canonical_address
 from strategy_lab.ingest.universe_store import UniverseStore
+from strategy_lab.markets.models import MarketAsset, MarketCandle
+from strategy_lab.markets.store import MarketStore
+from strategy_lab.markets.store import initialise as initialise_markets
 from strategy_lab.timeframes import Timeframe
 
 router = APIRouter(prefix="/api/research", tags=["research"])
@@ -36,7 +44,8 @@ def _remaining(connection: sqlite3.Connection, limit: int, now: int) -> int:
     used = connection.execute(
         "SELECT COUNT(*) FROM api_ledger WHERE ts >= ? AND source='rest' "
         "AND (endpoint LIKE '/onchain/networks/solana/pools/%' "
-        "OR endpoint='/onchain/search/pools')",
+        "OR endpoint='/onchain/search/pools' "
+        "OR endpoint LIKE '/coins/%/ohlc/range' OR endpoint='/search')",
         (now - 3600,),
     ).fetchone()[0]
     return limit - int(used)
@@ -273,3 +282,196 @@ async def load_pool_history(
             422, "invalid_dataset", "Invalid candles. Choose another pool or period."
         ) from exc
     return {"dataset": dataset, "cache_hit": not missing and known is not None}
+
+
+class AssetHistoryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    coin_id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,127}$")
+    symbol: str | None = Field(default=None, max_length=100)
+    name: str | None = Field(default=None, max_length=300)
+    timeframe: Literal["1h", "1d"]
+    start: int = Field(ge=0)
+    end: int = Field(gt=0)
+
+
+def _coin_chunks(window: DatasetWindow, tf: Timeframe, present: set[int]) -> list[Interval]:
+    """Missing ranges split to provider caps: hourly 31 days, daily 180."""
+    step = tf.seconds
+    cap = 31 * 86_400 if tf is Timeframe.H1 else 180 * 86_400
+    chunks: list[Interval] = []
+    cursor = window.start
+    while cursor < window.end:
+        if cursor in present:
+            cursor += step
+            continue
+        missing_end = cursor
+        while missing_end < window.end and missing_end not in present:
+            missing_end += step
+        chunk_start = cursor
+        while chunk_start < missing_end:
+            chunk_end = min(chunk_start + cap, missing_end)
+            chunks.append(Interval(chunk_start, chunk_end))
+            chunk_start = chunk_end
+        cursor = missing_end
+    return chunks
+
+
+@router.post("/asset-history")
+async def load_asset_history(
+    body: AssetHistoryRequest,
+    request: Request,
+    connection: ConnectionDep,
+    settings: SettingsDep,
+    csrf: Annotated[str | None, Header(alias="X-Strategy-CSRF")] = None,
+) -> dict[str, Any]:
+    """Fetch only missing native coin OHLC chunks. No volume is invented."""
+    _mutation_guard(request, connection, settings, csrf)
+    now = int(time.time())
+    tf = Timeframe(body.timeframe)
+    try:
+        window = DatasetWindow(start=body.start, end=body.end)
+    except ValueError as exc:
+        raise ApiError(422, "invalid_history", "Choose an asset and up to 366 days.") from exc
+    if window.start % tf.seconds or window.end % tf.seconds or window.end + 15 > now:
+        raise ApiError(422, "invalid_history", "Use aligned UTC dates and closed candles only.")
+    initialise_markets(connection)
+    store = MarketStore(connection)
+    asset_id = f"coingecko:crypto:{body.coin_id}"
+    asset = store.asset(asset_id)
+    present = (
+        {
+            bar.ts
+            for bar in store.candles_range(asset_id, tf.value, start=window.start, end=window.end)
+        }
+        if asset is not None
+        else set()
+    )
+    chunks = _coin_chunks(window, tf, present)
+    if chunks:
+        if not settings.has_api_key:
+            raise ApiError(503, "history_offline", "New imports are offline. Use a cached range.")
+        if not _importing.acquire(blocking=False):
+            raise ApiError(409, "history_busy", "A history load is running. Retry shortly.")
+        try:
+            allowance = min(
+                MAX_ATTEMPTS, _remaining(connection, settings.web_history_hourly_limit, now)
+            )
+            if allowance < len(chunks):
+                raise ApiError(
+                    429,
+                    "history_limit",
+                    "Hourly data limit reached. Use cached dates or retry later.",
+                )
+            async with (
+                asyncio.timeout(100),
+                CoinGeckoClient(
+                    settings,
+                    CandleCache(connection),
+                    ApiLedger(connection),
+                    max_total_attempts=allowance,
+                ) as client,
+            ):
+                # A new catalogue identity is persisted only after the provider
+                # answers for this coin id. A failed load leaves no row behind
+                # for the catalogue search to present as fact.
+                for chunk in chunks:
+                    raw_bars = await client.fetch_coin_ohlc(
+                        body.coin_id, tf.value, start=chunk.start, end=chunk.end
+                    )
+                    bars = [
+                        MarketCandle(
+                            ts=int(row[0]),
+                            o=float(row[1]),
+                            h=float(row[2]),
+                            l=float(row[3]),
+                            c=float(row[4]),
+                        )
+                        for row in raw_bars
+                    ]
+                    if bars:
+                        if asset is None:
+                            if not body.symbol or not body.name:
+                                raise ApiError(
+                                    422,
+                                    "unknown_asset",
+                                    "Search for this asset first, then load its history.",
+                                )
+                            asset = MarketAsset(
+                                id=asset_id,
+                                provider_asset_id=body.coin_id,
+                                symbol=body.symbol.upper(),
+                                name=body.name,
+                                kind="crypto",
+                                currency="USD",
+                                rank=None,
+                                provider="coingecko",
+                                updated_at=now,
+                            )
+                            store.save_assets([asset])
+                        store.save_candles(
+                            asset,
+                            tf.value,
+                            bars,
+                            retrieved_at=int(time.time()),
+                            volume_unit="unavailable",
+                        )
+                if asset is None:
+                    # The provider answered with no bars in range. Describe the
+                    # empty result without persisting an identity.
+                    if not body.symbol or not body.name:
+                        raise ApiError(
+                            422,
+                            "unknown_asset",
+                            "Search for this asset first, then load its history.",
+                        )
+                    asset = MarketAsset(
+                        id=asset_id,
+                        provider_asset_id=body.coin_id,
+                        symbol=body.symbol.upper(),
+                        name=body.name,
+                        kind="crypto",
+                        currency="USD",
+                        rank=None,
+                        provider="coingecko",
+                        updated_at=now,
+                    )
+        except BudgetRefused as exc:
+            raise ApiError(
+                429, "history_limit", "Data budget reached. Choose cached history."
+            ) from exc
+        except TimeoutError as exc:
+            raise ApiError(
+                504, "history_timeout", "History timed out. Retry or shorten the range."
+            ) from exc
+        except ValueError as exc:
+            raise ApiError(
+                422,
+                "invalid_identity",
+                "The asset identity is not usable. Search and select it again.",
+            ) from exc
+        except CoinGeckoError as exc:
+            if exc.status == 404:
+                raise ApiError(
+                    404,
+                    "unknown_asset",
+                    "CoinGecko does not index this coin id. Search and select a listed asset.",
+                ) from exc
+            if exc.status == 429:
+                raise ApiError(
+                    429, "history_limit", "Provider busy. Retry later or use cached dates."
+                ) from exc
+            raise ApiError(
+                502,
+                "history_unavailable",
+                "CoinGecko could not supply this history. Retry or choose a shorter range.",
+            ) from exc
+        finally:
+            _importing.release()
+    assert asset is not None
+    try:
+        dataset, _ = describe_asset_dataset(connection, asset, tf, window, now=now)
+    except ValueError as exc:
+        raise ApiError(
+            422, "invalid_dataset", "Invalid candles. Choose another asset or period."
+        ) from exc
+    return {"dataset": dataset, "cache_hit": not chunks}

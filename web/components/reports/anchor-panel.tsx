@@ -63,6 +63,7 @@ export function AnchorPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [doneSignature, setDoneSignature] = useState<string | null>(null);
+  const [doneCluster, setDoneCluster] = useState<SolanaCluster | null>(null);
 
   async function prepare(): Promise<void> {
     setBusy(true);
@@ -110,6 +111,7 @@ export function AnchorPanel({
         }),
       );
       setDoneSignature(confirmed.signature);
+      setDoneCluster(prepared.cluster);
       setPrepared(null);
       router.refresh();
     } catch (failure) {
@@ -131,7 +133,7 @@ export function AnchorPanel({
         {signature ? (
           <Link
             className="mt-1 inline-flex min-h-11 items-center text-accent hover:underline"
-            href={`/verify/${encodeURIComponent(signature)}`}
+            href={`/verify/${encodeURIComponent(signature)}${doneCluster ? `?cluster=${doneCluster}` : ""}`}
           >
             Verify this anchor
           </Link>

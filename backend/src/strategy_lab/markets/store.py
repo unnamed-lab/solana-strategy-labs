@@ -127,18 +127,22 @@ class MarketStore:
             raise ValueError("Catalogue page is outside the supported bounds")
         if len(query) > 100 or (exchange is not None and len(exchange) > 100):
             raise ValueError("Catalogue search exceeds 100 characters")
-        parameters = (kind, kind, query, query, exchange, exchange)
+        parameters = (kind, kind, query, query, query, query, exchange, exchange)
         total = int(
             self.connection.execute(
                 "SELECT COUNT(*) FROM market_assets WHERE (? IS NULL OR kind = ?) "
-                "AND (instr(lower(symbol), lower(?)) > 0 OR instr(lower(name), lower(?)) > 0) "
+                "AND (instr(lower(symbol), lower(?)) > 0 OR instr(lower(name), lower(?)) > 0 "
+                "OR instr(lower(id), lower(?)) > 0 "
+                "OR instr(lower(json_extract(payload, '$.provider_asset_id')), lower(?)) > 0) "
                 "AND (? IS NULL OR lower(exchange) = lower(?))",
                 parameters,
             ).fetchone()[0]
         )
         rows = self.connection.execute(
             "SELECT payload FROM market_assets WHERE (? IS NULL OR kind = ?) "
-            "AND (instr(lower(symbol), lower(?)) > 0 OR instr(lower(name), lower(?)) > 0) "
+            "AND (instr(lower(symbol), lower(?)) > 0 OR instr(lower(name), lower(?)) > 0 "
+            "OR instr(lower(id), lower(?)) > 0 "
+            "OR instr(lower(json_extract(payload, '$.provider_asset_id')), lower(?)) > 0) "
             "AND (? IS NULL OR lower(exchange) = lower(?)) "
             "ORDER BY CASE WHEN rank IS NULL THEN 1 ELSE 0 END,rank,symbol,id LIMIT ? OFFSET ?",
             [*parameters, limit, offset],
@@ -229,6 +233,47 @@ class MarketStore:
         elif not any(bar.v is not None for bar in candles):
             unit = "unavailable"
         return CandlePage(candles, has_more, max((row[6] for row in selected), default=None), unit)
+
+    def candles_range(
+        self, asset_id: str, timeframe: str, *, start: int, end: int
+    ) -> list[MarketCandle]:
+        """Stored bars in the half-open range, ascending. Reads only."""
+        if timeframe not in TIMEFRAMES:
+            raise ValueError("Unsupported chart timeframe")
+        if not 0 <= start < end:
+            raise ValueError("Choose a non-empty range")
+        rows = self.connection.execute(
+            "SELECT ts,o,h,l,c,v FROM market_candles "
+            "WHERE asset_id = ? AND timeframe = ? AND ts >= ? AND ts < ? ORDER BY ts",
+            (asset_id, timeframe, start, end),
+        ).fetchall()
+        return [
+            MarketCandle(ts=row[0], o=row[1], h=row[2], l=row[3], c=row[4], v=row[5])
+            for row in rows
+        ]
+
+    def coverage(self, asset_ids: Sequence[str]) -> dict[str, dict[str, dict[str, int | None]]]:
+        """Per-asset stored-history bounds. Absence means unknown, not zero."""
+        if not asset_ids:
+            return {}
+        rows = [
+            (asset_id, *row)
+            for asset_id in asset_ids
+            for row in self.connection.execute(
+                "SELECT timeframe, COUNT(*), MIN(ts), MAX(ts), MAX(retrieved_at) "
+                "FROM market_candles WHERE asset_id = ? GROUP BY timeframe",
+                (asset_id,),
+            ).fetchall()
+        ]
+        result: dict[str, dict[str, dict[str, int | None]]] = {}
+        for asset_id, timeframe, count, first_ts, last_ts, retrieved_at in rows:
+            result.setdefault(str(asset_id), {})[str(timeframe)] = {
+                "candles": int(count),
+                "first_ts": int(first_ts) if first_ts is not None else None,
+                "last_ts": int(last_ts) if last_ts is not None else None,
+                "retrieved_at": int(retrieved_at) if retrieved_at is not None else None,
+            }
+        return result
 
     def record_attempt(
         self,

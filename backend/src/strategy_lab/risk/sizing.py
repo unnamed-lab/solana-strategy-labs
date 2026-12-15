@@ -30,7 +30,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 
-from strategy_lab.engine.costs import CostModel
+from strategy_lab.engine.costs import CostModel, SlippageModel
 from strategy_lab.engine.types import PositionSide
 from strategy_lab.risk.config import MarketMode, RiskConfig
 from strategy_lab.strategy.schema import (
@@ -202,7 +202,7 @@ def size_entry(
         raise ValueError("equity must be positive to size an entry")
     if open_price <= 0:
         raise ValueError("open price must be positive to size an entry")
-    if bar_volume_usd <= 0:
+    if bar_volume_usd <= 0 and costs.slippage_model is not SlippageModel.REFERENCE_PRICE:
         return _rejected(
             SizingRejection.NO_VOLUME,
             "no usable volume in the prior completed interval",

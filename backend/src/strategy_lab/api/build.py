@@ -14,6 +14,7 @@ ticket cannot disagree about the account the run used.
 
 from __future__ import annotations
 
+import sqlite3
 from dataclasses import replace
 from typing import Any
 
@@ -31,6 +32,10 @@ from strategy_lab.engine.manifest import (
 )
 from strategy_lab.engine.splits import SplitConfig
 from strategy_lab.ingest.cache import CandleCache
+from strategy_lab.ingest.datasets import coin_id_of
+from strategy_lab.ingest.models import Candle
+from strategy_lab.markets.models import MAX_TIMESTAMP
+from strategy_lab.markets.store import MarketStore
 from strategy_lab.risk.config import MarketMode, RiskConfig
 from strategy_lab.timeframes import Timeframe
 
@@ -215,6 +220,7 @@ def resolve_pools(
     cache: CandleCache,
     start: int | None = None,
     end: int | None = None,
+    connection: sqlite3.Connection | None = None,
 ) -> list[PoolSpec]:
     """The pools a run or a session may use, in the order the caller declared them."""
     if (universe_id is None) == (pool_ids is None):
@@ -237,6 +243,8 @@ def resolve_pools(
         ids = list(universe.pool_ids)
     else:
         ids = list(dict.fromkeys(_pool_id(raw) for raw in pool_ids or []))
+    if any(coin_id_of(pool_id) is not None for pool_id in ids):
+        return _resolve_coins(ids, timeframe, start=start, end=end, connection=connection)
     specs: list[PoolSpec] = []
     missing: list[str] = []
     for pool_id in ids:
@@ -273,5 +281,82 @@ def resolve_pools(
             "no_data",
             "The request selected no pool, so there is nothing to run.",
             [{"path": "pool_ids", "message": "no pools selected"}],
+        )
+    return specs
+
+
+def _resolve_coins(
+    ids: list[str],
+    timeframe: Timeframe,
+    *,
+    start: int | None,
+    end: int | None,
+    connection: sqlite3.Connection | None,
+) -> list[PoolSpec]:
+    """Asset-reference instruments from the markets cache, never pool tables.
+
+    One instrument kind per run: mixing a coin reference series with pool
+    OHLCV would price one account from two different execution meanings.
+    """
+    if any(coin_id_of(pool_id) is None for pool_id in ids):
+        raise ApiError(
+            422,
+            "validation_error",
+            "Choose Solana pools or asset reference instruments, not both in one run.",
+            [{"path": "pool_ids", "message": "mixed instrument kinds are not modelled"}],
+        )
+    if timeframe not in (Timeframe.H1, Timeframe.D1):
+        raise ApiError(
+            422,
+            "validation_error",
+            "CoinGecko coin OHLC is native hourly or daily only.",
+            [{"path": "strategy.baseTimeframe", "message": "choose 1h or 1d for an asset run"}],
+        )
+    if connection is None:
+        raise ApiError(503, "market_cache_unavailable", "The asset cache is unavailable.")
+    store = MarketStore(connection)
+    if not store.available():
+        raise ApiError(
+            422,
+            "no_data",
+            "No asset catalogue is cached. An operator must import one before running.",
+            [{"path": "pool_ids", "message": "asset catalogue is not cached"}],
+        )
+    specs: list[PoolSpec] = []
+    missing: list[str] = []
+    for instrument_id in ids:
+        coin_id = coin_id_of(instrument_id)
+        assert coin_id is not None
+        asset = store.asset(f"coingecko:crypto:{coin_id}")
+        bars = (
+            store.candles_range(
+                asset.id, timeframe.value, start=start or 0, end=end or MAX_TIMESTAMP
+            )
+            if asset is not None and asset.kind == "crypto"
+            else []
+        )
+        if asset is None or asset.kind != "crypto" or not bars:
+            missing.append(instrument_id)
+            continue
+        specs.append(
+            PoolSpec(
+                pool_id=instrument_id,
+                candles=tuple(
+                    Candle(ts=bar.ts, o=bar.o, h=bar.h, l=bar.l, c=bar.c, v=0.0) for bar in bars
+                ),
+                symbol=asset.symbol,
+            )
+        )
+    if missing:
+        listed = ", ".join(missing[:_MISSING_POOLS_LISTED])
+        raise ApiError(
+            422,
+            "no_data",
+            (
+                f"{len(missing)} asset(s) have no cached {timeframe.value} bars: {listed}. "
+                "Load their CoinGecko history before running, because a run over "
+                "invented bars is not a result."
+            ),
+            [{"path": "pool_ids", "message": f"no cached bars for {listed}"}],
         )
     return specs

@@ -3,6 +3,11 @@ import { z } from "zod";
 export const MarketKindSchema = z.enum(["crypto", "stock", "forex"]);
 export const MarketTimeframeSchema = z.enum(["1m", "5m", "15m", "30m", "1h", "4h", "1d"]);
 const provider = z.enum(["coingecko", "twelvedata"]);
+export const AssetHistoryEntrySchema = z.object({
+  candles: z.number().int().nonnegative(),
+  first_ts: z.number().int().positive().nullable(), last_ts: z.number().int().positive().nullable(),
+  retrieved_at: z.number().int().positive().nullable(),
+});
 export const MarketAssetSchema = z.object({
   id: z.string().min(1).max(256),
   provider_asset_id: z.string().min(1),
@@ -11,7 +16,20 @@ export const MarketAssetSchema = z.object({
   country: z.string().nullable(), currency: z.string().nullable(),
   rank: z.number().int().positive().nullable(), provider,
   updated_at: z.number().int().positive(), chart_only: z.literal(true),
+  history: z.record(z.string(), AssetHistoryEntrySchema).optional(),
 });
+export const AssetSearchCoinSchema = z.object({
+  id: z.string().min(1), coin_id: z.string().min(1), asset_id: z.string().min(1),
+  instrument_id: z.string().min(1), symbol: z.string().min(1), name: z.string().min(1),
+  market_cap_rank: z.number().int().positive().nullable(), in_catalogue: z.boolean(),
+});
+export const AssetSearchResponseSchema = z.object({
+  q: z.string(), source: z.literal("coingecko"), cache_hit: z.boolean(),
+  coins: z.array(AssetSearchCoinSchema).max(50),
+});
+export type AssetHistoryEntry = z.infer<typeof AssetHistoryEntrySchema>;
+export type AssetSearchCoin = z.infer<typeof AssetSearchCoinSchema>;
+export type AssetSearchResponse = z.infer<typeof AssetSearchResponseSchema>;
 export const MarketAssetsSchema = z.object({
   assets: z.array(MarketAssetSchema), total: z.number().int().nonnegative(),
   has_more: z.boolean(), notice: z.string().nullable(),

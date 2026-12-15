@@ -20,6 +20,11 @@ import type { MarketCandidate } from "@/lib/lab/discovery";
 import { loadHistory } from "@/lib/lab/history";
 import { datasetMatches, historyBlocker, mint, starterWindow, utc } from "@/lib/lab/readiness";
 import { researchRequest, STARTERS, starterConfig, type Starter } from "@/lib/lab/setup";
+import {
+  assetCandidateFromCatalogue, assetCoverage, coinIdOfInstrument, isAssetInstrument,
+  loadAssetHistory, type AssetCandidate, type AssetHistoryChoice,
+} from "@/lib/lab/asset";
+import { MarketAssetsSchema } from "@/lib/markets/contracts";
 import { useResearchResource } from "@/lib/lab/use-research-resource";
 import { minimumBuilderBars, strategyFromBuilder } from "@/lib/strategy-builder";
 import { savedResearchConfig } from "@/lib/strategy-projection";
@@ -27,6 +32,8 @@ import { savedResearchConfig } from "@/lib/strategy-projection";
 import { CompletedRun } from "./completed-run";
 import { PriceChart } from "./price-chart";
 import { inspectableResearchCriteria, isResearchTimeframe, ResearchMarketSelector, researchPoolsUrl, type ResearchTimeframe } from "./research-market-selector";
+import { AssetHistoryForm } from "./asset-history-form";
+import { AssetMarketSelector, type AssetTimeframe } from "./asset-market-selector";
 import { RuleReview } from "./rule-review";
 import { QuickGuide } from "./quick-guide";
 import { PoolHistoryForm, type HistoryChoice } from "./pool-history-form";
@@ -48,6 +55,8 @@ export function ResearchLab({ presets, mode, initialStrategyId, initialPoolId, o
   const [strategyAttempt, setStrategyAttempt] = useState(0);
   const [poolId, setPoolId] = useState(initialPoolId);
   const [chosen, setChosen] = useState<MarketCandidate | null>(null);
+  const [instrumentKind, setInstrumentKind] = useState<"pool" | "asset">(isAssetInstrument(initialPoolId) ? "asset" : "pool");
+  const [assetCandidate, setAssetCandidate] = useState<AssetCandidate | null>(null);
   const [start, setStart] = useState(() => inputDate(Math.floor(openedAt / 86400) * 86400 - 60 * 86400));
   const [end, setEnd] = useState(() => inputDate(Math.floor(openedAt / 86400) * 86400));
   const [validationUrl, setValidationUrl] = useState<string | null>(null);
@@ -86,10 +95,22 @@ export function ResearchLab({ presets, mode, initialStrategyId, initialPoolId, o
   const chosenLive = chosen?.pool_id === poolId ? chosen : null;
   const chosenCoverage = chosenLive?.research?.timeframe === timeframe ? chosenLive.research : undefined;
   const selected = chosenCoverage ? chosenLive : null;
-  const lookup = useResearchResource(!selected && poolId && supported ? researchPoolsUrl({ ...inspectableResearchCriteria(), q: poolId }, timeframe) : null, ResearchPoolsSchema);
+  const isAsset = isAssetInstrument(poolId);
+  const assetCoinId = coinIdOfInstrument(poolId);
+  const assetLookup = useResearchResource(isAsset && !assetCandidate && assetCoinId !== null
+    ? `/api/markets/assets?${new URLSearchParams({ kind: "crypto", q: assetCoinId, limit: "100", offset: "0" })}` : null, MarketAssetsSchema);
+  const lookedUpAsset = assetLookup.resource.kind === "ready"
+    ? assetLookup.resource.data.assets.find(asset => asset.provider_asset_id === assetCoinId) : undefined;
+  const selectedAsset: AssetCandidate | null = assetCandidate?.instrumentId === poolId
+    ? assetCandidate : lookedUpAsset ? assetCandidateFromCatalogue(lookedUpAsset) : null;
+  const assetTimeframeOk = !isAsset || timeframe === "1h" || timeframe === "1d";
+  const lookup = useResearchResource(!selected && poolId && supported && !isAsset ? researchPoolsUrl({ ...inspectableResearchCriteria(), q: poolId }, timeframe) : null, ResearchPoolsSchema);
   const cachedRow = lookup.resource.kind === "ready" ? lookup.resource.data.pools.find(row => row.pool_id === poolId) ?? null : null;
   const pool: MarketCandidate | null = chosenLive ?? cachedRow;
-  const coverage = chosenCoverage ?? (cachedRow?.research.timeframe === timeframe ? cachedRow.research : undefined);
+  const coverage = chosenCoverage ?? (cachedRow?.research.timeframe === timeframe ? cachedRow.research : undefined)
+    ?? (selectedAsset ? assetCoverage(selectedAsset, timeframe) : undefined);
+  const hasInstrument = pool !== null || selectedAsset !== null;
+  const instrumentName = pool?.name ?? selectedAsset?.name ?? null;
   const selection = { poolId, timeframe, start: timestamp(start), end: timestamp(end),
     baseMint: mint(pool?.base_token), quoteMint: mint(pool?.quote_token) };
   const rangeFirst = coverage?.first_ts ?? null;
@@ -113,7 +134,8 @@ export function ResearchLab({ presets, mode, initialStrategyId, initialPoolId, o
   const blocker = !datesValid ? `Choose dates aligned to ${timeframe} candles, up to 366 days apart. End before the last closed candle.` : historyBlocker(preview, selection, minimum);
   const issue = mode !== "live" ? "Example mode cannot validate real history. Open the cache-backed workspace to run a test."
     : !supported ? `History checks do not support ${timeframe}. Choose a strategy using 15m, 1h, 4h or 1d.`
-    : !pool ? "Select a specific market to begin." : !strategy ? "Choose saved rules or a starter strategy."
+    : !assetTimeframeOk ? "Asset reference data is native 1h or 1d. Choose a strategy using 1h or 1d."
+    : !hasInstrument ? "Select a specific market to begin." : !strategy ? "Choose saved rules or a starter strategy."
     : !config ? "The saved assumptions could not be read. Review the strategy in the builder."
     : !presets.length ? "Risk settings unavailable. Reload the workspace."
     : (starter ? null : strategyError) ?? blocker;
@@ -180,7 +202,68 @@ export function ResearchLab({ presets, mode, initialStrategyId, initialPoolId, o
       const window = dates ?? observed;
       if (window) { setStart(inputDate(window.start)); setEnd(inputDate(window.end)); }
     }
+    setInstrumentKind("pool"); setAssetCandidate(null);
     setChosen(row); setPoolId(next);
+  }
+  function changeAsset(candidate: AssetCandidate): void {
+    if (candidate.instrumentId !== poolId) {
+      invalidate();
+      const row = assetCoverage(candidate, timeframe);
+      const observed = row ? starterWindow(
+        { timeframe: row.timeframe, source: row.provider, candle_count: row.candle_count, first_ts: row.first_ts, last_ts: row.last_ts },
+        openedAt, minimum) : null;
+      if (observed) { setStart(inputDate(observed.start)); setEnd(inputDate(observed.end)); }
+    }
+    setInstrumentKind("asset"); setChosen(null);
+    setAssetCandidate(candidate); setPoolId(candidate.instrumentId);
+  }
+  function changeKind(kind: "pool" | "asset"): void {
+    if (kind === instrumentKind) return;
+    invalidate();
+    setInstrumentKind(kind); setChosen(null); setAssetCandidate(null); setPoolId("");
+    if (kind === "asset" && interval !== "1h" && interval !== "1d") setInterval("1h");
+  }
+  async function openAssetExperiment(choice: AssetHistoryChoice): Promise<void> {
+    if (checking) return;
+    invalidate();
+    const controller = new AbortController();
+    check.current = controller;
+    setChecking(true);
+    try {
+      const preview = await loadAssetHistory(choice, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!saved) {
+        setStrategyId(""); setStarter(starter ?? "ema");
+        setCapital(choice.capital);
+      }
+      setInterval(choice.timeframe);
+      setInstrumentKind("asset");
+      setPoolId(`coin:${choice.coinId}`);
+      setAssetCandidate(current => ({
+        assetId: `coingecko:crypto:${choice.coinId}`, coinId: choice.coinId,
+        instrumentId: `coin:${choice.coinId}`, symbol: choice.symbol, name: choice.name,
+        rank: current?.coinId === choice.coinId ? current.rank : null,
+        history: {
+          ...(current?.coinId === choice.coinId ? current.history : {}),
+          [choice.timeframe]: {
+            candles: preview.dataset.candle_count,
+            first_ts: preview.dataset.actual_start,
+            last_ts: preview.dataset.actual_end === null ? null : preview.dataset.actual_end - (choice.timeframe === "1d" ? 86_400 : 3_600),
+            retrieved_at: preview.dataset.retrieved_at,
+          },
+        },
+      }));
+      setExperiment(preview);
+      setStart(inputDate(preview.dataset.requested_start)); setEnd(inputDate(preview.dataset.requested_end));
+      const checked = { poolId: `coin:${choice.coinId}`, timeframe: choice.timeframe, start: preview.dataset.requested_start, end: preview.dataset.requested_end };
+      const required = saved ? minimum : minimumBuilderBars(starterConfig(starter ?? "ema", `coin:${choice.coinId}`, choice.timeframe));
+      move(historyBlocker(preview, checked, required) ? 2 : 3);
+    } catch (error) {
+      if (!controller.signal.aborted) setLoadError(error instanceof Error && error.name === "Error"
+        ? error.message : "Could not verify the asset history. Retry or select an asset below.");
+    } finally {
+      if (!controller.signal.aborted) setChecking(false);
+    }
   }
   function chooseRange(first: number, last: number): void {
     setStart(inputDate(first)); setEnd(inputDate(last)); invalidate();
@@ -207,11 +290,11 @@ export function ResearchLab({ presets, mode, initialStrategyId, initialPoolId, o
   if (result) return <CompletedRun data={result} onNew={() => { setResult(null); window.history.replaceState(null, "", "/lab"); }} />;
 
   return <div className="min-w-0 space-y-5">
-    <PageHeader title="Strategy Lab" subtitle="Test a strategy on historical Solana DEX prices before risking capital."
+    <PageHeader title="Strategy Lab" subtitle="Test a strategy on historical Solana pool or asset reference prices before risking capital."
       actions={<Link className={linkStyle} href={builderUrl}><HugeiconsIcon icon={FunctionIcon} size={17} aria-hidden />Create strategy</Link>} />
     <QuickGuide onStage={move} />
     <WorkflowSteps label="Research stages" current={stage} disabled={running} onChange={move} steps={[
-      { label: "Choose market", short: "Market", complete: !!pool },
+      { label: "Choose market", short: "Market", complete: hasInstrument },
       { label: "Configure strategy", short: "Strategy", complete: !!config },
       { label: "Validate history", short: "History", complete: !!preview && !blocker },
       { label: "Review & run", short: "Review" },
@@ -219,14 +302,34 @@ export function ResearchLab({ presets, mode, initialStrategyId, initialPoolId, o
     <div className="workflow-layout">
       <div ref={workspace} className="min-w-0 space-y-4">
         <div data-stage hidden={stage !== 0} className="space-y-4">
-          {mode === "live" && supported && (!strategyId || saved) ? <>
+          {mode === "live" ? <fieldset className="flex gap-1 rounded-input border border-line-strong p-1" aria-label="Research market type">
+            <legend className="sr-only">Research market type</legend>
+            {(["pool", "asset"] as const).map(kind => (
+              <button key={kind} type="button" aria-pressed={instrumentKind === kind} disabled={running}
+                className={`min-h-11 flex-1 rounded-md px-4 text-sm font-medium ${instrumentKind === kind ? "bg-accent text-accent-ink" : "text-muted hover:text-ink"}`}
+                onClick={() => changeKind(kind)}>
+                {kind === "pool" ? "Solana pools" : "Asset reference prices"}
+              </button>
+            ))}
+          </fieldset> : null}
+          {mode === "live" && supported && assetTimeframeOk && (!strategyId || saved) ? (isAsset && selectedAsset ? <>
+            <AssetHistoryForm key={`${poolId}:${timeframe}:${strategyId}`} candidate={selectedAsset}
+              interval={timeframe === "1d" ? "1d" : "1h"}
+              capital={config?.initial_capital ?? capital ?? 1000} openedAt={openedAt} loading={checking}
+              locked={!!saved} onEdit={invalidate} onLoad={choice => void openAssetExperiment(choice)} />
+            {loadError ? <p role="alert" className="text-sm text-warn">{loadError}</p> : null}
+          </> : instrumentKind === "pool" && !isAsset ? <>
             <PoolHistoryForm key={`${poolId}:${timeframe}:${strategyId}`} poolId={poolId} interval={timeframe}
               capital={config?.initial_capital ?? capital ?? 1000} openedAt={openedAt} loading={checking}
               baseMint={mint(pool?.base_token)} quoteMint={mint(pool?.quote_token)}
               locked={!!saved} onEdit={invalidate} onLoad={choice => void openExperiment(choice)} />
             {loadError ? <p role="alert" className="text-sm text-warn">{loadError}</p> : null}
-          </> : null}
+          </> : null) : null}
           {mode === "fixtures" ? <section className="workflow-panel"><h2 className="text-xl font-medium">Example workspace</h2><p className="mt-2 text-muted">{issue}</p></section> :
+            instrumentKind === "asset" ? <AssetMarketSelector timeframe={timeframe === "1d" ? "1d" : "1h"} selectedInstrumentId={poolId} disabled={running || checking}
+              timeframeLocked={!!strategy}
+              onTimeframe={(next: AssetTimeframe) => { if (interval !== next) { setInterval(next); invalidate(); } }}
+              onSelect={changeAsset} /> :
             <ResearchMarketSelector timeframe={timeframe} selectedId={poolId} minimum={minimum} disabled={running || checking}
               onInterval={strategy ? undefined : next => { if (interval !== next) { setInterval(next); setPoolId(""); setChosen(null); invalidate(); } }} onSelect={row => changePool(row.pool_id, row)} />}
         </div>
@@ -244,20 +347,21 @@ export function ResearchLab({ presets, mode, initialStrategyId, initialPoolId, o
           {strategy ? <><h3 className="font-medium">{strategy.name} · {timeframe}</h3><RuleReview strategy={strategy} />
             {config ? <p className="text-sm text-muted">Risk limit per trade: {config.risk_pct}%</p> : null}
             <Link href={editUrl} className={linkStyle}>{saved ? "Edit in strategy builder" : "Customise and save starter"}</Link>
-            {config?.pool_id && config.pool_id !== poolId ? <Button onClick={() => changePool(config.pool_id, null)}>Use strategy’s saved pool</Button> : null}
+            {config?.pool_id && config.pool_id !== poolId && !isAssetInstrument(config.pool_id) ? <Button onClick={() => changePool(config.pool_id!, null)}>Use strategy’s saved pool</Button> : null}
+            {config?.pool_id && config.pool_id !== poolId && isAssetInstrument(config.pool_id) ? <Button onClick={() => { invalidate(); setInstrumentKind("asset"); setChosen(null); setAssetCandidate(null); setPoolId(config.pool_id!); }}>Use strategy’s saved asset</Button> : null}
             <details><summary>Complete saved rules</summary><pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-xs text-muted" tabIndex={0} aria-label="Complete saved strategy document">{JSON.stringify(strategy, null, 2)}</pre></details></> : null}
         </section> : null}
         {stage === 2 ? <section data-stage className="workflow-panel space-y-4" aria-labelledby="history-heading">
           <h2 id="history-heading" className="text-xl font-semibold">Historical data readiness</h2>
-          {pool && coverage ? <>
-            <PoolIdentity pool={pool} poolId={poolId} />
+          {hasInstrument && coverage ? <>
+            {isAsset && selectedAsset ? <AssetIdentity candidate={selectedAsset} /> : pool ? <PoolIdentity pool={pool} poolId={poolId} /> : null}
             <p className="text-sm leading-6 text-muted">{coverage.candle_count.toLocaleString("en-GB")} cached {timeframe} candles with {coverage.gaps ?? 0} missing intervals and {coverage.flagged_candles} flagged. This setup needs at least {minimum} candles to initialise its indicators and test signals.</p>
             {rangeFirst !== null && rangeEnd !== null ? <div className="space-y-2">
               <p className="tnum text-sm">{utc(rangeFirst)} to {utc(rangeEnd)} (exclusive)</p>
-              {available ? <Button onClick={() => chooseRange(available.start, available.end)}>Use this pool’s verified range</Button>
+              {available ? <Button onClick={() => chooseRange(available.start, available.end)}>{isAsset ? "Use this asset’s verified range" : "Use this pool’s verified range"}</Button>
                 : <p className="max-w-prose text-xs leading-5 text-warn">Not offered as a shortcut: {rangeProblem}. Validate the exact dates below instead.</p>}
-            </div> : <p className="text-warn">No candles at this interval. Choose another pool or a shorter period.</p>}
-            {blocker ? <Button onClick={() => move(0)}>Load another period or pool</Button> : null}
+            </div> : <p className="text-warn">No candles at this interval. Choose another {isAsset ? "asset" : "pool"} or a shorter period.</p>}
+            {blocker ? <Button onClick={() => move(0)}>{isAsset ? "Load another period or asset" : "Load another period or pool"}</Button> : null}
             {config?.history_window && poolId === config.pool_id ? <Button onClick={() => chooseRange(config.history_window!.start, config.history_window!.end)}>Use strategy’s saved dates</Button> : null}
             <fieldset className="grid min-w-0 gap-4 sm:grid-cols-2"><legend className="sr-only">Exact historical range</legend>
               <label className="min-w-0 space-y-2 text-sm text-muted"><span>Start (UTC, inclusive)</span><input type="datetime-local" autoComplete="off" className="workflow-field" value={start} onChange={event => { setStart(event.target.value); invalidate(); }} /></label>
@@ -269,21 +373,32 @@ export function ResearchLab({ presets, mode, initialStrategyId, initialPoolId, o
             {preview ? <DatasetDetails preview={preview} /> : null}
             {(!datesValid || preview) && blocker ? <p role="status" className="text-warn">{blocker}</p> : null}
             {preview && !blocker ? <Button onClick={() => setChartOpen(!chartOpen)} aria-expanded={chartOpen}>{chartOpen ? "Close market chart" : "Inspect validated market chart"}</Button> : null}
-            {preview && !blocker && chartOpen ? <PriceChart candles={preview.candles} bucketSeconds={SECONDS[timeframe]} frameKey={preview.dataset.fingerprint} trades={[]} liquidations={[]} showEvents={false} precision={6} label={pool.name ?? poolId} timeframeLabel={timeframe} groups={[]} loadingOlder={false} hasMore={false} olderError={null} onLoadOlder={() => {}} initialBars={150} /> : null}
-          </> : pool ? <div className="space-y-3">
-            <PoolIdentity pool={pool} poolId={poolId} />
-            <p className="max-w-prose text-sm leading-6 text-warn">No {timeframe} candles are cached for this exact pool yet. Load its history at the market step, then validate the dates. Dates are never shortened automatically.</p>
-            <Button onClick={() => move(0)}>Load this pool’s history</Button>
+            {preview && !blocker && chartOpen ? <PriceChart candles={preview.candles} bucketSeconds={SECONDS[timeframe]} frameKey={preview.dataset.fingerprint} trades={[]} liquidations={[]} showEvents={false} precision={6} label={instrumentName ?? poolId} timeframeLabel={timeframe} groups={[]} loadingOlder={false} hasMore={false} olderError={null} onLoadOlder={() => {}} initialBars={150} /> : null}
+          </> : hasInstrument ? <div className="space-y-3">
+            {isAsset && selectedAsset ? <AssetIdentity candidate={selectedAsset} /> : pool ? <PoolIdentity pool={pool} poolId={poolId} /> : null}
+            {isAsset ? <>
+              <p className="max-w-prose text-sm leading-6 text-warn">No {timeframe} candles are cached for this asset yet. Load its history at the market step, then validate the dates. Dates are never shortened automatically.</p>
+              <Button onClick={() => move(0)}>Load this asset’s history</Button>
+            </> : <>
+              <p className="max-w-prose text-sm leading-6 text-warn">No {timeframe} candles are cached for this exact pool yet. Load its history at the market step, then validate the dates. Dates are never shortened automatically.</p>
+              <Button onClick={() => move(0)}>Load this pool’s history</Button>
+            </>}
           </div> : <p className="text-muted">{issue}</p>}
         </section> : null}
         {stage === 3 ? <section data-stage className="workflow-panel space-y-4">
           <h2 className="text-xl font-semibold">Review your backtest</h2>
           {request && preview && strategy && config ? <>
-            <h3 className="font-medium">{strategy.name} · {pool?.name ?? poolId} · {timeframe}</h3>
-            <p className="break-all text-sm text-muted">CoinGecko · {pool?.dex ?? "DEX unavailable"} · Pool {pool?.address ?? poolId}</p>
-            <p className="break-all text-xs text-muted">Base token {pool?.base_token ?? "unavailable"} · quote token {pool?.quote_token ?? "unavailable"}</p>
+            <h3 className="font-medium">{strategy.name} · {instrumentName ?? poolId} · {timeframe}</h3>
+            {isAsset && selectedAsset ? <>
+              <p className="break-all text-sm text-muted">CoinGecko · Asset reference price · {selectedAsset.name} ({selectedAsset.symbol.toUpperCase()})</p>
+              <p className="break-all text-xs text-muted">Coin id {selectedAsset.coinId} · USD · {timeframe} OHLC · Volume unavailable · Aggregated reference series, not a venue quote</p>
+            </> : <>
+              <p className="break-all text-sm text-muted">CoinGecko · {pool?.dex ?? "DEX unavailable"} · Pool {pool?.address ?? poolId}</p>
+              <p className="break-all text-xs text-muted">Base token {pool?.base_token ?? "unavailable"} · quote token {pool?.quote_token ?? "unavailable"}</p>
+            </>}
             <p className="tnum text-sm text-muted">{utc(selection.start)} to {utc(selection.end)} (exclusive) · {preview.dataset.candle_count} verified candles · {preview.dataset.missing_intervals} missing intervals · {preview.dataset.flagged_candles} flagged</p>
-            <p className="text-sm text-muted">Retrieved {utc(preview.dataset.retrieved_at)}. Indexed coverage may omit delisted pools.</p>
+            <p className="text-sm text-muted">Retrieved {utc(preview.dataset.retrieved_at)}.{isAsset ? " Coverage follows the stated provider range and interval limits." : " Indexed coverage may omit delisted pools."}</p>
+            {isAsset && config.direction !== "long" ? <p role="alert" className="text-sm text-warn">This saved setup uses margin or shorts. Asset reference runs are spot and long only, so the run will be refused until a spot long strategy is chosen.</p> : null}
             <RuleReview strategy={strategy} />
             <h3 className="border-t border-line pt-4 font-semibold">Risk and execution costs</h3>
             <dl className="workflow-facts">
@@ -294,14 +409,15 @@ export function ResearchLab({ presets, mode, initialStrategyId, initialPoolId, o
               <div><dt>Fee / base slippage per side</dt><dd>{config.fee_bps} / {config.slippage_bps} bps</dd></div>
               {config.direction === "both" ? <div><dt>Daily borrow / maintenance / liquidation</dt><dd>{request.risk?.borrow_rate_bps_per_day} bps / {request.risk?.maintenance_margin_pct}% / {request.risk?.liquidation_fee_bps} bps</dd></div> : null}
             </dl>
-            <p className="text-sm leading-6 text-muted">100 basis points (bps) = 1%. Each fill adds $0.02 and impact of 100 bps × notional / prior candle volume. Next-open orders share a 5% participation limit per pool. Entries may shrink. Exits may fail and leave inventory marked at the last close.</p>
+            {isAsset ? <p className="text-sm leading-6 text-muted">100 basis points (bps) = 1%. Asset reference fills use the configured fee plus fixed base slippage per side, with no network fee, no participation cap and no liquidity impact, because coin OHLC reports no volume or pool depth. Fills happen at the next open. Unsupported full exits retain inventory marked at the last close.</p>
+              : <p className="text-sm leading-6 text-muted">100 basis points (bps) = 1%. Each fill adds $0.02 and impact of 100 bps × notional / prior candle volume. Next-open orders share a 5% participation limit per pool. Entries may shrink. Exits may fail and leave inventory marked at the last close.</p>}
             <Warnings preview={preview} />
             {!running ? <Link href={`${editUrl}&section=risk`} className={linkStyle}>Edit risk and costs in builder</Link> : null}
           </> : <p className="text-muted">{issue}</p>}
         </section> : null}
         <div className="flex flex-wrap items-center justify-between gap-2">
           {stage > 0 ? <Button disabled={running} variant="quiet" onClick={() => move(stage - 1)}>Back</Button> : null}
-          {stage < 3 && (stage === 0 ? pool : stage === 1 ? config && pool : request) ? <Button className="ml-auto max-sm:w-full" variant="primary" onClick={() => move(stage + 1)}>
+          {stage < 3 && (stage === 0 ? hasInstrument : stage === 1 ? config && hasInstrument : request) ? <Button className="ml-auto max-sm:w-full" variant="primary" onClick={() => move(stage + 1)}>
             {["Continue to strategy", "Continue to history", "Review backtest"][stage]}<HugeiconsIcon icon={ArrowRight01Icon} size={17} aria-hidden />
           </Button> : null}
         </div>
@@ -310,8 +426,8 @@ export function ResearchLab({ presets, mode, initialStrategyId, initialPoolId, o
         <section id="run-readiness" aria-busy={running} className="workflow-panel space-y-4">
           <h2 className="text-lg font-semibold">{running ? "Backtest running" : canRun ? "Backtest ready" : "Backtest setup"}</h2>
           <dl className="workflow-facts">
-            <div><dt>Market</dt><dd>{pool?.name ?? (poolId ? "Checking identity" : "Not selected")}</dd></div>
-            <div><dt>Interval</dt><dd>{pool || strategy ? timeframe : "Not validated"}</dd></div>
+            <div><dt>Market</dt><dd>{instrumentName ?? (poolId ? "Checking identity" : "Not selected")}</dd></div>
+            <div><dt>Interval</dt><dd>{hasInstrument || strategy ? timeframe : "Not validated"}</dd></div>
             <div><dt>Strategy</dt><dd>{strategy?.name ?? "Not selected"}</dd></div>
             <div><dt>History</dt><dd className={preview && !blocker ? "text-pos" : "text-muted"}>{preview && !blocker ? `${preview.dataset.candle_count} verified candles` : "Not validated"}</dd></div>
           </dl>
@@ -321,14 +437,15 @@ export function ResearchLab({ presets, mode, initialStrategyId, initialPoolId, o
               <option value="">Choose a strategy</option>{strategies.map(record => <option key={record.id} value={record.id}>{record.document.name} · {record.document.baseTimeframe}</option>)}
             </select></label> : null}
           {strategyId && strategies && !saved ? <p role="alert" className="text-warn">This strategy is archived or unavailable here. Choose another strategy.</p> : null}
-          {poolId && supported && !pool && lookup.resource.kind !== "loading" ? <div role="alert"><p className="text-warn">Pool identity unavailable. Search again or retry this address.</p><Button onClick={lookup.retry}>Retry pool identity</Button></div> : null}
+          {poolId && supported && !isAsset && !pool && lookup.resource.kind !== "loading" ? <div role="alert"><p className="text-warn">Pool identity unavailable. Search again or retry this address.</p><Button onClick={lookup.retry}>Retry pool identity</Button></div> : null}
+          {isAsset && !selectedAsset && assetLookup.resource.kind !== "loading" ? <div role="alert"><p className="text-warn">Asset identity unavailable. Search the catalogue again or select the asset at the market step.</p><Button onClick={assetLookup.retry}>Retry asset identity</Button></div> : null}
           <p role="status" className="text-sm leading-6 text-muted">{running ? "Simulating closed candles. Keep this page open until the result is stored." : request ? stage === 3 ? "History validated. Review the rules and costs before starting the simulation." : "History validated. Continue to review the assumptions." : issue}</p>
-          {stage !== 0 && !pool && supported ? <Button onClick={() => move(0)}>Choose market</Button> : stage !== 1 && (!supported || (stage > 1 && !config)) ? <Button onClick={() => move(1)}>Choose strategy</Button> : stage === 3 && blocker ? <Button onClick={() => move(2)}>Check history</Button> : null}
+          {stage !== 0 && !hasInstrument && supported ? <Button onClick={() => move(0)}>Choose market</Button> : stage !== 1 && (!supported || (stage > 1 && !config)) ? <Button onClick={() => move(1)}>Choose strategy</Button> : stage === 3 && blocker ? <Button onClick={() => move(2)}>Check history</Button> : null}
           <Button className="w-full" variant="primary" disabled={!canRun} onClick={() => void run()}>{running ? "Running backtest…" : "Run backtest"}</Button>
           {!strategy && !running ? <p className="text-xs leading-5 text-muted">Performance figures are not shown for an unexecuted setup.</p> : null}
           {runError ? <p role="alert" className="text-sm leading-6 text-warn">Backtest failed: {runError} <Link className={linkStyle} href="/runs">Check run history</Link></p> : null}
         </section>
-        {stage === 0 && mode === "live" && !poolId && !strategyId && !starter ? <section aria-label="Historical starter" className="space-y-2 px-1 pt-2">
+        {stage === 0 && mode === "live" && instrumentKind === "pool" && !poolId && !strategyId && !starter ? <section aria-label="Historical starter" className="space-y-2 px-1 pt-2">
           <h2 className="text-base font-semibold">Try an EMA crossover on cached history</h2>
           <p className="text-sm leading-5 text-muted">Find a verified period and review the pool and 20/50 crossover rules before running.</p>
           <Button disabled={checking || !presets.length} onClick={() => void openExperiment()}>{checking ? "Checking history…" : "Open cached experiment"}</Button>
@@ -342,6 +459,18 @@ export function ResearchLab({ presets, mode, initialStrategyId, initialPoolId, o
       <Link className={linkStyle} href="/synthetic"><HugeiconsIcon icon={ChartLineIcon} size={17} aria-hidden />Synthetic Market Lab</Link>
     </footer>
   </div>;
+}
+
+function AssetIdentity({ candidate }: { candidate: AssetCandidate }): ReactElement {
+  return <>
+    <p>{candidate.name} ({candidate.symbol.toUpperCase()}) · CoinGecko asset reference price · USD</p>
+    <details className="text-sm text-muted"><summary>Asset identity</summary><dl className="workflow-facts break-all">
+      <div><dt>CoinGecko id</dt><dd>{candidate.coinId}</dd></div>
+      <div><dt>Instrument</dt><dd>{candidate.instrumentId}</dd></div>
+      <div><dt>Market-cap rank</dt><dd>{candidate.rank !== null ? candidate.rank : "Unavailable"}</dd></div>
+      <div><dt>Series</dt><dd>Aggregated reference OHLC. Volume unavailable, not a venue quote.</dd></div>
+    </dl></details>
+  </>;
 }
 
 function PoolIdentity({ pool, poolId }: { pool: MarketCandidate; poolId: string }): ReactElement {

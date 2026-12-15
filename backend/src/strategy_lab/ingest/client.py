@@ -57,7 +57,7 @@ MAX_PAGES_PER_REQUEST = 200
 MAX_RANGE_SECONDS = 6 * 30 * 86_400  # the API caps a single range at six months
 MAX_RESPONSE_BYTES = 12 * 1024 * 1024
 _ROUTE = re.compile(
-    r"/coins/(?:markets|list|[a-z0-9-]{1,128}/ohlc/range)|/onchain/search/pools|"
+    r"/coins/(?:markets|list|[a-z0-9-]{1,128}/ohlc/range)|/search|/onchain/search/pools|"
     r"/onchain/networks/solana/(?:dexes|trending_pools|new_pools|"
     r"pools(?:/[A-Za-z0-9_-]{1,128}(?:/ohlcv/(?:day|hour|minute))?)?)"
 )
@@ -454,6 +454,58 @@ class CoinGeckoClient:
                 raise CoinGeckoError("Duplicate coin identity")
             seen.add(row["id"])
             rows.append(row)
+        return rows
+
+    async def fetch_coin_search(self, query: str) -> list[dict[str, object]]:
+        """Resolve a name or symbol to coin identities. Discovery only.
+
+        A search hit proves identity, never that historical OHLC exists for a
+        requested range. That check happens when history loads.
+        """
+        text = query.strip()
+        if not 1 <= len(text) <= 100 or not all(c.isprintable() or c == " " for c in text):
+            raise ValueError("Coin search needs 1 to 100 printable characters")
+        path = "/search"
+        params: dict[str, QueryValue] = {"query": text}
+        payload = await self._request_payload(
+            path,
+            params,
+            RawStore.key_of(path, params),
+            label="coin search",
+            cache_max_age=300,
+        )
+        if not isinstance(payload, dict) or not isinstance(payload.get("coins"), list):
+            raise CoinGeckoError("Unexpected coin search response")
+        rows: list[dict[str, object]] = []
+        seen: set[str] = set()
+        for item in payload["coins"]:
+            if not isinstance(item, dict):
+                raise CoinGeckoError("Invalid coin search entry")
+            coin_id, symbol, name = (item.get(key) for key in ("id", "symbol", "name"))
+            rank = item.get("market_cap_rank")
+            if not all(
+                isinstance(value, str) and 0 < len(value) <= 300
+                for value in (coin_id, symbol, name)
+            ):
+                raise CoinGeckoError("Invalid coin search identity")
+            assert isinstance(coin_id, str) and isinstance(symbol, str) and isinstance(name, str)
+            if (
+                re.fullmatch(r"[a-z0-9][a-z0-9-]{0,127}", coin_id) is None
+                or coin_id in seen
+                or (rank is not None and (type(rank) is not int or rank < 1))
+            ):
+                raise CoinGeckoError("Invalid coin search identity")
+            seen.add(coin_id)
+            rows.append(
+                {
+                    "id": coin_id,
+                    "symbol": "".join(c for c in symbol if c.isprintable()),
+                    "name": "".join(c for c in name if c.isprintable()),
+                    "market_cap_rank": rank,
+                }
+            )
+            if len(rows) >= 50:
+                break
         return rows
 
     async def fetch_coin_ohlc(

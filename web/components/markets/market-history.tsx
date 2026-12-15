@@ -3,6 +3,7 @@
 import { ChartCandlestickIcon, InformationCircleIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { TokenIcon } from "@/components/ui/token-icon";
@@ -21,6 +22,11 @@ export function InstrumentChart({ asset }: { asset: MarketAsset }): React.JSX.El
       </div>
       {asset.kind === "crypto" ? <fieldset className="flex gap-1 rounded-input border border-line-strong p-1"><legend className="sr-only">Chart interval</legend>{(["1h", "1d"] as const).map((value) => <label key={value} className="relative flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md px-2 text-xs font-medium has-[:checked]:bg-accent has-[:checked]:text-accent-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent"><input type="radio" name="market-interval" value={value} checked={timeframe === value} onChange={() => setTimeframe(value)} className="sr-only" />{value === "1d" ? "D" : value}</label>)}</fieldset> : <label className="flex items-center gap-2 text-xs text-muted">Interval<select className="market-control" value={timeframe} onChange={(event) => setTimeframe(event.target.value as MarketTimeframe)}>{["1m", "5m", "15m", "30m", "1h", "4h"].map((value) => <option key={value} value={value}>{value}</option>)}</select></label>}
     </div>
+    {asset.kind === "crypto" ? <p className="px-3 pt-2 text-sm sm:px-4">
+      <Link className="inline-flex min-h-11 items-center text-accent underline underline-offset-4" href={`/lab?pool=${encodeURIComponent(`coin:${asset.provider_asset_id}`)}&timeframe=${timeframe}`}>
+        Test {asset.symbol.toUpperCase()} in Strategy Lab
+      </Link>
+    </p> : null}
     <CandleWindow key={`${asset.id}:${timeframe}`} asset={asset} timeframe={timeframe} />
   </section>;
 }

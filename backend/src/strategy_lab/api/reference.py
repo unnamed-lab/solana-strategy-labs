@@ -23,7 +23,13 @@ from strategy_lab.api.errors import ApiError
 from strategy_lab.engine.loop import ENGINE_VERSION
 from strategy_lab.engine.manifest import risk_config_document
 from strategy_lab.ingest.cache import CandleCache
-from strategy_lab.ingest.datasets import DatasetWindow, describe_dataset, month_window
+from strategy_lab.ingest.datasets import (
+    DatasetWindow,
+    coin_id_of,
+    describe_asset_dataset,
+    describe_dataset,
+    month_window,
+)
 from strategy_lab.ingest.history import (
     CHART_TIMEFRAMES,
     CLOSE_GRACE_SECONDS,
@@ -40,6 +46,7 @@ from strategy_lab.ingest.universes import (
     split_by_activity,
     universe_document,
 )
+from strategy_lab.markets.store import MarketStore
 from strategy_lab.risk.config import MarketMode, RiskConfig
 from strategy_lab.store import connect
 from strategy_lab.strategy.registry import get as get_indicator
@@ -431,9 +438,23 @@ def get_dataset(
             or window.end - window.start > settings.backtest_max_candles * tf.seconds
         ):
             raise ValueError("Choose a shorter interval for this hosted preview")
-        description, bars = describe_dataset(
-            connection, _bare_pool_id(pool_id), tf, window, now=int(time.time())
-        )
+        coin_id = coin_id_of(pool_id)
+        if coin_id is not None:
+            market_store = MarketStore(connection)
+            asset = (
+                market_store.asset(f"coingecko:crypto:{coin_id}")
+                if market_store.available()
+                else None
+            )
+            if asset is None:
+                raise ValueError(f"Unknown asset instrument {pool_id}")
+            description, bars = describe_asset_dataset(
+                connection, asset, tf, window, now=int(time.time())
+            )
+        else:
+            description, bars = describe_dataset(
+                connection, _bare_pool_id(pool_id), tf, window, now=int(time.time())
+            )
     except ValueError as exc:
         raise ApiError(422, "invalid_dataset", str(exc)) from exc
     outputs = []
