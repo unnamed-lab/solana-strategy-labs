@@ -4,6 +4,10 @@ Test a rule-based Solana spot setup against cached pool candles. Inspect what
 filled, what costs changed and what remained unsold before revising the rules.
 **Historical simulation only.** No live orders. No wallet required for this path.
 
+![Strategy Lab workspace](docs/submission/graphics/02-strategy-lab.png)
+
+![Strategy testing view](docs/submission/graphics/04-strategy-testing.png)
+
 ## Run locally
 
 Use Python 3.12+, current Node LTS and pnpm 12.11.2. From the repository root:
@@ -89,4 +93,5 @@ Use the original build to reproduce older methodology. `pnpm test` runs offline
 backend tests; `pnpm --dir web test` runs Vitest; `pnpm check` is the combined gate.
 
 Data by [CoinGecko](https://www.coingecko.com). Simulation only, not financial
-advice. Built during the December 2026 hackathon. Licence pending.
+advice. Built from 1 December 2026 for the Superteam x CoinGecko Long Tail
+hackathon (branch `feat/coingecko-universe` from `970116c`). Licence pending.

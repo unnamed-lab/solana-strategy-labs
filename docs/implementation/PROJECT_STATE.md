@@ -1,6 +1,6 @@
 # Strategy Lab: current state
 
-**Last verified update:** 2026-12-14 · [Ledger](TASK_LEDGER.md) · [Session log](SESSION_LOG.md)
+**Last verified update:** 2026-12-15 · [Ledger](TASK_LEDGER.md) · [Session log](SESSION_LOG.md)
 
 ## Status and branch
 
@@ -12,13 +12,13 @@ Simulation-only historical research. **Release on hold.** Local branch `feat/coi
 - **Last completed:** FIN-04 after ENG-001 (`970371e`). New CPMM stress reports scale both base and impact: the fixed $500 example now costs 105 then 210 bps. Legacy reproduction keeps the original method. See the log for Git versus local pricing paths.
 - **Latest slice:** DATA-003 market discovery and mint-bound history, IMPLEMENTED and uncommitted. Cache search now separates a hidden cache hit from a filtered one, discovery is a separate authenticated bounded call, a selected pool binds both mints, and history with gaps or flags is refused rather than shortened. Both owner-supplied Tesla and SpaceX strings are token mints, not pools. A loopback-blocked browser pass covered six widths and reached review for the SpaceX xStock Orca pool, whose 2,184 verified hourly candles span the exact requested window; no live provider answer and no executed backtest were made.
 - **Latest completed slice:** PAPER-001 forward journal (M1), verified locally and committed on this branch. Frozen saved-strategy snapshots, owner-scoped idempotent starts and controls, append-only keyed events, guarded SQLite/PostgreSQL rollback, v4 import including older nullable-column layouts, and a populated forward-session restore rehearsed on disposable PostgreSQL 17. No supported public paper session: processing, API and UI remain M2 to M7.
-- **Latest QA slice:** the rollback lock and recursive-trigger fixes, Universe-to-Lab handoff without the duplicate hard block, Access status refresh on focus and UTC midnight, the 820px hidden-header overflow fix, and the imported-strategy browser journey now pass on the production build. The full 47-case browser suite has not been rerun.
+- **Latest QA slice:** the rollback lock and recursive-trigger fixes, Universe-to-Lab handoff without the duplicate hard block, Access status refresh on focus and UTC midnight, the 820px hidden-header overflow fix, and the imported-strategy browser journey now pass on the production build. The full 47-case browser suite was rerun clean on 2026-12-15 (47 passed); see docs/qa/development-readiness-report.md.
 
 ## Blockers and known checks
 
 - `pnpm check` passed in full on 14 Dec: Ruff lint/format (213 files), strict mypy (206 sources), 1,924 backend tests, secret and boundary scans clean, web TypeScript/ESLint/Vitest (1,073 passed, 8 skipped) and the Next.js production build. The run started before the final fill-scope and correction fixes; those were verified by the focused suites (184, then 77 on the affected files) and both PostgreSQL drills, so no fresh 35-minute rerun was spent. A fresh full rerun after the rollback/replace and browser fixes also passed (1,926 backend tests, 1,074 web tests passed with 8 skipped, production build). Browser regression suite (QA-002, full run) and hosted checks remain separate.
 - DATA-003 is cache and refusal evidence only: a real CoinGecko discovery answer, and any Tesla or SpaceX run, still need an approved provider call. Both markets are illiquid and the Tesla pool covers one month with 188 gaps and 108 flagged candles.
-- The 12 previously failing SQLite browser cases now pass in a targeted production-build rerun (full Chromium, isolated cache-only sandbox); the full 47-case suite has not been rerun. Hosted access, TLS, restore, ingress and approved feed budget are outstanding. No public cutover.
+- The 12 previously failing SQLite browser cases now pass in a targeted production-build rerun (full Chromium, isolated cache-only sandbox); the full 47-case suite passed clean on 2026-12-15. Hosted access, TLS, restore, ingress and approved feed budget are outstanding. No public cutover.
 - Prior work has mixed ownership and is not a reproducible Git snapshot (ENG-002). Keep release and clean-checkout evidence separate from working-tree checks.
 
 ## Decisions and defects
@@ -27,7 +27,7 @@ Open: forward feed and worker lifetime on immutable hosted history, legacy owner
 
 ## Exact next action
 
-Start PAPER-002 (M2 forward processing) only behind its admission and feed gates; keep the public paper router off. Rerun the full QA-002 browser suite on a stable snapshot before any release decision; hosted DEPLOY-001 gates remain blocked.
+Start PAPER-002 (M2 forward processing) only behind its admission and feed gates; keep the public paper router off. QA-002 full suite reran clean on 2026-12-15; hosted DEPLOY-001 gates (deploy with seeded cache, mainnet anchor, video) remain blocked and are next.
 
 ## References
 

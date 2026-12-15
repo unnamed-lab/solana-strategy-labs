@@ -54,6 +54,6 @@ Use `BACKLOG`, `READY`, `IN_PROGRESS`, `BLOCKED`, `IMPLEMENTED`, `VERIFIED`, `DE
 - [x] Verify and commit ENG-001 by explicit paths.
 - [x] FIN-04: demonstrate failures with numeric oracles, implement scaling and provenance, check local and isolated versions.
 - [x] PAPER-001: reproduce the SQLite failures, protect both normal and reopened connections, verify transactional rollback and review the isolated changes.
-- [x] QA-002: full 47-case browser audit passed in the isolated sandbox; remaining flakes passed on isolated reruns.
+- [x] QA-002: full 47-case browser audit passed in the isolated sandbox; remaining flakes passed on isolated reruns. 2026-12-15 audit reran the full suite in production mode: 47 passed clean (8.8m) after spec corrections for the Paper-trade status label and Universe chart auto-paging; see docs/qa/development-readiness-report.md.
 - [x] QA-001: repeat combined checks and reconcile results with the browser report.
 - [x] Record checks, reviews, commit IDs, outstanding failures and next action. M2-M5, wallet/anchoring and QA-002 committed and pushed (932f08c, f74f439, 761938f, d63ca16, 109bb9e); final-tree `pnpm check` passed (1,950 backend, 1,080 web, build). Next: M7 staging decisions (hosting, approved feed, operator market) gate any public paper release; ENG-002 clean-export recovery remains blocked.
