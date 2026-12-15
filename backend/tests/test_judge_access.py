@@ -98,6 +98,27 @@ def test_judge_can_save_and_list_strategies(api_client: TestClient, gated: Setti
     assert any(row["id"] == created.json()["strategy"]["id"] for row in listed)
 
 
+def test_wallet_session_wins_over_leftover_judge_cookie(
+    api_client: TestClient, gated: Settings
+) -> None:
+    # given: judge unlocked first, then wallet sign-in on the same client
+    from helpers import signed_in_client
+
+    api_client.post("/api/auth/judge-access", json={"code": CODE})
+    signed_in_client(api_client)
+    headers = unlock(api_client)
+    # when
+    created = api_client.post(
+        "/api/strategies",
+        json={"document": json.loads(simple_strategy().canonical())},
+        headers=headers,
+    )
+    listed = api_client.get("/api/strategies").json()["strategies"]
+    # then: the session CSRF belongs to the wallet identity, not the judge one
+    assert created.status_code == 200, created.text
+    assert any(row["id"] == created.json()["strategy"]["id"] for row in listed)
+
+
 def test_judge_run_creation_passes_auth(api_client: TestClient, gated: Settings) -> None:
     # given
     api_client.post("/api/auth/judge-access", json={"code": CODE})

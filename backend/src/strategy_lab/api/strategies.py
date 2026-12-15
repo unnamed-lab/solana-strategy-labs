@@ -171,19 +171,21 @@ def strategy_session(
     """Return a CSRF token and establish an isolated anonymous draft identity."""
     _trusted_request(request, settings.web_origin)
     now = _now()
-    if judge_identity(request, settings) is not None:
-        csrf = judge_csrf(settings, request.cookies.get(JUDGE_COOKIE_NAME, ""))
-        if csrf is not None:
-            return {"csrf_token": csrf}
     auth_token = request.cookies.get(COOKIE_NAME)
     account = AuthStore(connection).session(auth_token or "", now=now)
     if account is not None and auth_token:
+        # Wallet identity wins over a leftover judge cookie: run creation and
+        # the mutation guard resolve wallet first, so the CSRF must too.
         csrf_token = csrf_token_for_session(auth_token)
         connection.execute(
             "UPDATE auth_sessions SET csrf_hash = ? WHERE token_hash = ? AND expires_at > ?",
             (token_hash(csrf_token), token_hash(auth_token), now),
         )
         return {"csrf_token": csrf_token}
+    if judge_identity(request, settings) is not None:
+        csrf = judge_csrf(settings, request.cookies.get(JUDGE_COOKIE_NAME, ""))
+        if csrf is not None:
+            return {"csrf_token": csrf}
 
     guest_token, csrf_token, expires_at, created = GuestSession(connection).get_or_create(
         request.cookies.get(GUEST_COOKIE_NAME), now=now
