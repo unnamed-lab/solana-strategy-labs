@@ -533,7 +533,12 @@ function ReplayChartSurface({ data, index, cursor: rawCursor, initialBars, reduc
   const selectedIndex = selected?.candleIndex ?? selectedEvent?.candleIndex ?? count - 1;
   const shown = index.candles[selectedIndex];
   const history = useMemo(() => projectTradeHistory(index, cursor, hiddenMarkers, tradeView), [index, cursor, hiddenMarkers, tradeView]);
-  const annotations = labels?.history === history ? labels.items : [];
+  // Keep the previous frame's callouts mounted across a cursor advance:
+  // history is a fresh object every advance, so gating on its identity
+  // unmounted every trade label for one painted frame per advance (blink).
+  // Effects repaint labels from the new history right after this render,
+  // exactly like the candles themselves.
+  const annotations = labels?.items ?? [];
   const candleEvents = shown === undefined ? [] : history.markers
     .filter((marker) => marker.time === shown.candle.ts);
   const label = replayChartLabel(data.descriptor.pools.find((pool) => pool.pool_id === index.poolId)?.label ?? index.poolId);
@@ -999,7 +1004,7 @@ function ReplayChartSurface({ data, index, cursor: rawCursor, initialBars, reduc
             })} />
           </div>;
         })}
-        {paths && paths.history === history ? <svg aria-hidden className="pointer-events-none absolute left-0 top-0 z-[8] overflow-hidden" width={paths.width} height={paths.height}>
+        {paths ? <svg aria-hidden className="pointer-events-none absolute left-0 top-0 z-[8] overflow-hidden" width={paths.width} height={paths.height}>
           {paths.lines.map(line => <path key={line.id} data-testid="trade-path" data-kind={line.kind} data-position={line.position} d={line.path} stroke={line.colour} fill="none"
             strokeWidth={line.kind === "fill" ? 2.5 : 1.5} strokeDasharray={line.kind === "target" ? "8 3" : line.kind === "stop" ? "4 2" : line.kind === "trailing" ? "2 2" : undefined} />)}
           {paths.regions.map(r => <rect key={r.id} x={r.x} width={r.width} height={paths.height} fill={r.colour} opacity="0.08" />)}

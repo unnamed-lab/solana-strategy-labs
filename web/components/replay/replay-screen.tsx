@@ -75,7 +75,10 @@ export function ReplayScreen({ data, onAction = (action) => action() }: { data: 
 
   function togglePlayback(): void {
     if (state.status === "playing") playback.pause();
-    else onAction(() => complete ? playback.restart() : playback.play());
+    // "Play again" must actually play: restart alone leaves the replay paused
+    // at frame 0, which reads as a failed play press.
+    else if (complete) onAction(() => { playback.restart(); playback.play(); });
+    else onAction(() => playback.play());
   }
 
   const chart = <ReplayChart data={data} cursor={state.cursor} poolId={poolId}
