@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Wallet01Icon } from "@hugeicons/core-free-icons";
@@ -22,21 +22,24 @@ import {
 export function WalletAccess({ collapsed = false }: { collapsed?: boolean }) {
   const [access, setAccess] = useState<Access | null>(null);
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    let cancelled = false;
+  const load = useCallback(() => {
     fetchAccess()
       .then((value) => {
-        if (!cancelled) setAccess(value);
+        setAccess(value);
+        setError("");
       })
       .catch(() => {
-        if (!cancelled) setError("Account service unavailable.");
-      });
-    return () => {
-      cancelled = true;
-    };
+        setError("Account service unavailable. Guest research still works.");
+      })
+      .finally(() => setChecking(false));
   }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
 
   async function changeSession(): Promise<void> {
     setBusy(true);
@@ -67,22 +70,30 @@ export function WalletAccess({ collapsed = false }: { collapsed?: boolean }) {
   }
 
   const signedIn = Boolean(access?.address);
+  const unavailable = access === null && Boolean(error);
   const short = access?.address ? `${access.address.slice(0, 4)}…${access.address.slice(-4)}` : null;
-  const label = busy
-    ? signedIn
-      ? "Signing out…"
-      : "Check your wallet…"
-    : signedIn
-      ? `Sign out (${short})`
-      : "Sign in";
+  const label = checking
+    ? "Checking…"
+    : unavailable
+      ? "Retry account check"
+      : busy
+        ? signedIn
+          ? "Signing out…"
+          : "Check your wallet…"
+        : signedIn
+          ? `Sign out (${short})`
+          : "Sign in";
 
   return (
     <div className="w-full">
       <button
         type="button"
-        onClick={changeSession}
-        disabled={busy || access === null}
-        aria-label={signedIn ? `Sign out of ${access?.address}` : "Sign in with Solana"}
+        onClick={() => {
+          if (unavailable) { setChecking(true); load(); }
+          else void changeSession();
+        }}
+        disabled={busy || checking || (access === null && !error)}
+        aria-label={signedIn ? `Sign out of ${access?.address}` : unavailable ? "Retry account check" : "Sign in with Solana"}
         className={[
           "flex min-h-11 w-full items-center rounded-input border border-line bg-surface text-sm text-muted transition-colors hover:text-ink disabled:opacity-60",
           collapsed ? "justify-center px-0" : "justify-between px-3",

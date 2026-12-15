@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Access } from "@/lib/contract/api";
 import {
@@ -16,21 +16,24 @@ import { TextLink } from "./primitives";
 export function ResearchAccess(): React.JSX.Element {
   const [access, setAccess] = useState<Access | null>(null);
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(true);
   const [error, setError] = useState("");
+  const sequence = useRef(0);
+  const load = useCallback((announceError: boolean) => {
+    const current = ++sequence.current;
+    fetchAccess().then(value => {
+      if (current !== sequence.current) return;
+      setAccess(value);
+      setError("");
+    }).catch(() => {
+      if (current === sequence.current && announceError) {
+        setError("Account sign-in is temporarily unavailable. Guest research works without an account; saved strategies and judge limits need the account service.");
+      }
+    }).finally(() => {
+      if (current === sequence.current) setChecking(false);
+    });
+  }, []);
   useEffect(() => {
-    let sequence = 0;
-    const load = (announceError: boolean) => {
-      const current = ++sequence;
-      fetchAccess().then(value => {
-        if (current !== sequence) return;
-        setAccess(value);
-        setError("");
-      }).catch(() => {
-        if (current === sequence && announceError) {
-          setError("Account service unavailable. Reload this page to retry.");
-        }
-      });
-    };
     const refresh = () => { if (document.visibilityState === "visible") load(false); };
     load(true);
     window.addEventListener("focus", refresh);
@@ -39,12 +42,12 @@ export function ResearchAccess(): React.JSX.Element {
     midnight.setUTCHours(24, 0, 0, 100);
     const rollover = window.setTimeout(() => load(false), Math.max(0, midnight.getTime() - Date.now()));
     return () => {
-      sequence += 1;
+      sequence.current += 1;
       window.clearTimeout(rollover);
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, []);
+  }, [load]);
 
   async function changeSession(): Promise<void> {
     setBusy(true);
@@ -75,11 +78,15 @@ export function ResearchAccess(): React.JSX.Element {
     <p role="status">{access?.address ? <>
       {access.tier === "judge" ? "Judge" : "Free"} access for {access.address.slice(0, 4)}…{access.address.slice(-4)}.
       {` ${access.used} of ${access.daily} backtests used today. Up to ${access.max_candles} candles per run. Limits reset at midnight UTC.`}
-    </> : access ? "Sign in to save strategies and run backtests. Your wallet signs a login message only. No transaction or fee is involved." : error ? null : "Checking your access…"}</p>
+    </> : access ? "Sign in to save strategies and run backtests. Your wallet signs a login message only. No transaction or fee is involved." : error ? "You can continue as a guest while sign-in is unavailable. Saved strategies and daily judge limits return when the account service responds." : "Checking your access…"}</p>
     {access && <button type="button" className="m-button m-secondary" disabled={busy} onClick={changeSession}>
       {busy ? (access.address ? "Signing out…" : "Check your wallet…") : access.address ? "Sign out" : "Sign in with Solana"}
     </button>}
+    {!access && error && <button type="button" className="m-button m-secondary" disabled={checking} onClick={() => { setChecking(true); load(true); }}>
+      {checking ? "Checking your account…" : "Retry account check"}
+    </button>}
     {error && <p role="alert">{error}</p>}
+    {!access && error && <p><TextLink href="/lab">Continue as guest in the Strategy Lab</TextLink></p>}
     {access?.sample && <p><TextLink href={`/runs/${access.sample}/research`}>Inspect the saved example</TextLink></p>}
   </>;
 }
