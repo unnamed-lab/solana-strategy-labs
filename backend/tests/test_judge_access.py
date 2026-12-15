@@ -69,6 +69,35 @@ def test_restricted_without_code_requires_wallet_sign_in(
     assert settings.backtest_free_daily < settings.backtest_judge_daily
 
 
+def test_judge_list_rows_include_all_owners(connection) -> None:
+    # given two stored runs owned by different identities
+    from helpers import simple_strategy, trending_bars
+    from strategy_lab.engine.runner import single_pool_run
+    from strategy_lab.engine.runstore import RunStore
+
+    judge_run = single_pool_run(
+        strategy=simple_strategy(),
+        pool_id="judge-pool",
+        candles=trending_bars(),
+        store=RunStore(connection),
+        owner="judge:shared",
+    )
+    wallet_run = single_pool_run(
+        strategy=simple_strategy(),
+        pool_id="wallet-pool",
+        candles=trending_bars(),
+        store=RunStore(connection),
+        owner="wallet:SomeAddress1111111111111111111111111111",
+    )
+    store = RunStore(connection)
+    # when
+    all_rows = store.list_rows(include_all=True, include_unowned=False)
+    own_rows = store.list_rows(owner_filter="judge:shared", include_unowned=False)
+    # then
+    assert {row.run_id for row in all_rows} == {judge_run.run_id, wallet_run.run_id}
+    assert [row.run_id for row in own_rows] == [judge_run.run_id]
+
+
 def test_judge_can_read_a_seeded_run_anonymously_denied(
     api_client: TestClient, gated: Settings, seeded_run: str
 ) -> None:

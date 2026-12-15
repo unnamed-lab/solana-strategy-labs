@@ -292,6 +292,7 @@ class RunStore:
         owner_filter: str | None = None,
         public_run_ids: Sequence[str] = (),
         include_unowned: bool = True,
+        include_all: bool = False,
     ) -> list[RunRow]:
         """Newest first, with just the numbers a run summary shows."""
         rows = self._db.execute(
@@ -317,12 +318,19 @@ class RunStore:
                     LIMIT 1
                 ) AS anchor_signature
             FROM runs r
-            WHERE (? = 1 AND r.owner IS NULL) OR r.owner = ?
+            WHERE (? = 1) OR (? = 1 AND r.owner IS NULL) OR r.owner = ?
                 OR r.id IN (SELECT value FROM json_each(?))
             ORDER BY r.started_at DESC, r.id
             LIMIT ? OFFSET ?
             """,
-            (int(include_unowned), owner_filter, json.dumps(list(public_run_ids)), limit, offset),
+            (
+                int(include_all),
+                int(include_unowned),
+                owner_filter,
+                json.dumps(list(public_run_ids)),
+                limit,
+                offset,
+            ),
         ).fetchall()
         return [
             RunRow(

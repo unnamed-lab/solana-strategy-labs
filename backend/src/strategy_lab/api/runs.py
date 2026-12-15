@@ -479,7 +479,8 @@ def list_runs(
         offset=offset,
         owner_filter=None if judge else (identity.owner if identity else None),
         public_run_ids=settings.replay_public_run_ids,
-        include_unowned=not settings.restricted or judge,
+        include_unowned=not settings.restricted,
+        include_all=judge,
     )
     by_pools = cache.universe_id_by_pool_set()
     summaries = []
