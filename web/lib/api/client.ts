@@ -384,6 +384,9 @@ export async function createRun(
       method: "POST",
       body: JSON.stringify(request),
       headers,
+      // Bounded runs execute in a child process; the hosted free instance
+      // needs longer than the default read timeout to spawn and finish.
+      signal: AbortSignal.timeout(55_000),
     });
   }
   // Fixtures mode cannot execute an arbitrary strategy. It returns the closest

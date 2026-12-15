@@ -69,7 +69,7 @@ class Settings(BaseSettings):
     backtest_max_days: int = Field(default=90, ge=1, le=366)
     backtest_max_candles: int = Field(default=1000, ge=60, le=3000)
     backtest_max_work: int = Field(default=50000, ge=60, le=300000)
-    backtest_timeout_seconds: int = Field(default=25, ge=1, le=90)
+    backtest_timeout_seconds: int = Field(default=50, ge=1, le=90)
     endpoint_limits: dict[str, int] = Field(default_factory=dict)
     trusted_proxies: tuple[str, ...] = ()
     # Operator-supplied verified spot market for forward paper starts, as a

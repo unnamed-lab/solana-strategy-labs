@@ -67,7 +67,7 @@ services:
       - key: BACKTEST_MAX_WORK
         value: "50000"
       - key: BACKTEST_TIMEOUT_SECONDS
-        value: "25"
+        value: "50"
       - key: ENDPOINT_LIMITS
         value: '{"ALL":300,"POST /api/runs":6}'
       - key: REPLAY_PUBLIC_RUN_IDS
