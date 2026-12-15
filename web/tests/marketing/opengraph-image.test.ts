@@ -24,6 +24,21 @@ describe("open graph image", () => {
     expect(readFileSync(path.join(appDir, "opengraph-image.png")).equals(readFileSync(path.join(appDir, "twitter-image.png")))).toBe(true);
   });
 
+  it("leaves image URLs to the Next file conventions", () => {
+    // #given the hosted deployment 404s plain hardcoded image paths, metadata
+    // surfaces must not carry explicit image URLs; Next generates the hashed
+    // opengraph-image and twitter-image URLs at build time instead
+    const metadata = readFileSync(path.join(__dirname, "../../lib/marketing/metadata.ts"), "utf8");
+    const layout = readFileSync(path.join(__dirname, "../../app/layout.tsx"), "utf8");
+
+    // #then neither surface mentions a card image path
+    expect(metadata).not.toContain("og-card.png");
+    expect(metadata).not.toContain("opengraph-image.png");
+    expect(metadata).not.toContain("twitter-image.png");
+    expect(layout).not.toContain("og-card.png");
+    expect(layout).not.toContain("openGraph");
+  });
+
   it("carries alt text with no URL on the image", () => {
     // #given the alt text files beside the images
     const ogAlt = readFileSync(path.join(appDir, "opengraph-image.alt.txt"), "utf8");

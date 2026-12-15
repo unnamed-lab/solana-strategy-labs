@@ -15,22 +15,18 @@ export function siteOrigin(): URL | null {
   return new URL(OriginSchema.parse(value));
 }
 
-const CARD_ALT =
-  "Strategy Labs. Pip, the lime pod mascot, waves beside the words: Test your strategy before you risk capital. Simulation only, no live orders. Market data by CoinGecko.";
-
 export function marketingMetadata(title: string, description: string, pathname: string): Metadata {
   const origin = siteOrigin();
-  // Explicit images: a page-level openGraph without images drops the root
-  // opengraph-image file, which left inner marketing pages imageless.
-  const ogImage = { url: "/opengraph-image.png", width: 1200, height: 630, alt: CARD_ALT };
-  const twitterImage = { url: "/twitter-image.png", width: 1200, height: 630, alt: CARD_ALT };
+  // No explicit image URLs: Next generates the hashed opengraph-image and
+  // twitter-image file-route URLs at build time, and the hosted deployment
+  // 404s the plain paths a hardcoded URL would point at.
   return {
     title: { absolute: `${title} | Strategy Labs` },
     description,
     ...(origin ? { metadataBase: origin, alternates: { canonical: new URL(pathname, origin).href } } : {}),
-    openGraph: { title: `${title} | Strategy Labs`, description, type: "website", siteName: "Strategy Labs", locale: "en_GB", images: [ogImage],
+    openGraph: { title: `${title} | Strategy Labs`, description, type: "website", siteName: "Strategy Labs", locale: "en_GB",
       ...(origin ? { url: new URL(pathname, origin).href } : {}) },
-    twitter: { card: "summary_large_image", title: `${title} | Strategy Labs`, description, images: [twitterImage] },
+    twitter: { card: "summary_large_image", title: `${title} | Strategy Labs`, description },
     robots: { index: true, follow: true },
     other: { "page-type": "software", "site-kind": "software" },
   };
