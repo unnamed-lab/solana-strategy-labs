@@ -34,8 +34,10 @@ EXPOSE 8000
 VOLUME ["/data"]
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4).status == 200 else 1)"
+    CMD python -c "import os,urllib.request,sys; port=os.environ.get('PORT','8000'); sys.exit(0 if urllib.request.urlopen(f'http://127.0.0.1:{port}/api/health', timeout=4).status == 200 else 1)"
 
 # One worker process on purpose: the rate limiter is per process and SQLite has a
 # single writer, so a second uvicorn worker would double every limit.
-CMD ["python", "-m", "uvicorn", "strategy_lab.api.app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-proxy-headers", "--limit-concurrency", "24"]
+# Shell form so hosts that inject $PORT (Render) are honoured; local Docker
+# and Compose set no PORT and keep the historical 8000.
+CMD python -m uvicorn strategy_lab.api.app:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1 --no-proxy-headers --limit-concurrency 24

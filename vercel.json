@@ -3,29 +3,10 @@
   "services": {
     "web": {
       "root": "web",
-      "framework": "nextjs",
-      "bindings": [
-        {
-          "type": "service",
-          "service": "backend",
-          "format": "url",
-          "env": "BACKEND_URL"
-        }
-      ]
-    },
-    "backend": {
-      "root": "backend",
-      "framework": "fastapi",
-      "entrypoint": "server:app"
+      "framework": "nextjs"
     }
   },
   "rewrites": [
-    {
-      "source": "/api/health",
-      "destination": {
-        "service": "backend"
-      }
-    },
     {
       "source": "/(.*)",
       "destination": {
