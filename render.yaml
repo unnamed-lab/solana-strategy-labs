@@ -51,7 +51,7 @@ services:
         value: https://api.devnet.solana.com
       # Admission and pool tuning at the documented staging defaults.
       - key: DB_POOL_SIZE
-        value: "4"
+        value: "8"
       - key: BACKTEST_FREE_DAILY
         value: "3"
       - key: BACKTEST_JUDGE_DAILY

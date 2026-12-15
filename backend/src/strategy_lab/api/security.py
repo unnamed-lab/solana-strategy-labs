@@ -14,6 +14,7 @@ content policy is `default-src 'none'`, and framing is denied outright.
 from __future__ import annotations
 
 import hashlib
+import logging
 import sqlite3
 import time
 from collections import defaultdict, deque
@@ -30,6 +31,8 @@ from strategy_lab.api.errors import error_body
 from strategy_lab.api.run_access import run_identity
 from strategy_lab.config import Settings, get_settings
 from strategy_lab.store import connect
+
+log = logging.getLogger(__name__)
 
 __all__ = [
     "LIMITS",
@@ -231,13 +234,22 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 retry = await run_in_threadpool(
                     shared_limit, request, settings, now=int(time.time())
                 )
-                if retry:
-                    return _too_many(retry)
-                return await call_next(request)
             except sqlite3.Error:
-                return JSONResponse(
-                    error_body("storage_unavailable", "Storage unavailable. Retry shortly."), 503
-                )
+                # One fresh attempt: pool waits and lock queues are transient,
+                # and a silent 503 here reads as a broken product.
+                try:
+                    retry = await run_in_threadpool(
+                        shared_limit, request, settings, now=int(time.time())
+                    )
+                except sqlite3.Error:
+                    log.exception("rate_limit.storage_failed path=%s", request.url.path)
+                    return JSONResponse(
+                        error_body("storage_unavailable", "Storage unavailable. Retry shortly."),
+                        503,
+                    )
+            if retry:
+                return _too_many(retry)
+            return await call_next(request)
         template, limit, window = _rule(request.method, request.url.path)
         peer = client_key(request, trust_proxy=False)
         identity = client_key(
