@@ -8,11 +8,11 @@ import { Button } from "@/components/ui/primitives";
 import { GUIDE_KEY, readPreference, usePreference } from "@/lib/prefs";
 
 const GUIDE = [
-  ["Welcome to Strategy Lab", "Choose a pool, try a strategy and inspect how it would have performed. No live orders are placed."],
-  ["Choose a market", "Select a pool with verified history. Each candle summarises one interval of trading. A current price alone cannot support a backtest."],
-  ["Choose a strategy", "Try a starter or build your own rules. Entry signals open positions. Exit signals, stops and targets close them."],
-  ["Validate history", "Choose a date range and check its candles. Indicators need enough earlier prices to calculate their first signal."],
-  ["Run a backtest", "Review the starting capital, risk and trading costs. Run backtest simulates your rules against the checked period."],
+  ["Welcome to Strategy Lab", "Choose a market, configure a strategy, validate its history and inspect the simulated result. No live orders are placed. Sign in with a wallet to save strategies and run backtests; judges can use the access code instead."],
+  ["Choose a market", "Pick a Solana pool (on-chain trades) or an asset reference price such as Bitcoin or Ethereum. They are different data: a pool is a trading venue, a reference price is an aggregated market series. Each candle summarises one interval; a current price alone cannot support a backtest."],
+  ["Choose and save a strategy", "Try a starter, build visual rules, or import a strategy JSON document in the builder and apply it. Valid is not the same as saved: use Save draft to persist the exact document before running. Entry signals open positions; exits, stops and targets close them."],
+  ["Validate history", "Choose a date range and check its candles against the setup. Indicators need enough earlier prices to calculate their first signal, and gaps or flagged candles block the run with a stated reason."],
+  ["Save, review and run", "Confirm the setup summary shows a selected market, a saved or starter strategy and validated history. Review starting capital, risk and trading costs, then run the backtest simulation."],
   ["Understand results", "Total return measures the change in capital. Maximum drawdown is the largest fall from a peak. Profit factor divides gross gains by gross losses. Check fees and each trade’s net outcome in the ledger."],
 ] as const;
 

@@ -4,12 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Access } from "@/lib/contract/api";
 import {
-  WalletServiceError,
   fetchAccess,
   injectedWallet,
   signInWithWallet,
   signOutWalletSession,
   submitJudgeAccess,
+  walletFailureMessage,
 } from "@/lib/auth/wallet";
 
 import { TextLink } from "./primitives";
@@ -57,12 +57,12 @@ export function ResearchAccess(): React.JSX.Element {
     setBusy(true);
     setError("");
     try {
-      if (access?.address) {
+      if (access?.address || access?.judge_active) {
         await signOutWalletSession();
       } else {
         const wallet = injectedWallet();
         if (!wallet) {
-          setError("No compatible wallet found. Open this page in a Solana wallet browser, or explore as a guest.");
+          setError("No compatible Solana wallet was found. Install a wallet such as Phantom or Solflare, unlock it, then retry. You can also explore as a guest.");
           return;
         }
         await signInWithWallet(wallet);
@@ -70,9 +70,8 @@ export function ResearchAccess(): React.JSX.Element {
       // Discard cached private pages when the browser changes identity.
       window.location.reload();
     } catch (failure) {
-      if (access?.address) setError("Sign-out was not confirmed. Retry before leaving this device.");
-      else if (failure instanceof WalletServiceError) setError("The account service could not confirm sign-in. Please retry shortly.");
-      else setError("Sign-in was not confirmed. Unlock your wallet and try again.");
+      if (access?.address || access?.judge_active) setError("Sign-out was not confirmed. Retry before leaving this device.");
+      else setError(walletFailureMessage(failure));
     } finally {
       setBusy(false);
     }
@@ -104,7 +103,7 @@ export function ResearchAccess(): React.JSX.Element {
       {` ${access.used} of ${access.daily} backtests used today. Up to ${access.max_candles} candles per run. Limits reset at midnight UTC.`}
     </> : access ? "Sign in to save strategies and run backtests. Your wallet signs a login message only. No transaction or fee is involved." : error ? "You can continue as a guest while sign-in is unavailable. Saved strategies and daily judge limits return when the account service responds." : "Checking your access…"}</p>
     {access && <button type="button" className="m-button m-secondary" disabled={busy} onClick={changeSession}>
-      {busy ? (access.address ? "Signing out…" : "Check your wallet…") : access.address ? "Sign out" : "Sign in with Solana"}
+      {busy ? (access.address || access.judge_active ? "Signing out…" : "Check your wallet…") : access.address ? "Sign out" : access.judge_active ? "Sign out of judge access" : "Connect wallet"}
     </button>}
     {access?.judge_gate && !access.judge_active && !access.address ? <form onSubmit={(event) => void unlockJudge(event)} className="mt-3 flex flex-wrap items-end gap-2">
       <label className="block text-sm"><span className="mb-1 block text-xs text-muted">Judge access code</span>

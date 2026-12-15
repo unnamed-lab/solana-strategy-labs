@@ -15,10 +15,13 @@ import type { RiskPreset, SavedStrategy } from "@/lib/contract";
 import { DatasetPreviewSchema, type DatasetPreview } from "@/lib/contract/dataset";
 import { ResearchPoolsSchema } from "@/lib/contract/research";
 import { formatUsd } from "@/lib/format";
+import { fetchAccess } from "@/lib/auth/wallet";
+import type { Access } from "@/lib/contract/api";
+import { SignInPanel } from "@/components/shell/sign-in-panel";
 import { findExperiment } from "@/lib/lab/cached-experiment";
 import type { MarketCandidate } from "@/lib/lab/discovery";
 import { loadHistory } from "@/lib/lab/history";
-import { datasetMatches, historyBlocker, mint, starterWindow, utc } from "@/lib/lab/readiness";
+import { datasetMatches, historyBlocker, mint, runBlockers, starterWindow, strategyStatusLabel, utc, type StrategyLifecycleState } from "@/lib/lab/readiness";
 import { researchRequest, STARTERS, starterConfig, type Starter } from "@/lib/lab/setup";
 import {
   assetCandidateFromCatalogue, assetCoverage, coinIdOfInstrument, isAssetInstrument,
@@ -73,6 +76,26 @@ export function ResearchLab({ presets, mode, initialStrategyId, initialPoolId, o
   const [result, setResult] = useState<LabRunResponse | null>(null);
   const submitting = useRef(false);
   const workspace = useRef<HTMLDivElement>(null);
+  const [access, setAccess] = useState<Access | null>(null);
+  const [accessError, setAccessError] = useState("");
+  const [accessChecking, setAccessChecking] = useState(mode === "live");
+  const loadAccess = (): void => {
+    if (mode !== "live") { setAccessChecking(false); return; }
+    setAccessChecking(true);
+    void fetchAccess()
+      .then(value => { setAccess(value); setAccessError(""); })
+      .catch(() => setAccessError("Account service unavailable. Sign-in is checked again when you run or save."))
+      .finally(() => setAccessChecking(false));
+  };
+  useEffect(() => {
+    if (mode !== "live") return;
+    let active = true;
+    void fetchAccess()
+      .then(value => { if (active) { setAccess(value); setAccessError(""); } })
+      .catch(() => { if (active) setAccessError("Account service unavailable. Sign-in is checked again when you run or save."); })
+      .finally(() => { if (active) setAccessChecking(false); });
+    return () => { active = false; };
+  }, [mode]);
 
   useEffect(() => {
     let active = true;
@@ -140,7 +163,19 @@ export function ResearchLab({ presets, mode, initialStrategyId, initialPoolId, o
     : !presets.length ? "Risk settings unavailable. Reload the workspace."
     : (starter ? null : strategyError) ?? blocker;
   const request = !issue && preview && config && strategy ? researchRequest(config, strategy, presets, selection, preview) : null;
-  const canRun = !!request && !running && stage === 3;
+  const signInRequired = mode === "live" && access?.sign_in_required === true;
+  const canRun = !!request && !running && stage === 3 && !signInRequired;
+  const strategyState: StrategyLifecycleState = saved ? "saved"
+    : starter ? "starter-unsaved"
+    : strategyId && strategies && !saved ? "invalid" : "none";
+  const readinessBlockers = runBlockers({
+    signInRequired,
+    hasInstrument,
+    strategyState,
+    historyState: preview && !blocker ? "validated" : preview ? "invalid" : "not-validated",
+    historyProblem: blocker,
+    stage,
+  });
   const builderParams = new URLSearchParams({ interval: timeframe });
   if (poolId) builderParams.set("pool", poolId);
   if (starter) builderParams.set("starter", starter);
@@ -343,7 +378,8 @@ export function ResearchLab({ presets, mode, initialStrategyId, initialPoolId, o
             }}>{starter === item.id ? "Selected" : `Use ${item.name}`}</Button>
           </li>)}</ul>
           <div className="flex flex-wrap gap-x-5"><Link href={`${builderUrl}&section=entry`} className={linkStyle}>Build with visual rules</Link>
-            <Link href={`${editUrl}&section=advanced`} className={linkStyle}>Open advanced configuration</Link></div>
+            <Link href={`${editUrl}&section=advanced`} className={linkStyle}>Import strategy JSON or open advanced configuration</Link></div>
+          {starter && !saved ? <p className="max-w-prose text-sm leading-6 text-muted">This starter is <span className="text-ink">not saved</span>. You can run it as-is from here, or customise and save it in the builder to keep this exact configuration. JSON import lives in the builder: apply the document there, then save it.</p> : null}
           {strategy ? <><h3 className="font-medium">{strategy.name} · {timeframe}</h3><RuleReview strategy={strategy} />
             {config ? <p className="text-sm text-muted">Risk limit per trade: {config.risk_pct}%</p> : null}
             <Link href={editUrl} className={linkStyle}>{saved ? "Edit in strategy builder" : "Customise and save starter"}</Link>
@@ -427,10 +463,14 @@ export function ResearchLab({ presets, mode, initialStrategyId, initialPoolId, o
           <h2 className="text-lg font-semibold">{running ? "Backtest running" : canRun ? "Backtest ready" : "Backtest setup"}</h2>
           <dl className="workflow-facts">
             <div><dt>Market</dt><dd>{instrumentName ?? (poolId ? "Checking identity" : "Not selected")}</dd></div>
-            <div><dt>Interval</dt><dd>{hasInstrument || strategy ? timeframe : "Not validated"}</dd></div>
-            <div><dt>Strategy</dt><dd>{strategy?.name ?? "Not selected"}</dd></div>
+            <div><dt>Interval</dt><dd>{hasInstrument || strategy ? `${timeframe}${supported ? "" : " · unsupported here"}` : "Not validated"}</dd></div>
+            <div><dt>Strategy</dt><dd>{strategy ? `${strategy.name} · ${strategyStatusLabel(strategyState).toLowerCase()}` : "Not selected"}</dd></div>
             <div><dt>History</dt><dd className={preview && !blocker ? "text-pos" : "text-muted"}>{preview && !blocker ? `${preview.dataset.candle_count} verified candles` : "Not validated"}</dd></div>
           </dl>
+          {signInRequired ? <div className="border-t border-line pt-4" id="lab-sign-in">
+            <h3 className="mb-3 text-sm font-semibold">Sign in required</h3>
+            <SignInPanel access={access} checking={accessChecking} serviceError={accessError} onRetryAccess={loadAccess} />
+          </div> : null}
           {strategyError ? <div role="alert" className="space-y-2 text-sm"><p className="text-warn">{strategyError}</p><Button disabled={running} onClick={() => { setStrategyError(null); setStrategyAttempt(value => value + 1); }}>Retry strategies</Button></div>
             : strategies === null ? <p role="status" className="text-sm text-muted">Loading saved strategies…</p>
             : stage < 2 && strategies.length ? <label className="block space-y-2 text-sm text-muted"><span>Saved strategy</span><select className="workflow-field" value={strategyId} onChange={event => chooseSaved(event.target.value)}>
@@ -439,9 +479,20 @@ export function ResearchLab({ presets, mode, initialStrategyId, initialPoolId, o
           {strategyId && strategies && !saved ? <p role="alert" className="text-warn">This strategy is archived or unavailable here. Choose another strategy.</p> : null}
           {poolId && supported && !isAsset && !pool && lookup.resource.kind !== "loading" ? <div role="alert"><p className="text-warn">Pool identity unavailable. Search again or retry this address.</p><Button onClick={lookup.retry}>Retry pool identity</Button></div> : null}
           {isAsset && !selectedAsset && assetLookup.resource.kind !== "loading" ? <div role="alert"><p className="text-warn">Asset identity unavailable. Search the catalogue again or select the asset at the market step.</p><Button onClick={assetLookup.retry}>Retry asset identity</Button></div> : null}
-          <p role="status" className="text-sm leading-6 text-muted">{running ? "Simulating closed candles. Keep this page open until the result is stored." : request ? stage === 3 ? "History validated. Review the rules and costs before starting the simulation." : "History validated. Continue to review the assumptions." : issue}</p>
-          {stage !== 0 && !hasInstrument && supported ? <Button onClick={() => move(0)}>Choose market</Button> : stage !== 1 && (!supported || (stage > 1 && !config)) ? <Button onClick={() => move(1)}>Choose strategy</Button> : stage === 3 && blocker ? <Button onClick={() => move(2)}>Check history</Button> : null}
-          <Button className="w-full" variant="primary" disabled={!canRun} onClick={() => void run()}>{running ? "Running backtest…" : "Run backtest"}</Button>
+          {running ? <p role="status" className="text-sm leading-6 text-muted">Simulating closed candles. Keep this page open until the result is stored.</p>
+            : readinessBlockers.length ? <div className="space-y-2">
+              <p className="text-sm font-medium text-ink">{stage === 3 ? "Not ready to run yet:" : "Still to do before you can run:"}</p>
+              <ul id="run-blockers" className="space-y-2">
+                {readinessBlockers.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 text-sm leading-6 text-muted">
+                  <span className="min-w-0 flex-[1_1_12rem]">{item.message}</span>
+                  {item.stage === null ? <Button variant="quiet" className="shrink-0 px-2 text-accent" onClick={() => document.getElementById("lab-sign-in")?.scrollIntoView({ block: "center" })}>Sign in</Button>
+                    : item.stage !== stage ? <Button variant="quiet" className="shrink-0 px-2 text-accent" onClick={() => move(item.stage!)}>Go there</Button> : null}
+                </li>)}
+              </ul>
+            </div>
+            : <p role="status" className="text-sm leading-6 text-pos">{request && stage === 3 ? "Ready. Review the rules and costs, then run the simulation." : "History validated. Continue to review the assumptions."}</p>}
+          <Button className="w-full" variant="primary" disabled={!canRun} aria-describedby={readinessBlockers.length ? "run-blockers" : undefined} onClick={() => void run()}>{running ? "Running backtest…" : "Run backtest"}</Button>
+          {!canRun && !running && readinessBlockers.length === 0 && stage !== 3 ? <p className="text-xs leading-5 text-muted">Move to Review &amp; run when the summary above is complete.</p> : null}
           {!strategy && !running ? <p className="text-xs leading-5 text-muted">Performance figures are not shown for an unexecuted setup.</p> : null}
           {runError ? <p role="alert" className="text-sm leading-6 text-warn">Backtest failed: {runError} <Link className={linkStyle} href="/runs">Check run history</Link></p> : null}
         </section>

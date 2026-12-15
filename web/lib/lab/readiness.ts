@@ -93,6 +93,56 @@ export function historyBlocker(preview: DatasetPreview | null, selection: Datase
   return null;
 }
 
+export type StrategyLifecycleState = "none" | "starter-unsaved" | "saved" | "invalid";
+
+export function strategyStatusLabel(state: StrategyLifecycleState): string {
+  switch (state) {
+    case "none": return "Not selected";
+    case "starter-unsaved": return "Starter, not saved";
+    case "saved": return "Saved and ready";
+    case "invalid": return "Invalid configuration";
+  }
+}
+
+/** A starter runs from Lab without persistence; only a saved record or a starter counts as a strategy. */
+export interface RunReadinessInput {
+  signInRequired: boolean;
+  hasInstrument: boolean;
+  strategyState: StrategyLifecycleState;
+  historyState: "not-validated" | "invalid" | "validated";
+  historyProblem: string | null;
+  stage: number;
+}
+
+export interface RunBlocker {
+  id: "sign-in" | "market" | "strategy" | "history";
+  message: string;
+  /** Lab stage to open, or null when the fix is sign-in rather than a stage move. */
+  stage: number | null;
+}
+
+/** Every reason a backtest cannot start yet, in workflow order. Empty means ready. */
+export function runBlockers(input: RunReadinessInput): RunBlocker[] {
+  const blockers: RunBlocker[] = [];
+  if (input.signInRequired) {
+    blockers.push({ id: "sign-in", message: "Sign in with a Solana wallet to run backtests on this deployment.", stage: null });
+  }
+  if (!input.hasInstrument) {
+    blockers.push({ id: "market", message: "Select a market first: a Solana pool or an asset reference series.", stage: 0 });
+  }
+  if (input.strategyState === "none") {
+    blockers.push({ id: "strategy", message: "Choose a saved strategy, a starter, or create one in the builder.", stage: 1 });
+  } else if (input.strategyState === "invalid") {
+    blockers.push({ id: "strategy", message: "Save a valid strategy: fix the configuration errors in the builder.", stage: 1 });
+  }
+  if (input.historyState === "invalid" && input.historyProblem) {
+    blockers.push({ id: "history", message: input.historyProblem, stage: 2 });
+  } else if (input.historyState !== "validated") {
+    blockers.push({ id: "history", message: "Validate the historical data for the exact pool, timeframe and dates.", stage: 2 });
+  }
+  return blockers;
+}
+
 export function utc(ts: number | null): string {
   return ts === null ? "Unavailable" : new Date(ts * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC";
 }

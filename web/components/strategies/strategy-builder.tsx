@@ -265,7 +265,12 @@ export function StrategyBuilder({ pools, presets, catalogue, mode, savedId, init
       setSaved(record); dispatch({ type: "replace", config: next }); setSavedKey(JSON.stringify([next, document]));
       window.history.replaceState(null, "", `/strategies/new?edit=${encodeURIComponent(record.id)}`);
       setNotice(status === "draft" ? "Draft saved. Data validation is still required before a run." : "Strategy saved with its pool, rules and execution settings.");
-    } catch (failure) { setError(failure instanceof Error ? failure.message : "Strategy could not be saved. Your settings are unchanged."); }
+    } catch (failure) {
+      const status = (failure as { status?: unknown }).status;
+      setError(status === 401
+        ? "Sign in required to save on this deployment. Use Sign in in the sidebar (wallet, or judge code when enabled), then save again. Your configuration is unchanged."
+        : failure instanceof Error ? failure.message : "Strategy could not be saved. Your settings are unchanged.");
+    }
     finally { mutation.current = false; setBusy(false); }
   }
 
@@ -432,7 +437,7 @@ export function StrategyBuilder({ pools, presets, catalogue, mode, savedId, init
       <section id="builder-tools" tabIndex={-1} className="min-w-0 space-y-3 border-t border-line pt-3" aria-label="Strategy creation methods">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h2 className="content-center text-base font-medium text-ink">Strategy workspace</h2>
-          <div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" disabled={busy || pendingJSON || editor.history.length === 0} onClick={() => restoreDraft("undo")}>Undo edit</Button><Button type="button" variant="secondary" disabled={busy || pendingJSON || editor.future.length === 0} onClick={() => restoreDraft("redo")}>Redo edit</Button></div>
+          <div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" disabled={busy || pendingJSON || editor.history.length === 0} onClick={() => restoreDraft("undo")}>Undo edit</Button><Button type="button" variant="secondary" disabled={busy || pendingJSON || editor.future.length === 0} onClick={() => restoreDraft("redo")}>Redo edit</Button><Button type="button" disabled={busy || pendingJSON || issues.length > 0 || !state.name.trim()} onClick={() => void save("draft")}>{busy ? "Saving…" : pendingJSON ? "Apply JSON before saving" : !state.name.trim() ? "Name required to save" : "Save applied strategy"}</Button></div>
         </div>
         {editor.warnings.length ? <div className="space-y-2 text-sm text-warn" role="status"><p>Valid strategy, partially editable. The complete engine document is preserved. Indicator parameter edits also update references inside preserved expressions. Read-only structures can be edited in JSON.</p><ul className="list-inside list-disc space-y-1">{editor.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></div> : null}
         {editor.visualError ? <p className="text-sm text-neg">The JSON below still contains the last valid applied document, not invalid visual edits. Correct the field or undo the edit before saving.</p> : null}
@@ -467,7 +472,7 @@ export function StrategyBuilder({ pools, presets, catalogue, mode, savedId, init
               {expanded || stage === 5 ? <Button variant={unchanged ? "secondary" : "primary"} className="grow px-3" disabled={busy || pendingJSON || issues.length > 0 || !eligible || !state.name.trim()} onClick={() => void save("ready")}>Save strategy</Button> : null}</div>
             {expanded || stage === 5 ? <Button variant="primary" className="w-full" disabled={busy || pendingJSON || !eligible || !unchanged || !saved || issues.length > 0} onClick={() => void run()}>{busy ? "Working…" : "Run backtest"}</Button> : null}
           </div>
-          {!unchanged ? <p className="text-xs leading-5 text-muted">Save a draft with valid rules at any time. A backtest also requires validated data and saved settings.</p> : null}
+          {!unchanged ? <p className="text-xs leading-5 text-muted">{canonical && !issues.length && !pendingJSON ? "Valid but unsaved. Save draft to persist this exact configuration; running uses the saved version, so save first after editing or importing JSON." : "Save a draft with valid rules at any time. A backtest also requires validated data and saved settings."}</p> : null}
           {saved ? <div className="flex flex-wrap gap-x-4"><Link className="inline-flex min-h-11 items-center text-sm text-accent" href={`/lab?strategy=${encodeURIComponent(saved.id)}&pool=${encodeURIComponent(saved.builder?.pool_id as string ?? "")}`}>Open in Lab</Link><Link className="inline-flex min-h-11 items-center text-sm text-muted" href={`/strategies/new?edit=${encodeURIComponent(saved.id)}`}>Reopen saved configuration</Link></div> : null}
           {result ? <div className="space-y-2 border-t border-line pt-3"><h3 className="text-sm font-medium text-ink">Backtest complete · {result.run.result.trades.length} simulated trades</h3><p className="text-sm text-ink">Final equity: {formatPrice(result.run.result.equity.at(-1)?.equity_usd ?? state.initial_capital)}</p><Link className="inline-flex min-h-11 items-center text-sm text-accent" href={`/runs/${encodeURIComponent(result.run.run_id)}/research`}>Inspect frozen candles and trades</Link><Link className="inline-flex min-h-11 items-center text-sm text-accent" href="/runs">Open Runs</Link><Link className="inline-flex min-h-11 items-center text-sm text-accent" href={`/reports?run=${encodeURIComponent(result.run.run_id)}`}>View report</Link></div> : null}
           <div className="divide-y divide-line border-t border-line">
