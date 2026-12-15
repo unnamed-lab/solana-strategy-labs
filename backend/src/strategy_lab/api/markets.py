@@ -13,6 +13,7 @@ from strategy_lab.api.deps import SettingsDep
 from strategy_lab.api.errors import ApiError
 from strategy_lab.markets.models import MAX_TIMESTAMP, TIMEFRAMES, AssetKind, ChartTimeframe
 from strategy_lab.markets.store import MarketStore
+from strategy_lab.store import connect
 
 router = APIRouter(prefix="/api/markets", tags=["markets"])
 
@@ -27,14 +28,12 @@ HISTORY_NOTICE = (
 
 
 def _store(settings: SettingsDep) -> Iterator[MarketStore | None]:
-    if not settings.db_file.is_file():
+    if settings.database_url is None and not settings.db_file.is_file():
         yield None
         return
     connection: sqlite3.Connection | None = None
     try:
-        uri = settings.db_file.resolve().as_uri() + "?mode=ro"
-        connection = sqlite3.connect(uri, uri=True, check_same_thread=False)
-        connection.execute("PRAGMA query_only = ON")
+        connection = connect(settings.database, read_only=True, check_same_thread=False)
         connection.execute("BEGIN")
         store = MarketStore(connection)
         yield store if store.available() else None
@@ -44,8 +43,6 @@ def _store(settings: SettingsDep) -> Iterator[MarketStore | None]:
         ) from None
     finally:
         if connection is not None:
-            if connection.in_transaction:
-                connection.rollback()
             connection.close()
 
 

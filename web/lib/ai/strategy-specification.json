@@ -691,6 +691,39 @@
     },
     {
       "audit": {
+        "configuration": {
+          "breakout_pct": 0.1,
+          "max_age_bars": 100,
+          "pivot_span": 2
+        },
+        "detector_version": "resistance-trendline/1.0.0",
+        "evidence": "test_price_action.py and test_price_action_integration.py",
+        "native_timeframe_only": true,
+        "passed": true,
+        "semantics": "Strict span-two swing highs; flat/descending boundary; maximum age100 bars; 0.1 percent buffered upward close crossing strictly after confirmation. Undefined during gap warm-up, otherwise0, one on the breakout close only. Not an ascending-triangle detector, ML score or profitability estimate."
+      },
+      "category": "context",
+      "component_outputs": [],
+      "display_name": "Price action: resistance breakout (fixed v1, native timeframe)",
+      "inputs": [
+        "open",
+        "high",
+        "low",
+        "close"
+      ],
+      "name": "pa_resistance_breakout_v1",
+      "origin": "core",
+      "outputs": [
+        "breakout"
+      ],
+      "params": [],
+      "streaming": "batch_only",
+      "talib_name": null,
+      "version": "1.0.0",
+      "window_bars": null
+    },
+    {
+      "audit": {
         "method": "known-answer tests plus the causality probe",
         "passed": true
       },

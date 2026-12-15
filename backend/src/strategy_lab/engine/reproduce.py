@@ -13,13 +13,15 @@ replay that reproduces the hash but not the table has still drifted.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 from strategy_lab.engine.allocate import AllocationConfig
-from strategy_lab.engine.costs import CostModel
+from strategy_lab.engine.costs import CostModel, SlippageModel
 from strategy_lab.engine.loop import (
+    ENGINE_VERSION,
     BacktestConfig,
     BacktestResult,
     PoolSpec,
@@ -27,6 +29,8 @@ from strategy_lab.engine.loop import (
     run_portfolio,
 )
 from strategy_lab.engine.manifest import (
+    EXECUTION_MODEL,
+    TERMINAL_POLICY,
     ManifestError,
     cost_model_from_document,
     hash_document,
@@ -36,12 +40,12 @@ from strategy_lab.engine.manifest import (
 from strategy_lab.engine.report import result_payload
 from strategy_lab.engine.runstore import RunStore
 from strategy_lab.engine.sensitivity import (
-    DEFAULT_MULTIPLIERS,
+    SENSITIVITY_VERSION,
     CostSensitivityRow,
     cost_sensitivity,
     sensitivity_document,
 )
-from strategy_lab.engine.splits import SplitConfig, split_report
+from strategy_lab.engine.splits import SPLIT_REPORT_VERSION, SplitConfig, split_report
 from strategy_lab.ingest.client import candle_checksum
 from strategy_lab.ingest.models import Candle, Timeframe
 from strategy_lab.strategy.schema import Strategy
@@ -108,7 +112,24 @@ def reproduce_run(
             divergence=f"payload hash {stored_payload_hash} -> manifest {stored_hash}",
         )
 
+    if manifest.engine_version != ENGINE_VERSION:
+        return refuse(
+            f"Stored engine {manifest.engine_version} is not supported by engine "
+            f"{ENGINE_VERSION}. The original run was not changed; use its original "
+            "engine build to reproduce it, or create a new run."
+        )
+
+    if (
+        manifest.validation.get("execution_model") != EXECUTION_MODEL
+        or manifest.validation.get("terminal_policy") != TERMINAL_POLICY
+    ):
+        return refuse("Unsupported execution or terminal policy. Nothing was recomputed.")
+    report_version = manifest.validation.get("split_report_version", 1)
+    if type(report_version) is not int or report_version not in (1, 2, SPLIT_REPORT_VERSION):
+        return refuse("The stored split report version is unsupported. Nothing was recomputed.")
+
     try:
+        version, multipliers = _sensitivity_settings(manifest.validation, stored.result)
         strategy = Strategy.model_validate_json(manifest.strategy)
         risk = risk_config_from_document(manifest.risk_config)
         costs = cost_model_from_document(manifest.cost_model)
@@ -193,9 +214,11 @@ def reproduce_run(
         stored.result,
         fresh,
         split=_split_config(manifest.validation),
-        multipliers=_multipliers(manifest.validation),
+        multipliers=multipliers,
+        sensitivity_version=version,
         replay=replay,
         costs=costs,
+        split_version=SPLIT_REPORT_VERSION if report_version >= 3 else 2,
     )
     if extras_divergence is not None:
         return ReproduceReport(
@@ -203,7 +226,13 @@ def reproduce_run(
             run_id=run_id,
             stored_hash=stored_hash,
             recomputed_hash=recomputed,
-            message="The result is identical but its derived tables are not",
+            message=(
+                "The result is identical but its legacy split report differs from corrected "
+                "timestamp attribution. The stored run was not changed; create a new run "
+                "for a corrected report."
+                if report_version == 1 and extras_divergence.startswith("splits")
+                else "The result is identical but its derived tables are not"
+            ),
             first_divergence=extras_divergence,
         )
 
@@ -231,12 +260,15 @@ def reproduce_run(
             message="The result is identical but its risk event log is not",
             first_divergence=events_divergence,
         )
+    message = f"Reproduced exactly from cache, hash {stored_hash[:12]}"
+    if version == 1 and multipliers and costs.slippage_model is SlippageModel.CPMM_LIQUIDITY:
+        message += ". The legacy cost sensitivity table did not scale CPMM impact."
     return ReproduceReport(
         ok=True,
         run_id=run_id,
         stored_hash=stored_hash,
         recomputed_hash=recomputed,
-        message=f"Reproduced exactly from cache, hash {stored_hash[:12]}",
+        message=message,
     )
 
 
@@ -290,11 +322,25 @@ def _split_config(validation: dict[str, Any]) -> SplitConfig | None:
     return None
 
 
-def _multipliers(validation: dict[str, Any]) -> tuple[float, ...] | None:
+def _sensitivity_settings(
+    validation: dict[str, Any], result: dict[str, Any]
+) -> tuple[int, tuple[float, ...] | None]:
+    # Reports predating sensitivity have neither key. An empty list explicitly opts out.
+    if "cost_sensitivity" not in validation and "cost_sensitivity" not in result:
+        return 1, None
     document = validation.get("cost_sensitivity")
-    if isinstance(document, dict) and isinstance(document.get("multipliers"), list):
-        return tuple(float(value) for value in document["multipliers"])
-    return None
+    if not isinstance(document, dict) or "cost_sensitivity" not in result:
+        raise ManifestError("Incomplete cost sensitivity evidence")
+    version = document.get("version", 1)
+    if type(version) is not int or version not in (1, SENSITIVITY_VERSION):
+        raise ManifestError("Unsupported cost sensitivity version")
+    values = document.get("multipliers")
+    if not isinstance(values, list) or any(
+        type(value) not in (int, float) or value <= 0 or not math.isfinite(value)
+        for value in values
+    ):
+        raise ManifestError("Invalid cost sensitivity multipliers")
+    return version, tuple(values)
 
 
 def _check_extras(
@@ -303,8 +349,10 @@ def _check_extras(
     *,
     split: SplitConfig | None,
     multipliers: tuple[float, ...] | None,
+    sensitivity_version: int,
     replay: Callable[[CostModel], BacktestResult],
     costs: CostModel,
+    split_version: int = SPLIT_REPORT_VERSION,
 ) -> str | None:
     """Compare the derived tables only when the stored run claims to have them.
 
@@ -313,13 +361,13 @@ def _check_extras(
     """
     if "splits" in stored and split is not None:
         expected = stored["splits"]
-        actual = split_report(fresh, split)
+        actual = split_report(fresh, split, version=split_version)
         if expected != actual:
             return _document_divergence("splits", expected, actual)
-    if "cost_sensitivity" in stored and multipliers is not None:
+    if multipliers is not None:
         expected = stored["cost_sensitivity"]
         rows: tuple[CostSensitivityRow, ...] = cost_sensitivity(
-            replay, costs, multipliers if multipliers else DEFAULT_MULTIPLIERS
+            replay, costs, multipliers, version=sensitivity_version
         )
         actual = sensitivity_document(rows)
         if expected != actual:

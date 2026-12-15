@@ -6,11 +6,11 @@ Every indicator below is registered in `strategy_lab.strategy.registry`.
 The DSL validator, the compiler and the builder forms read the same
 registry, so a name that appears here is a name the engine can run.
 
-All specifications are `batch_only` for now. The paper worker needs
-incremental state machines, and until one exists for an indicator the
-registry says so rather than pretending the worker can stream it.
+Specifications marked `batch_only` use exact full-history recomputation
+in the current paper fold. This is not an incremental streaming state
+machine. Fixed native-only patterns reject coarser strategy operands.
 
-22 indicators are registered:
+23 indicators are registered:
 
 | Name | Display name | Category | Inputs | Outputs | Parameters |
 | --- | --- | --- | --- | --- | --- |
@@ -26,6 +26,7 @@ registry says so rather than pretending the worker can stream it.
 | `macd` | Moving average convergence divergence | trend | close | line, signal, histogram | fast, slow, signal |
 | `mfi` | Money flow index | volume | high, low, close, volume | value | period |
 | `obv` | On-balance volume | volume | close, volume | value | none |
+| `pa_resistance_breakout_v1` | Price action: resistance breakout (fixed v1, native timeframe) | context | open, high, low, close | breakout | none |
 | `realised_vol` | Realised volatility of simple returns | volatility | close | value | period |
 | `returns` | Simple return over n bars | context | close | value | period |
 | `roc` | Rate of change, percent | oscillator | close | value | period |
@@ -227,6 +228,19 @@ registry says so rather than pretending the worker can stream it.
 - Streaming: `batch_only`
 - Origin: `core`
 - Warm-up at the probe parameters: 1 bar(s)
+- Parameters: none
+
+- Causality audit: passed
+
+### `pa_resistance_breakout_v1`: Price action: resistance breakout (fixed v1, native timeframe)
+
+- Version: `1.0.0`
+- Category: `context`
+- Inputs: `open`, `high`, `low`, `close`
+- Outputs: `breakout`
+- Streaming: `batch_only`
+- Origin: `core`
+- Warm-up at the probe parameters: 5 bar(s)
 - Parameters: none
 
 - Causality audit: passed

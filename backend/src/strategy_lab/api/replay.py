@@ -3,15 +3,13 @@
 from __future__ import annotations
 
 import sqlite3
-import time
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Path, Query, Request, Response
 
-from strategy_lab.api.auth import COOKIE_NAME
 from strategy_lab.api.deps import ReadConnectionDep, SettingsDep
 from strategy_lab.api.errors import ApiError
-from strategy_lab.auth.store import AuthStore
+from strategy_lab.api.run_access import run_identity
 from strategy_lab.engine.replaystore import ReplayError, ReplayStore
 
 router = APIRouter(prefix="/api/runs", tags=["replay"])
@@ -27,14 +25,13 @@ def _authorise(
         raise ApiError(404, "not_found", "No accessible replay was found for this run.")
     if run_id in settings.replay_public_run_ids:
         return {"x-replay-access": "public"}
-    token = request.cookies.get(COOKIE_NAME, "")
-    account = AuthStore(connection).session(token, now=int(time.time())) if token else None
-    if row["owner"] is None or account is None or account.address != row["owner"]:
+    identity = run_identity(request, connection)
+    if row["owner"] is None or identity is None or identity.owner != row["owner"]:
         # Do not disclose whether a private, unowned or unknown run exists.
         raise ApiError(404, "not_found", "No accessible replay was found for this run.")
     return {
         "x-replay-access": "private",
-        "x-replay-session-expires-at": str(account.expires_at),
+        "x-replay-session-expires-at": str(identity.expires_at),
     }
 
 

@@ -5,6 +5,16 @@ payload is a zod schema in this folder, and every call in `lib/api/client.ts`
 parses a response through one of them. A backend rename should fail a test, not
 render as `undefined`.
 
+## Cost sensitivity
+
+Read `manifest.validation.cost_sensitivity.version` with the recorded slippage
+model. For `cpmmLiquidity`, version 2 scales both base slippage and reserve
+impact. Older reports (missing version or 1) scaled base slippage alone.
+`volumeParticipation` is unchanged. Unknown versions fail validation.
+`cost_model.cpmm_impact_multiplier` is optional stored evidence for an already
+scaled baseline. Ordinary baselines omit it. Run and paper creation reject it
+as an override. The scenario multipliers and rows remain in `result.cost_sensitivity`.
+
 ## Rules
 
 - **The strategy document is camelCase. Everything else is snake_case.** The DSL
@@ -74,9 +84,10 @@ implements it against fixtures today and against `API_BASE_URL` when
 
 - `NEXT_PUBLIC_API_MODE=fixtures` (default): the client reads
   `web/fixtures/*.json` on the server, validates it, and returns it. No network.
-- `NEXT_PUBLIC_API_MODE=live`: the client calls `API_BASE_URL` (server only,
-  default `http://127.0.0.1:8000`). The CoinGecko key is never in the browser and
-  never in this package.
+- `NEXT_PUBLIC_API_MODE=live`: the client calls the backend resolved by
+  `lib/api/backend-url.ts` (server only): `BACKEND_URL` when Vercel injects
+  the service binding, else `API_BASE_URL`, else `http://127.0.0.1:8000`.
+  The CoinGecko key is never in the browser and never in this package.
 
 Browser code never imports `lib/api/client.ts`. It calls the app's own
 `app/api/*` routes, which call the client. That keeps the server-only boundary

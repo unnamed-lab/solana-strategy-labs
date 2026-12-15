@@ -50,7 +50,7 @@ export function OutcomesHistogram({ trades }: { trades: Trade[] }) {
   return (
     <div className="flex flex-col gap-4 border-b border-line px-4 py-3 sm:flex-row sm:items-center">
       <div className="min-w-0 flex-1">
-        <div className="flex h-20 items-end gap-1.5" aria-hidden>
+        <div className="flex h-30 items-end gap-1.5" aria-hidden>
           {bins.map((bin, index) => {
             const height = Math.max(2, Math.round((bin.count / peak) * 100));
             const positive = bin.to > 0;
@@ -81,15 +81,15 @@ export function OutcomesHistogram({ trades }: { trades: Trade[] }) {
       <dl className="grid shrink-0 grid-cols-3 gap-4 sm:w-[280px]">
         <div>
           <dt className="text-[10px] text-faint">Best</dt>
-          <dd className="tnum mt-0.5 text-[12px] text-pos">{formatSignedUsd(largestWin)}</dd>
+          <dd className="tnum mt-0.5 font-medium text-pos">{formatSignedUsd(largestWin)}</dd>
         </div>
         <div>
           <dt className="text-[10px] text-faint">Worst</dt>
-          <dd className="tnum mt-0.5 text-[12px] text-neg">{formatSignedUsd(largestLoss)}</dd>
+          <dd className="tnum mt-0.5 font-medium text-neg">{formatSignedUsd(largestLoss)}</dd>
         </div>
         <div>
           <dt className="text-[10px] text-faint">Win rate</dt>
-          <dd className="tnum mt-0.5 text-[12px] text-ink">
+          <dd className="tnum mt-0.5 font-medium text-ink">
             {values.length === 0 ? "n/a" : `${Math.round((wins.length / values.length) * 100)}%`}
           </dd>
         </div>

@@ -43,17 +43,17 @@ export function Results({
   universe,
 }: {
   data: LabRunResponse;
-  universe: UniverseDocument;
+  universe?: UniverseDocument;
 }) {
   const { run, notice, mode } = data;
   const { manifest, result } = run;
 
   return (
-    <article className="space-y-4">
+    <article className="min-w-0 space-y-4">
       <RunAlerts data={data} />
       <ReplayLink runId={run.run_id} />
 
-      <div className="grid gap-4 min-[1280px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+      <div className="grid min-w-0 grid-cols-1 gap-4 min-[1280px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <ValidationPanel splits={result.splits} />
         <EquityPanel run={data} />
       </div>
@@ -72,7 +72,7 @@ export function Results({
           strategy <span className="font-mono text-muted">{shortHash(manifest.strategy_hash, 12)}</span>
         </span>
         <span className="ml-auto">
-          {mode === "fixtures" ? "Stored fixture run" : "Live engine run"}
+          {mode === "fixtures" ? "Stored fixture simulation" : "Persisted engine simulation"}
         </span>
       </div>
 

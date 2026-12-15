@@ -1,11 +1,13 @@
 import { z } from "zod";
-import { getStrategySession } from "./strategies";
+import { sameStrategyMeaning } from "@/lib/ai/strategy";
+import { getStrategySession, SavedStrategyApiError } from "./strategies";
 
 import {
   ApiErrorSchema,
   CandleSeriesSchema,
   RiskEventSchema,
   RunEnvelopeSchema,
+  StrategySchema,
   type CreateRunRequest,
   type FieldError,
 } from "@/lib/contract";
@@ -36,13 +38,39 @@ export const LabRunResponseSchema = z.strictObject({
 });
 export type LabRunResponse = z.infer<typeof LabRunResponseSchema>;
 
+function sameSettings(expected: object | undefined, actual: object): boolean {
+  if (!expected) return true;
+  // JSON documents may arrive with keys sorted by the persistence layer.
+  const ordered = (value: object): string => JSON.stringify(value, (_key, item: unknown) =>
+    item && typeof item === "object" && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item);
+  return ordered(expected) === ordered(actual);
+}
+
+function reviewedRun(request: CreateRunRequest, completed: LabRunResponse): boolean {
+  const { manifest, result } = completed.run;
+  const pool = request.pool_ids?.[0];
+  const dataset = pool ? manifest.validation.datasets?.[pool] : undefined;
+  if (!dataset || !request.dataset || completed.mode !== "live" || dataset.fingerprint !== request.dataset.fingerprint
+    || dataset.requested_start !== request.dataset.start || dataset.requested_end !== request.dataset.end
+    || dataset.pool_id !== pool || dataset.timeframe !== request.strategy.baseTimeframe
+    || result.pool_id !== pool || manifest.result_hash !== result.result_hash
+    || manifest.strategy_hash !== result.strategy_hash || manifest.risk_hash !== result.risk_hash
+    || manifest.initial_equity_usd !== request.initial_equity_usd || !sameSettings(request.costs, manifest.cost_model)
+    || !sameSettings(request.risk, manifest.risk_config)) return false;
+  try {
+    return sameStrategyMeaning(request.strategy, StrategySchema.parse(JSON.parse(manifest.strategy)));
+  } catch { return false; }
+}
+
 export async function postRun(request: CreateRunRequest, mode: "live" | "fixtures" = "live"): Promise<LabRunResponse> {
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (mode === "live") {
     try {
       const session = await getStrategySession();
       headers["x-strategy-csrf"] = session.csrf_token;
-    } catch {
+    } catch (error) {
+      if (error instanceof SavedStrategyApiError) throw new BrowserApiError(error.message, error.status, "session_unavailable");
       throw new BrowserApiError("The session could not be refreshed. Retry before starting a run.", 503, "session_unavailable");
     }
   }
@@ -78,6 +106,9 @@ export async function postRun(request: CreateRunRequest, mode: "live" | "fixture
       200,
       "contract_mismatch",
     );
+  }
+  if (mode === "live" && request.dataset && !reviewedRun(request, parsed.data)) {
+    throw new BrowserApiError("The result differs from the reviewed setup. Check Runs before retrying.", 502, "run_mismatch");
   }
   return parsed.data;
 }

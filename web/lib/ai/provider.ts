@@ -50,6 +50,7 @@ export type ProviderErrorCode =
   | "response_too_large"
   | "invalid_response"
   | "auth"
+  | "policy"
   | "rate_limit"
   | "request_rejected"
   | "provider_unavailable"
@@ -71,6 +72,16 @@ export class ProviderError extends Error {
     this.name = "ProviderError";
     this.code = code;
   }
+}
+
+export function providerCompatibilityNotice(baseUrl: string | undefined): string | null {
+  if (!baseUrl) return null;
+  try {
+    if (new URL(baseUrl).hostname.toLowerCase() !== "api.xingchiapi.com") return null;
+  } catch {
+    return null;
+  }
+  return "Xingchi is not compatible with this browser-direct Copilot. Tests on 11 December found that Chat Completions was retired and Responses denied third-party clients. A new key or model does not resolve that restriction. Choose another provider or an authorised local server. No request was sent and browser protections were not bypassed.";
 }
 
 export const PROVIDER_REQUEST_TIMEOUT_MS = 60_000;
@@ -442,8 +453,11 @@ function encodeBodySize(body: string): number {
 }
 
 function statusError(status: number): ProviderError {
-  if (status === 401 || status === 403) {
+  if (status === 401) {
     return new ProviderError("auth", "The provider rejected the API key.");
+  }
+  if (status === 403) {
+    return new ProviderError("request_rejected", "The provider denied access. Check account permissions and third-party client policy. This does not establish whether the key or model is valid.");
   }
   if (status === 429) {
     return new ProviderError("rate_limit", "The provider is rate limiting this key. Wait before retrying; no automatic retry was made.");
@@ -607,6 +621,8 @@ export async function requestCompletion(
   }
 
   const validated = validateProviderConfig(config);
+  const incompatibility = providerCompatibilityNotice(validated.baseUrl);
+  if (incompatibility) throw new ProviderError("policy", incompatibility);
   const apiKey = validateKey(validated.family, key);
   const systemPrompt = validateSystem(system);
   const chat = validateMessages(messages);

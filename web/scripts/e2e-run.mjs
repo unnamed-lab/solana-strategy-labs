@@ -25,6 +25,9 @@ if (env.E2E_BASE_URL && env.E2E_ALLOW_WRITES !== "1") {
   throw new Error("External URL tests create labelled guest drafts and runs. Set E2E_ALLOW_WRITES=1 only for an authorised test deployment.");
 }
 if (!env.E2E_BASE_URL) {
+  delete env.DATABASE_URL;
+  env.PUBLIC_ACCESS = "false";
+  env.SITE_URL = `http://localhost:${env.E2E_WEB_PORT ?? 3105}`;
   env.E2E_DB = path.join(output, "sandbox.sqlite");
   const source = env.E2E_SOURCE_DB ?? path.join(root, "data/strategy-lab.sqlite");
   const setup = spawnSync(python, [path.join(root, "scripts/e2e-sandbox.py"), "prepare", "--db", env.E2E_DB, "--source", source], { cwd: root, env, stdio: "inherit", timeout: 120_000 });

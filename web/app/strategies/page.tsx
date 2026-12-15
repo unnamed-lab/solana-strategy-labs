@@ -14,11 +14,13 @@ export default async function StrategiesPage({
 }: {
   searchParams: Promise<{ strategy?: string }>;
 }) {
-  const [{ runs }, params] = await Promise.all([loadRuns(), searchParams]);
+  const [{ runs, mode, truncated }, params] = await Promise.all([loadRuns({ riskEvents: false }), searchParams]);
   return (
     <StrategiesScreen
       groups={groupStrategies(runs)}
+      mode={mode}
       initialHash={params.strategy ?? null}
+      runsTruncated={truncated}
     />
   );
 }

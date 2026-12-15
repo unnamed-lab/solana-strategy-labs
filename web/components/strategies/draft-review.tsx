@@ -5,20 +5,22 @@ import { useState, type ReactElement } from "react";
 import { Button } from "@/components/ui/primitives";
 import { compareStrategies, exportStrategy } from "@/lib/ai/strategy";
 import type { Strategy } from "@/lib/contract/strategy";
+import type { IndicatorSpec } from "@/lib/contract/indicators";
 
 interface Props {
   current: Strategy;
+  catalogue: IndicatorSpec[];
   proposed: Strategy;
   error: string | null;
   onAccept: () => void;
   onReject: () => void;
 }
 
-export function DraftReview({ current, proposed, error, onAccept, onReject }: Props): ReactElement {
+export function DraftReview({ current, catalogue, proposed, error, onAccept, onReject }: Props): ReactElement {
   const [copied, setCopied] = useState(false);
   const changes = compareStrategies(current, proposed);
   async function copy(): Promise<void> {
-    try { await navigator.clipboard.writeText(exportStrategy(proposed)); setCopied(true); }
+    try { await navigator.clipboard.writeText(exportStrategy(proposed, catalogue)); setCopied(true); }
     catch { setCopied(false); }
   }
   return <section aria-label="Review strategy proposal" className="min-w-0 space-y-4 border-t border-line pt-4">
@@ -40,8 +42,8 @@ export function DraftReview({ current, proposed, error, onAccept, onReject }: Pr
     </div>
     <details><summary className="min-h-11 cursor-pointer text-sm text-muted">Inspect current and proposed JSON</summary>
       <div className="grid min-w-0 gap-4 lg:grid-cols-2">
-        <div className="min-w-0"><h4 className="text-sm text-ink">Current strategy</h4><pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all text-xs text-muted">{exportStrategy(current)}</pre></div>
-        <div className="min-w-0"><h4 className="text-sm text-ink">Proposed strategy</h4><pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all text-xs text-muted">{exportStrategy(proposed)}</pre></div>
+        <div className="min-w-0"><h4 className="text-sm text-ink">Current strategy</h4><pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all text-xs text-muted">{exportStrategy(current, catalogue)}</pre></div>
+        <div className="min-w-0"><h4 className="text-sm text-ink">Proposed strategy</h4><pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all text-xs text-muted">{exportStrategy(proposed, catalogue)}</pre></div>
       </div>
     </details>
   </section>;

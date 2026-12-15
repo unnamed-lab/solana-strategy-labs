@@ -24,7 +24,7 @@ export function EquityPanel({ run }: { run: LabRunResponse }) {
             Marked on every bar, not only at trade closes.
           </p>
         </div>
-        <div className="text-right">
+        <div className="text-right md:text-left">
           <p className="tnum text-[16px] font-medium leading-6 text-ink">
             {formatUsd(metrics.final_equity_usd)}
           </p>

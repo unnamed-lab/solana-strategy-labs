@@ -10,6 +10,31 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 
+@dataclass(frozen=True, slots=True)
+class TerminalEvidence:
+    """Optional source record supplied by a trusted caller, never inferred from OHLCV."""
+
+    pool_id: str
+    reason: str
+    source: str
+
+    def __post_init__(self) -> None:
+        if self.reason not in {"confirmedTermination", "coverageEnd", "sourceFailure"}:
+            raise ValueError("unknown source ending")
+        if not self.source.strip() or not self.pool_id.strip():
+            raise ValueError("a source ending requires a pool and evidence")
+
+
+@dataclass(frozen=True, slots=True)
+class TerminalState:
+    pool_id: str
+    reason: str
+    source: str | None
+    missing_intervals: int
+    zero_volume_bars: int
+    unfilled_exits: int
+
+
 class ExitReason(StrEnum):
     STOP_LOSS = "stopLoss"
     TAKE_PROFIT = "takeProfit"
@@ -78,11 +103,6 @@ class EquityPoint:
 class OpenPosition:
     """A position still open when the fold ended, marked at the last close.
 
-    This is the view the Paper screen needs and the one a stored run deliberately
-    does not carry: `result_payload` is a fixed contract with the dashboard, and
-    an open position is fully described by the trades plus the final mark, so
-    adding it to the payload would break a strict schema to restate a number.
-
     `unrealised_pnl_usd` is the mark against the entry, before the exit's fee and
     slippage, so it is not what the position would realise.
     """
@@ -95,6 +115,10 @@ class OpenPosition:
     notional_usd: float
     mark_price: float
     unrealised_pnl_usd: float
+    mark_ts: int
+    entry_fees_usd: float
+    entry_slippage_usd: float
+    planned_notional_usd: float | None
     stop_price: float | None = None
     target_price: float | None = None
     borrowed_usd: float = 0.0

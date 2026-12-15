@@ -132,26 +132,26 @@ def test_a_participation_ceiling_above_one_is_refused() -> None:
         CostModel(max_participation=1.5)
 
 
-def test_an_exit_is_never_refused_for_size_it_pays_the_impact_instead() -> None:
+def test_exit_impact_is_only_quoted_within_configured_capacity() -> None:
     # given: 10% of the bar, twice the entry ceiling
     model = volume_model()
 
     # when
-    bps = model.exit_slippage_bps(10_000, 100_000)
+    with pytest.raises(OrderRejected, match="above the 5% limit"):
+        model.exit_slippage_bps(10_000, 100_000)
+    bps = CostModel(max_participation=0.1).exit_slippage_bps(10_000, 100_000)
 
     # then: 5 base plus 100 per unit of participation, at 10%
     assert bps == pytest.approx(15.0)
 
 
-def test_an_exit_on_a_bar_with_no_volume_pays_the_base_slippage() -> None:
+def test_an_exit_with_no_observed_volume_has_no_quote() -> None:
     # given
     model = volume_model()
 
     # when
-    bps = model.exit_slippage_bps(500, 0)
-
-    # then
-    assert bps == pytest.approx(5.0)
+    with pytest.raises(OrderRejected, match="no volume"):
+        model.exit_slippage_bps(500, 0)
 
 
 def test_an_exit_of_nothing_is_still_refused() -> None:

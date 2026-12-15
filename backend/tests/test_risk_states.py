@@ -242,7 +242,9 @@ def test_a_daily_halt_takes_no_fill_until_the_next_utc_day() -> None:
     result = _halted_result()
 
     # when
+    # Window-end inventory is a real entry too, even without a realised exit.
     entries = [trade.entry_ts for trade in result.trades]
+    entries.extend(position.entry_ts for position in result.open_positions)
 
     # then
     halted_at = next(event.ts for event in result.risk_events if event.rule == "dailyLoss")

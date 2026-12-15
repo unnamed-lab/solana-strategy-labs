@@ -49,6 +49,7 @@ class TerminalReason(StrEnum):
     REJECTED_NOTIONAL = "rejectedNotional"
     REJECTED_NO_VOLUME = "rejectedNoVolume"
     UNFILLED_NO_BAR = "unfilledNoBar"
+    UNFILLED_LIQUIDITY = "unfilledLiquidity"
     SKIPPED_HALTED = "skippedHalted"
 
 
@@ -135,6 +136,7 @@ class FillLedger:
         if reason is not None and reason in {
             TerminalReason.FILLED,
             TerminalReason.UNFILLED_NO_BAR,
+            TerminalReason.UNFILLED_LIQUIDITY,
         }:
             raise LedgerError(f"{intent_id}: {reason} is an outcome, not a decision")
         if reason is None and approved_notional_usd is None:
@@ -207,7 +209,7 @@ class FillLedger:
             self.decide(
                 intent_id,
                 approved_notional_usd=proposed.desired_notional_usd,
-                detail="approved, then no bar arrived",
+                detail="exit authorised, no executable fill",
             )
         if intent_id in self._closed:
             raise LedgerError(f"{intent_id} has already been closed")

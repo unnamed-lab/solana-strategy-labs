@@ -18,6 +18,7 @@ import {
 } from "lightweight-charts";
 
 import type { EquityPoint, SplitSegment, Trade } from "@/lib/contract";
+import { bindChartTypography } from "@/lib/charts/typography";
 import { formatPercent, formatTimestamp, formatUsd } from "@/lib/format";
 
 interface EquityChartProps {
@@ -103,7 +104,6 @@ export function EquityChart({
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
         textColor: "#9eb1a5",
-        fontFamily: getComputedStyle(element).fontFamily || "sans-serif",
         fontSize: 11,
         attributionLogo: true,
       },
@@ -134,6 +134,7 @@ export function EquityChart({
       },
     });
 
+    const releaseTypography = bindChartTypography(chart, element);
     const series = chart.addSeries(AreaSeries, {
       lineColor: LINE,
       topColor: "rgba(182, 243, 74, 0.2)",
@@ -185,6 +186,7 @@ export function EquityChart({
     recomputeSplits();
 
     return () => {
+      releaseTypography();
       observer.disconnect();
       baselineRef.current = null;
       markersRef.current = null;

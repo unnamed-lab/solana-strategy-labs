@@ -8,6 +8,8 @@ export interface ChartTooltipValue {
   label: string;
   value: string;
   colour?: string;
+  dashed?: boolean;
+  width?: number;
 }
 
 export function CandleTooltip({ readout, left, top, indicators = [], testId = "candle-tooltip" }: {

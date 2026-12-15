@@ -118,8 +118,51 @@ def read_session(
     }
 
 
+@router.get("/access")
+def access(request: Request, connection: ConnectionDep, settings: SettingsDep) -> dict[str, Any]:
+    account = _account(request, connection)
+    now = _now()
+    tier, daily, used = "guest", 0, 0
+    if account:
+        grant = connection.execute(
+            "SELECT 1 FROM judge_grants WHERE address=? AND expires_at>?", (account.address, now)
+        ).fetchone()
+        tier = "judge" if grant else "free"
+        daily = settings.backtest_judge_daily if grant else settings.backtest_free_daily
+        used = connection.execute(
+            "SELECT COUNT(*) FROM backtest_jobs WHERE owner=? AND started_at>=?",
+            (account.address, now - now % 86400),
+        ).fetchone()[0]
+    sample = next(
+        (
+            run_id
+            for run_id in settings.replay_public_run_ids
+            if connection.execute(
+                "SELECT 1 FROM runs JOIN replay_artifacts ON runs.id=replay_artifacts.run_id "
+                "WHERE runs.id=? AND status='complete'",
+                (run_id,),
+            ).fetchone()
+        ),
+        None,
+    )
+    return {
+        "tier": tier,
+        "daily": daily,
+        "used": used,
+        "sample": sample,
+        "address": account.address if account else None,
+        "max_candles": settings.backtest_max_candles,
+    }
+
+
 @router.delete("/session")
-def end_session(request: Request, connection: ConnectionDep, response: Response) -> dict[str, Any]:
+def end_session(
+    request: Request, connection: ConnectionDep, response: Response, settings: SettingsDep
+) -> dict[str, Any]:
+    if settings.restricted and _account(request, connection):
+        from strategy_lab.api.strategies import _mutation_guard
+
+        _mutation_guard(request, connection, settings, request.headers.get("x-strategy-csrf"))
     sign_out(AuthStore(connection), request.cookies.get(COOKIE_NAME))
     response.delete_cookie(COOKIE_NAME, path="/")
     return {"address": None, "expires_at": None}

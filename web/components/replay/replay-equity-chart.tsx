@@ -4,6 +4,7 @@ import { AreaSeries, ColorType, createChart, type AreaData, type IChartApi, type
 import { useEffect, useMemo, useRef } from "react";
 
 import type { ReplayFrame } from "@/lib/contract/replay";
+import { bindChartTypography } from "@/lib/charts/typography";
 
 export function ReplayEquityChart({ frames, cursor, onSelect }: { frames: readonly ReplayFrame[]; cursor: number; onSelect?: (frame: number) => void }): React.JSX.Element {
   const host = useRef<HTMLDivElement | null>(null);
@@ -28,7 +29,7 @@ export function ReplayEquityChart({ frames, cursor, onSelect }: { frames: readon
     const instance = createChart(container, {
       width: container.clientWidth,
       height: 170,
-      layout: { background: { type: ColorType.Solid, color: tokens.getPropertyValue("--surface").trim() }, textColor: tokens.getPropertyValue("--muted").trim(), fontFamily: getComputedStyle(container).fontFamily, fontSize: 11, attributionLogo: true },
+      layout: { background: { type: ColorType.Solid, color: tokens.getPropertyValue("--surface").trim() }, textColor: tokens.getPropertyValue("--muted").trim(), fontSize: 11, attributionLogo: true },
       grid: { vertLines: { visible: false }, horzLines: { color: tokens.getPropertyValue("--border").trim() } },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.12, bottom: 0.12 } },
       timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, fixLeftEdge: true, fixRightEdge: true },
@@ -36,6 +37,7 @@ export function ReplayEquityChart({ frames, cursor, onSelect }: { frames: readon
       handleScale: { mouseWheel: false, pinch: true, axisPressedMouseMove: { time: true, price: true } },
     });
     const equity = instance.addSeries(AreaSeries, { lineColor: accent, topColor: translucent(0.24), bottomColor: translucent(0.01), lineWidth: 2, priceLineVisible: false, lastValueVisible: true, priceFormat: { type: "price", precision: 2, minMove: 0.01 } });
+    const releaseTypography = bindChartTypography(instance, container);
     chart.current = instance;
     series.current = equity;
     rendered.current = -1;
@@ -50,7 +52,7 @@ export function ReplayEquityChart({ frames, cursor, onSelect }: { frames: readon
       instance.timeScale().fitContent();
     });
     resize.observe(container);
-    return () => { resize.disconnect(); instance.unsubscribeClick(select); instance.remove(); chart.current = null; series.current = null; rendered.current = -1; };
+    return () => { releaseTypography(); resize.disconnect(); instance.unsubscribeClick(select); instance.remove(); chart.current = null; series.current = null; rendered.current = -1; };
   }, [frameByTime]);
 
   useEffect(() => {

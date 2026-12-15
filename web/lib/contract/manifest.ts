@@ -76,6 +76,7 @@ export const CostModelDocumentSchema = z.strictObject({
   slippage_model: SlippageModelSchema,
   base_slippage_bps: NonNegativeNum.max(10_000),
   impact_bps: NonNegativeNum.max(100_000),
+  cpmm_impact_multiplier: PositiveNum.optional(),
   max_participation: FractionNum,
   liquidity_usd: PositiveNum.nullable(),
   dead_pool_haircut: FractionNum,
@@ -104,6 +105,8 @@ export const CandleQualitySchema = z.strictObject({
 export type CandleQuality = z.infer<typeof CandleQualitySchema>;
 
 export const ValidationDocumentSchema = z.strictObject({
+  execution_model: z.literal("prior-bar/v1").optional(),
+  terminal_policy: z.literal("mark-last-close/v1").optional(),
   datasets: z.record(z.string(), DatasetDescriptionSchema).optional(),
   candles: z.record(z.string(), CandleQualitySchema),
   splits: z.strictObject({
@@ -111,8 +114,10 @@ export const ValidationDocumentSchema = z.strictObject({
     validationPct: PercentNum,
     outOfSamplePct: PercentNum,
   }),
+  split_report_version: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
   cost_sensitivity: z.strictObject({
     multipliers: z.array(PositiveNum),
+    version: z.union([z.literal(1), z.literal(2)]).optional(),
   }),
 });
 export type ValidationDocument = z.infer<typeof ValidationDocumentSchema>;

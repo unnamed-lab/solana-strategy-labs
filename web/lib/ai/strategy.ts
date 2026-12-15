@@ -1,10 +1,10 @@
 import { z } from "zod";
 
 import { IndicatorCatalogueSchema, type IndicatorSpec } from "@/lib/contract/indicators";
-import { StrategySchema, type Condition, type IndicatorRef, type LeftOperand, type Strategy } from "@/lib/contract/strategy";
+import { StrategySchema, formatIssues, type Condition, type IndicatorRef, type LeftOperand, type Strategy } from "@/lib/contract/strategy";
 import { BuilderSchema, BUILDER_OPERATORS, strategyFromBuilder, type BuilderConfig, type BuilderIndicator, type BuilderRule } from "@/lib/strategy-builder";
 
-import generated from "./strategy-specification.json";
+import generated from "./strategy-specification.json" with { type: "json" };
 
 export const STRATEGY_SPECIFICATION = generated;
 export const ENGINE_CATALOGUE = IndicatorCatalogueSchema.parse({ indicators: generated.indicators }).indicators;
@@ -27,20 +27,24 @@ function checkDepth(value: unknown, depth = 0): void {
   }
 }
 
-export function parseStrategyJSON(text: string): Strategy {
+export function parseStrategyJSON(text: string, catalogue = ENGINE_CATALOGUE): Strategy {
+  if (!text.trim()) throw new StrategyDraftError("JSON is empty. Paste one strategy/v1 document, then apply it.");
   if (new TextEncoder().encode(text).length > MAX_STRATEGY_BYTES) throw new StrategyDraftError("Strategy JSON exceeds 32 KB.");
   let value: unknown;
   try { value = JSON.parse(text); }
   catch { throw new StrategyDraftError("Invalid JSON. Paste one strategy/v1 document without surrounding prose."); }
   checkDepth(value);
-  try { return validateStrategy(value); }
+  if (value && typeof value === "object" && "schema" in value && value.schema !== "strategy/v1") {
+    throw new StrategyDraftError("Unsupported schema version at schema. This editor accepts strategy/v1 only.");
+  }
+  try { return validateStrategy(value, catalogue); }
   catch (error) {
-    if (error instanceof z.ZodError) throw new StrategyDraftError(error.issues.map((issue) => `${issue.path.join(".") || "strategy"}: ${issue.message}`).slice(0, 8).join("; "));
+    if (error instanceof z.ZodError) throw new StrategyDraftError(`Invalid strategy configuration. ${formatIssues(error).map((issue) => `${issue.path || "strategy"}: ${issue.message}`).slice(0, 8).join("; ")}`);
     throw error;
   }
 }
 
-function resolvedParams(ref: IndicatorRef, catalogue: IndicatorSpec[]): Record<string, number> {
+export function resolvedParams(ref: IndicatorRef, catalogue: IndicatorSpec[]): Record<string, number> {
   const spec = catalogue.find((item) => item.name === ref.ind);
   if (!spec) throw new StrategyDraftError(`Unsupported indicator: ${ref.ind}. Use the published registry.`);
   const params: Record<string, number> = {};
@@ -64,35 +68,44 @@ function resolvedParams(ref: IndicatorRef, catalogue: IndicatorSpec[]): Record<s
 export function validateStrategy(value: unknown, catalogue = ENGINE_CATALOGUE): Strategy {
   checkDepth(value);
   const strategy = StrategySchema.parse(value);
-  function visit(condition: Condition | null | undefined, depth = 1): void {
+  function visit(condition: Condition | null | undefined, path: string, depth = 1): void {
     if (!condition) return;
     if (depth > generated.limits.condition_depth) throw new StrategyDraftError("Rule nesting exceeds the engine's eight-level limit.");
-    for (const operand of [condition.left, condition.right, condition.upper]) {
-      if (operand && typeof operand === "object" && "ind" in operand) resolvedParams(operand, catalogue);
+    for (const [key, operand] of [["left", condition.left], ["right", condition.right], ["upper", condition.upper]] as const) {
+      if (operand && typeof operand === "object" && "ind" in operand) {
+        try { resolvedParams(operand, catalogue); }
+        catch (failure) { throw new StrategyDraftError(`${path}.${key}: ${failure instanceof Error ? failure.message : "Check indicator parameters."}`); }
+        const spec = catalogue.find((item) => item.name === operand.ind);
+        if (spec?.audit.native_timeframe_only === true && operand.tf && operand.tf !== strategy.baseTimeframe) {
+          throw new StrategyDraftError(`${operand.ind} requires the native ${strategy.baseTimeframe} execution timeframe; resampled pattern detection is not supported.`);
+        }
+      }
     }
-    for (const child of [...condition.all ?? [], ...condition.any ?? [], ...condition.not ? [condition.not] : []]) visit(child, depth + 1);
+    for (const group of ["all", "any"] as const) condition[group]?.forEach((child, index) => visit(child, `${path}.${group}[${index}]`, depth + 1));
+    if (condition.not) visit(condition.not, `${path}.not`, depth + 1);
   }
-  [strategy.entry, strategy.exit, strategy.shortEntry].forEach((condition) => visit(condition));
+  for (const key of ["entry", "exit", "shortEntry"] as const) visit(strategy[key], key);
   return strategy;
 }
 
-export function exportStrategy(strategy: Strategy): string {
-  return JSON.stringify(validateStrategy(strategy), null, 2);
+export function exportStrategy(strategy: Strategy, catalogue = ENGINE_CATALOGUE): string {
+  return JSON.stringify(validateStrategy(strategy, catalogue), null, 2);
 }
 
 /** Only a whole fenced JSON response is accepted; prose containing braces is not a draft. */
-export function parseAssistantDraft(text: string): Strategy {
+export function parseAssistantDraft(text: string, catalogue = ENGINE_CATALOGUE): Strategy {
   const trimmed = text.trim();
-  if (!trimmed.startsWith("```")) return parseStrategyJSON(trimmed);
+  if (!trimmed.startsWith("```")) return parseStrategyJSON(trimmed, catalogue);
   const lines = trimmed.split("\n");
   if (!["```", "```json"].includes(lines[0]!.trim()) || lines.at(-1)?.trim() !== "```") {
     throw new StrategyDraftError("Expected one complete JSON document, optionally in one json code fence.");
   }
-  return parseStrategyJSON(lines.slice(1, -1).join("\n"));
+  return parseStrategyJSON(lines.slice(1, -1).join("\n"), catalogue);
 }
 
 export function builderFromStrategy(document: Strategy, current: BuilderConfig, catalogue = ENGINE_CATALOGUE): BuilderConfig {
   const strategy = validateStrategy(document, catalogue);
+  if (!["15m", "1h", "4h", "1d"].includes(strategy.baseTimeframe)) throw new StrategyDraftError("Valid strategy, unsupported visual capability at baseTimeframe. Choose 15m, 1h, 4h or 1d. Current strategy unchanged.");
   const studies: BuilderIndicator[] = [];
   const ids = new Map<string, string>();
   function operand(ref: LeftOperand): string {
@@ -128,18 +141,52 @@ export function builderFromStrategy(document: Strategy, current: BuilderConfig, 
   if (!stop || target?.type !== "rMultiple" || !strategy.stops.maxHoldBars || strategy.sizing.type !== "riskPct") {
     throw new StrategyDraftError("The visual editor requires a stop, R-multiple target, holding limit and riskPct sizing. No defaults were substituted.");
   }
-  if (strategy.stops.trailing && JSON.stringify(strategy.stops.trailing) !== JSON.stringify(stop)) throw new StrategyDraftError("The visual editor requires the trailing distance to match the stop distance.");
+  if (strategy.stops.trailing && stableJSON(strategy.stops.trailing) !== stableJSON(stop)) throw new StrategyDraftError("Valid strategy, unsupported visual capability at stops.trailing: the trailing distance must match the stop distance. Current strategy unchanged.");
   if (stop.type === "atr" && stop.tf !== strategy.baseTimeframe) throw new StrategyDraftError("ATR stops must use the execution timeframe in the visual editor.");
   const atrId = stop.type === "atr" ? operand({ ind: "atr", period: stop.period, tf: stop.tf }) : "";
-  const next = BuilderSchema.parse({ ...current, status: "draft", name: strategy.name, version: strategy.version,
+  const parsed = BuilderSchema.safeParse({ ...current, status: "draft", name: strategy.name, version: strategy.version,
     timeframe: strategy.baseTimeframe, direction: short ? "both" : "long", indicators: studies,
     entry: entry.rules, entry_logic: entry.logic, exit: exit.rules, exit_logic: exit.logic,
     short_entry: short?.rules ?? [], short_logic: short?.logic ?? "all", risk_pct: strategy.sizing.pct,
     stop_type: stop.type, atr_id: atrId, stop_percent: stop.type === "percent" ? stop.pct : current.stop_percent,
     atr_multiple: stop.type === "atr" ? stop.mult : current.atr_multiple, target_r: target.r,
     trailing: !!strategy.stops.trailing, max_hold: strategy.stops.maxHoldBars });
-  validateStrategy(strategyFromBuilder(next), catalogue);
+  if (!parsed.success) throw new StrategyDraftError(`Valid strategy cannot be represented by the visual builder. ${formatIssues(parsed.error).map((issue) => `${issue.path}: ${issue.message}`).join("; ")}. Current strategy unchanged.`);
+  const next = parsed.data;
+  if (!sameStrategyMeaning(strategy, strategyFromBuilder(next), catalogue)) {
+    throw new StrategyDraftError("The visual editor cannot round-trip this strategy without changing its meaning. Current strategy unchanged.");
+  }
   return next;
+}
+
+function stableJSON(value: unknown): string {
+  function sorted(item: unknown): unknown {
+    if (Array.isArray(item)) return item.map(sorted);
+    if (item && typeof item === "object") return Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)).map(([key, child]) => [key, sorted(child)]));
+    return item;
+  }
+  return JSON.stringify(sorted(value));
+}
+
+/** Compare engine meaning, allowing explicit defaults and one-member AND/OR wrappers. */
+export function sameStrategyMeaning(left: Strategy, right: Strategy, catalogue = ENGINE_CATALOGUE): boolean {
+  function normalise(document: Strategy): unknown {
+    const strategy = validateStrategy(document, catalogue);
+    function visit(value: unknown): unknown {
+      if (Array.isArray(value)) return value.map(visit);
+      if (!value || typeof value !== "object") return value;
+      const record = value as Record<string, unknown>;
+      if (typeof record.ind === "string") {
+        const ref = record as IndicatorRef;
+        return { ind: ref.ind, tf: ref.tf ?? strategy.baseTimeframe, ...resolvedParams(ref, catalogue), ...(ref.component ? { component: ref.component } : {}) };
+      }
+      if (Array.isArray(record.all) && record.all.length === 1) return visit(record.all[0]);
+      if (Array.isArray(record.any) && record.any.length === 1) return visit(record.any[0]);
+      return Object.fromEntries(Object.entries(record).filter(([key, child]) => child != null && !(key === "lag" && child === 0)).map(([key, child]) => [key, visit(child)]));
+    }
+    return visit(strategy);
+  }
+  return stableJSON(normalise(left)) === stableJSON(normalise(right));
 }
 
 export interface StrategyChange { path: string; before: string; after: string }

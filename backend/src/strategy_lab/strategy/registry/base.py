@@ -13,12 +13,13 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Literal
+from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from strategy_lab.ingest.models import Candle
 from strategy_lab.strategy.indicators import Series
+from strategy_lab.timeframes import Timeframe
 
 __all__ = [
     "IMPLEMENTATIONS",
@@ -67,10 +68,9 @@ class InputField(StrEnum):
 class StreamingMode(StrEnum):
     """How a spec behaves in the 24/7 paper worker.
 
-    Core indicators are registered as `BATCH_ONLY` until an incremental state
-    machine exists for them, and the paper engine refuses a session that uses
-    one. Marking them `INCREMENTAL` without the state machine would be a claim
-    the worker could not honour.
+    Core indicators use `BATCH_ONLY`, supported by the paper worker's exact
+    full-history batch refolding. Marking them `INCREMENTAL` without an update
+    state machine would be a claim the worker could not honour.
     """
 
     INCREMENTAL = "incremental"
@@ -129,7 +129,18 @@ class IndicatorSpec(BaseModel):
         return () if len(self.outputs) == 1 else self.outputs
 
 
-Batch = Callable[[Sequence[Candle], Mapping[str, ParamValue]], dict[str, Series]]
+class Batch(Protocol):
+    """Full-series computation with explicit candle timeframe context."""
+
+    def __call__(
+        self,
+        candles: Sequence[Candle],
+        params: Mapping[str, ParamValue],
+        *,
+        timeframe: Timeframe,
+    ) -> dict[str, Series]: ...
+
+
 Update = Callable[[object, Candle], dict[str, float | None]]
 Warmup = Callable[[Mapping[str, ParamValue]], int]
 

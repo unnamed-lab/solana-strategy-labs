@@ -312,6 +312,40 @@ def test_a_cluster_the_deployment_is_not_configured_for_is_refused(
     assert response.json()["error"]["code"] == "cluster_not_configured"
 
 
+@pytest.mark.parametrize("action", ["verify", "confirm"])
+def test_an_unconfigured_rpc_is_reported_in_the_api_error_envelope(
+    api_client: TestClient,
+    seeded_run: str,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    action: str,
+) -> None:
+    # #given
+    monkeypatch.setattr(settings, "solana_rpc_url", "")
+    if action == "confirm":
+        signed_in_client(api_client)
+
+    # #when
+    if action == "verify":
+        response = api_client.get(f"/api/anchor/verify/{SIGNATURE}?cluster=devnet")
+    else:
+        response = api_client.post(
+            "/api/anchor/confirm",
+            json={"run_id": seeded_run, "signature": SIGNATURE, "cluster": "devnet"},
+        )
+
+    # #then
+    assert {"status": response.status_code, "body": response.json()} == {
+        "status": 409,
+        "body": {
+            "error": {
+                "code": "transaction_unusable",
+                "message": "no Solana RPC URL is configured",
+            }
+        },
+    }
+
+
 def test_confirm_refuses_a_transaction_paid_by_another_wallet(
     api_client: TestClient, seeded_run: str, settings_for_rpc: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:

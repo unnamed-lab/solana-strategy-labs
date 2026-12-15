@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ChevronDownIcon, MoreHorizontalIcon, PauseIcon, PlayIcon, RotateCcwIcon, SkipBackIcon, SkipForwardIcon } from "@hugeicons/core-free-icons";
 
@@ -35,12 +35,17 @@ export function ReplayControls(props: ReplayControlsProps): React.JSX.Element {
   const modeId = useId();
   const helpId = useId();
   const moreId = useId();
+  const [drag, setDrag] = useState<{ pointerId: number; target: number } | null>(null);
   const unavailable = props.count === 0;
   const atStart = props.cursor <= 0;
   const atEnd = props.cursor >= props.count - 1;
-  const cursor = Math.max(0, Math.min(Math.max(0, props.count - 1), props.cursor));
+  const cursor = Math.max(0, Math.min(Math.max(0, props.count - 1), drag?.target ?? props.cursor));
   const progress = unavailable ? 0 : props.count === 1 ? 100 : Math.round(cursor / (props.count - 1) * 100);
-  const time = props.timestamp === null ? "No candle" : formatTimestamp(props.timestamp);
+  const time = drag !== null ? "Seek to" : props.timestamp === null ? "No candle" : formatTimestamp(props.timestamp);
+  const position = `${unavailable ? 0 : cursor + 1} / ${props.count}`;
+  function cancelDrag(event: React.PointerEvent<HTMLInputElement>): void {
+    if (event.pointerId === drag?.pointerId) setDrag(null);
+  }
   const playLabel = props.playing ? "Pause" : props.complete ? "Play again"
     : props.mode === "candle" ? "Step candle" : props.mode === "trade" ? "Step trade" : "Play";
 
@@ -60,25 +65,45 @@ export function ReplayControls(props: ReplayControlsProps): React.JSX.Element {
         <div className="relative col-span-full row-start-1 h-11 min-w-0 @min-[52rem]:col-span-1 @min-[52rem]:col-start-2">
           <div className="pointer-events-none flex items-center justify-between gap-2 text-xs">
             <label htmlFor={rangeId} className="shrink-0 text-muted">Historical progress</label>
-            <span className="tnum truncate text-right text-ink" title={`${time} · ${unavailable ? 0 : cursor + 1} / ${props.count} · ${progress}%`} data-testid="replay-clock">{time} <span className="text-muted">({unavailable ? 0 : cursor + 1}/{props.count})</span></span>
+            <span className="tnum truncate text-right text-ink" title={`${time} · ${position} · ${progress}%`} data-testid="replay-clock">{drag ? `${time} ${progress}%` : time} <span className="text-muted">({unavailable ? 0 : cursor + 1}/{props.count})</span></span>
           </div>
         <input
           id={rangeId}
           name="replay-progress"
           type="range"
+          autoComplete="off"
           min={0}
           max={Math.max(0, props.count - 1)}
           step={1}
           value={cursor}
           disabled={unavailable}
-          onChange={(event) => props.onSeek(Number(event.target.value))}
-          aria-valuetext={`Candle ${unavailable ? 0 : cursor + 1} of ${props.count}, ${progress}%, ${time}`}
+          onPointerDown={(event) => {
+            if (!event.isPrimary || event.button !== 0 || drag !== null) return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            if (props.playing) props.onPlayPause();
+            setDrag({ pointerId: event.pointerId, target: cursor });
+          }}
+          onChange={(event) => {
+            const target = event.currentTarget.valueAsNumber;
+            if (drag === null) props.onSeek(target); // Keyboard and assistive input.
+            else setDrag({ ...drag, target });
+          }}
+          onPointerUp={(event) => {
+            if (event.pointerId !== drag?.pointerId) return;
+            const target = event.currentTarget.valueAsNumber;
+            setDrag(null);
+            if (target !== props.cursor) props.onSeek(target);
+          }}
+          onPointerCancel={cancelDrag}
+          onLostPointerCapture={cancelDrag}
+          onBlur={() => setDrag(null)}
+          aria-valuetext={`Candle ${unavailable ? 0 : cursor + 1} of ${props.count}, ${progress}%, ${drag ? "release to seek" : time}`}
           className="absolute inset-x-0 -bottom-2 min-h-11 w-full cursor-pointer accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         />
         </div>
         <div className="col-start-1 row-start-3 flex items-center gap-2 text-xs text-muted @min-[52rem]:col-start-3 @min-[52rem]:row-start-1">
           <label htmlFor={speedId}>Speed</label>
-          <div className="relative"><select id={speedId} name="replay-speed" autoComplete="off" value={props.speed} disabled={unavailable || props.mode !== "continuous"} onChange={(event) => props.onSpeed(Number(event.target.value))} className={`${SECONDARY_CONTROL} min-w-16 pr-7`}>
+          <div className="relative"><select id={speedId} name="replay-speed" autoComplete="off" value={props.speed} disabled={unavailable || props.mode !== "continuous"} onChange={(event) => props.onSpeed(Number(event.target.value))} className={`${SECONDARY_CONTROL} tnum min-w-16 pr-7`}>
               {REPLAY_SPEEDS.map((speed) => <option key={speed} value={speed}>{speed}×</option>)}
             </select><HugeiconsIcon icon={ChevronDownIcon} size={12} aria-hidden className="pointer-events-none absolute right-2 top-4" /></div>
         </div>

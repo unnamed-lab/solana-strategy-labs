@@ -26,6 +26,21 @@ from strategy_lab.ingest.pools import DiscoveryError
 from strategy_lab.ingest.universes import UniverseCriteria
 
 POOL = "POOLADDRESS"
+
+
+async def test_oversized_response_costs_one_attempt_without_caching(
+    settings: Settings, cache: CandleCache, ledger: ApiLedger
+) -> None:
+    def oversized(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"content-length": "20000000"}, json=ohlcv_body([0]))
+
+    async with build_client(settings, cache, ledger, oversized) as client:
+        with pytest.raises(CoinGeckoError, match="size"):
+            await client.fetch_pool_ohlcv(POOL, Timeframe.M15, start=0, end=9000)
+    assert ledger.budget_calls() == 1
+    assert not list(settings.cache_path.rglob("*.gz"))
+
+
 STEP = Timeframe.M15.seconds
 ALL_TS = list(range(0, 9000, STEP))
 

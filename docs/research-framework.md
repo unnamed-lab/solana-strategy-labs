@@ -149,10 +149,10 @@ The contract:
 3. The engine refuses to evaluate a pool on any bar earlier than `first_seen_ts`. The
    refusal is counted as `pre_listing_bars_skipped` and shown in the run summary. It is
    not silently clipped.
-4. A pool with `last_trade_ts` before the run end is dead. It stays in the universe, and
-   the dead-pool exit path in rulebook 6.4 handles any position still open.
-5. Discovery uses `include_inactive_source=true` so dead pools are found rather than
-   inferred from a quiet tail (DECISIONS 34).
+4. A quiet tail cannot prove termination. Retain indexed inactive records and
+   report history limits separately from inventory marks.
+5. Megafilter cannot recover delisted entries (DECISIONS 34). A frozen selection
+   preserves that selection only, not historical membership of the entire index.
 
 Test: `test_pool_is_not_tradeable_before_its_creation_timestamp`, and its pair,
 `test_universe_without_creation_times_is_rejected_at_boot`. A universe that cannot gate is
@@ -226,7 +226,7 @@ historically", and it costs two columns rather than a versioning subsystem.
 | `listed` | Pool creation observed | Becomes tradeable from this bar |
 | `migrated` | DEX or pool address changed for the same token pair | Treated as a new instrument; the old one ends |
 | `drained` | Liquidity below the floor, still trading | Excluded from new entries, existing position still managed |
-| `dead` | No trades since `last_trade_ts` | Forced exit, reason `poolEnded` |
+| Inactive history | No recent observed trades | Retain last mark; no automatic sale |
 
 `drained` matters more than it looks. A pool with almost no liquidity still prints
 candles, and a strategy that keeps buying into it is exactly the failure mode this
@@ -260,11 +260,10 @@ The contract is a three-state fill ledger:
 | `filled` or `unfilled` | The next bar's open is available | `fill_price`, `fill_notional_usd`, `filled_fraction`, fees, slippage |
 
 Terminal reasons, one per record: `filled`, `rejectedRisk`, `rejectedCapital`,
-`rejectedNotional`, `rejectedNoVolume`, `unfilledNoBar`, `skippedHalted`.
+`rejectedNotional`, `rejectedNoVolume`, `unfilledNoBar`, `unfilledLiquidity`, `skippedHalted`.
 
-An exit never passes through `pre_trade()`. It is proposed, approved by construction
-(DECISIONS 42), and filled. The ledger records that too, so "exits are never refused" is
-visible in the data rather than only in the rulebook.
+An exit bypasses entry-risk approval but must pass execution checks. Failed
+attempts have zero filled fraction, no exit costs and no closed trade.
 
 Test: `test_every_fill_has_exactly_one_proposal_and_one_decision`. A fill without a
 proposal means something bypassed the ledger, and the boundary check should have caught it
@@ -302,11 +301,8 @@ The contract:
 - **A clamped entry below `risk.min_notional_usd` is rejected**, reason
   `rejectedNotional`. Below the floor the trade is not worth its network fee, and a
   dust position is a rounding artefact, not a decision.
-- **An entry on a bar with zero volume is rejected**, reason `rejectedNoVolume`. There is
-  nothing to measure against, and the existing code already refuses this.
-- **Exits never clamp.** DECISIONS 42 stands, unchanged. An exit fills at the model's
-  slippage, records `participation_exceeded_usd`, and does not shrink. A stop that fills
-  only 40% is a lie about the risk.
+- **Missing or zero prior volume** rejects entry (`rejectedNoVolume`).
+- **Exits are all-or-none.** See [execution contract](execution-integrity.md).
 - **The clamp applies after risk, not before.** Risk sizes against intended notional, so
   the approved risk is the plan; the haircut is execution reality. `Trade` carries both
   and the results screen shows `planVsFill` for the run.
@@ -322,7 +318,7 @@ of the contract:
 1. `risk.post_bar()` on the closed bar. Halts, drawdown, daily and weekly windows.
 2. Equity marked on the closed bar.
 3. Strategy evaluates on the closed bar. Emits exit intents, then entry intents.
-4. Exit intents are recorded and filled at the next open. They are not ranked.
+4. Exit intents are attempted at the next open. They are not ranked.
 5. Entry intents are ranked and allocated (section 5). Rejections are recorded.
 6. `risk.pre_trade()` for each surviving entry. Approved quantities are recorded.
 7. Entry fills are clamped (4.3), priced through the cost model, and recorded.
@@ -590,9 +586,16 @@ Implementation notes, landed 5 Dec:
   and both slippage components. The participation cap, a liquidity snapshot and the
   dead-pool haircut are copied unchanged, because they decide which orders exist rather
   than what those orders cost.
-- Rows are stored in the payload and the manifest's `validation` document, and `reproduce`
-  recomputes them. The 1x row's hash must equal the run's own `result_hash()`; if it does
-  not, the engine is nondeterministic and the table is not the problem.
+- Rows are stored in the result. The hashed manifest records the multipliers and,
+  for new `cpmmLiquidity` reports, `validation.cost_sensitivity.version = 2`.
+  The 1x row must have the original result hash. Version 2 scales the adverse
+  move after pricing each buy, sale or cover against the original liquidity.
+  For example, 5 bps base plus 100 bps impact becomes 210 bps at 2x. Fixed
+  inputs isolate the quote change. A whole rerun can resize or refuse trades,
+  so total slippage need not double. Borrow and liquidation rates do not scale.
+- `reproduce` checks both the schedule and table. An empty schedule requests no
+  scenarios. Unversioned or version 1 CPMM tables retain their original impact
+  and get a legacy notice. Create a new run for corrected stress figures.
 - The default multipliers are 1 and 2, so a run costs three engine passes including its
   own. That is affordable offline and keeps the stored table checkable rather than
   decorative.
@@ -725,8 +728,8 @@ That property is worth stating as a test: `test_every_trade_is_explained_by_ledg
   each tick (build doc 6.7).
 - **Drift is replay verification**, one mechanism not two. `POST /api/paper/sessions/:id/verify`
   re-runs the backtester over the stored paper bars and compares trade and equity hashes.
-  A divergence is not a monitoring signal, it is a bug, and the UI shows the first
-  differing event.
+  Verification also covers risk events and positions. This experimental backend
+  has no supported public UI.
 - **What drift is not**: it is not a statistical comparison of paper fills against live
   market fills, because there are no live fills. Calling it "model drift detection" would
   be overclaiming. The honest name is replay parity.

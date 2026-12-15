@@ -15,20 +15,22 @@ rather than what those orders cost.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Any
 
-from strategy_lab.engine.costs import CostModel
+from strategy_lab.engine.costs import CostModel, SlippageModel
 from strategy_lab.engine.loop import BacktestResult
 
 __all__ = [
     "DEFAULT_MULTIPLIERS",
+    "SENSITIVITY_VERSION",
     "CostSensitivityRow",
     "cost_sensitivity",
     "sensitivity_document",
 ]
 
 DEFAULT_MULTIPLIERS: tuple[float, ...] = (1.0, 2.0)
+SENSITIVITY_VERSION = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +52,8 @@ def cost_sensitivity(
     run: Callable[[CostModel], BacktestResult],
     costs: CostModel,
     multipliers: Sequence[float] = DEFAULT_MULTIPLIERS,
+    *,
+    version: int = SENSITIVITY_VERSION,
 ) -> tuple[CostSensitivityRow, ...]:
     """Replay `run` once per multiplier, in the order given.
 
@@ -58,9 +62,15 @@ def cost_sensitivity(
     run as modelled, which makes the table self-checking: its hash must equal
     the run's own hash, or the engine is not deterministic.
     """
+    if type(version) is not int or version not in (1, SENSITIVITY_VERSION):
+        raise ValueError("Unsupported cost sensitivity version")
     rows: list[CostSensitivityRow] = []
     for multiplier in multipliers:
-        result = run(costs.scaled(multiplier))
+        scaled = costs.scaled(multiplier)
+        if version == 1 and costs.slippage_model is SlippageModel.CPMM_LIQUIDITY:
+            # Only for reproducing old tables, which stressed base slippage but not impact.
+            scaled = replace(scaled, cpmm_impact_multiplier=costs.cpmm_impact_multiplier)
+        result = run(scaled)
         metrics = result.metrics
         rows.append(
             CostSensitivityRow(

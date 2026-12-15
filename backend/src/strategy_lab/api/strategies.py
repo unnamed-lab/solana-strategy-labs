@@ -88,6 +88,8 @@ def _mutation_guard(
                 return f"wallet:{account.address}"
         raise ApiError(403, "csrf_refused", "The strategy session token is invalid or expired.")
 
+    if settings.restricted:
+        raise ApiError(401, "login_required", "Sign in to save a private strategy.")
     guest_token = request.cookies.get(GUEST_COOKIE_NAME)
     guest_sessions = GuestSession(connection)
     if guest_token:

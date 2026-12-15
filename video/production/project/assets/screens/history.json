@@ -1,0 +1,15 @@
+{
+  "market": "SOL / USDC",
+  "pool": "58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2",
+  "interval": "1h",
+  "provider": "coingecko",
+  "from": 1781175600,
+  "to": 1797015600,
+  "candles": 4400,
+  "missing": 0,
+  "fingerprint": "f6df14e952d23906ca250961e54d4a7c23d92ba7c44f5820c8c2edba16096865",
+  "status": 200,
+  "simulation": "run_39233c0ffa593397",
+  "strategy": "EMA crossover",
+  "engine": "0.9.0"
+}

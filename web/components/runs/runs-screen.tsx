@@ -63,8 +63,17 @@ import {
   type RunView,
 } from "@/lib/view/runs";
 import { BrowserApiError, postRun } from "@/lib/api/browser";
+import { copyWithFeedback } from "@/lib/clipboard";
 import { PAGE_SIZE_KEY, usePreference } from "@/lib/prefs";
-import { useMediaQuery } from "@/lib/use-media-query";
+import { DatasetPreviewSchema } from "@/lib/contract/dataset";
+import { historyBlocker, utc } from "@/lib/lab/readiness";
+import { useResearchResource } from "@/lib/lab/use-research-resource";
+import { RuleReview } from "@/components/lab/rule-review";
+import { ForwardPaperPanel } from "@/components/runs/forward-paper";
+import { isResearchTimeframe } from "@/components/lab/research-market-selector";
+import { minimumBuilderBars, DEFAULT_BUILDER } from "@/lib/strategy-builder";
+import { projectStrategy } from "@/lib/strategy-projection";
+import { ENGINE_CATALOGUE } from "@/lib/ai/strategy";
 
 type Tab = "all" | "completed" | "running" | "failed" | "comparison";
 type RailTab = "overview" | "trades" | "config" | "notes";
@@ -195,7 +204,7 @@ function RunRail({
         <p className="mt-1 flex items-center gap-1.5 truncate text-[11.5px] text-faint">
           <TokenPair base={run.baseSymbol} quote={run.quoteSymbol} size={12} />
           <span className="truncate">
-            {run.poolLabel} · {run.timeframe} · {formatTimestamp(run.createdAt)}
+            {run.poolLabel} · {run.timeframe} · <span className="tnum">{formatTimestamp(run.createdAt)}</span>
           </span>
         </p>
       </div>
@@ -261,11 +270,8 @@ function RunRail({
                 <HugeiconsIcon icon={ArrowDataTransferHorizontalIcon} size={15} />
                 Compare run
               </GhostButton>
-              <Link href={`/reports?run=${encodeURIComponent(run.id)}`} className="block">
-                <PrimaryButton className="w-full">
-                  <HugeiconsIcon icon={FileChartLineIcon} size={15} />
-                  View full report
-                </PrimaryButton>
+              <Link href={`/reports?run=${encodeURIComponent(run.id)}`} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-input bg-accent font-medium text-accent-ink hover:brightness-110">
+                <HugeiconsIcon icon={FileChartLineIcon} size={15} aria-hidden />View full report
               </Link>
             </div>
           </>
@@ -274,7 +280,7 @@ function RunRail({
         {tab === "trades" ? (
           <div>
             {run.tradesPreview.length === 0 ? (
-              <EmptyState title="No trades in this run" body="The rules never opened a position over the stored window." />
+              <EmptyState title="No closed trades in this run" body="Check whether inventory is still open or orders were refused." />
             ) : (
               <ul className="divide-y divide-line/70">
                 {run.tradesPreview.slice(0, 12).map((trade) => (
@@ -329,10 +335,7 @@ function RunRail({
             </div>
             <button
               type="button"
-              onClick={() => {
-                void navigator.clipboard.writeText(run.resultHash);
-                onToast("Result hash copied");
-              }}
+              onClick={() => void copyWithFeedback(run.resultHash, "Result hash copied", onToast)}
               className="mt-2 inline-flex items-center gap-1.5 text-[11px] text-accent hover:underline"
             >
               <HugeiconsIcon icon={Copy01Icon} size={12} />
@@ -397,7 +400,6 @@ function NewRunDialog({
   const poolFieldId = useId();
   const capitalId = useId();
   const leverageId = useId();
-  const labelId = useId();
 
   /*
    * Only a stored strategy document can be re-run. A run whose document cannot
@@ -429,18 +431,32 @@ function NewRunDialog({
   const [poolId, setPoolId] = useState(first?.poolOptions[0]?.value ?? "");
   const [capital, setCapital] = useState(String(first?.initialEquity ?? 10_000));
   const [leverage, setLeverage] = useState(first === null ? "1" : startingLeverage(first));
-  const [label, setLabel] = useState("");
+  const [validation, setValidation] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const source = sources.find((run) => run.strategyHash === sourceHash) ?? first;
   const spot = source?.riskConfig.market_mode === "spot";
   const maxLeverage = source?.riskConfig.max_leverage ?? 1;
+  const interval = source?.strategyDocument?.baseTimeframe;
+  const range = source?.historyWindow;
+  const query = interval && isResearchTimeframe(interval) && poolId && range && mode === "live"
+    ? `/api/dataset?${new URLSearchParams({ pool: poolId, timeframe: interval, start: String(range.start), end: String(range.end) })}` : null;
+  const { resource, retry } = useResearchResource(open && query === validation ? query : null, DatasetPreviewSchema);
+  const preview = query && query === validation && resource.kind === "ready" ? resource.data : null;
+  const minimum = useMemo(() => {
+    if (!source?.strategyDocument) return null;
+    try { return minimumBuilderBars(projectStrategy(source.strategyDocument, DEFAULT_BUILDER, ENGINE_CATALOGUE).config, source.strategyDocument); }
+    catch { return null; }
+  }, [source]);
+  const reason = !query || !interval || !range || !minimum ? "A supported interval and stored date range are required. Choose dates in Lab for a new setup."
+    : historyBlocker(preview, { ...range, poolId, timeframe: interval }, minimum);
 
   function chooseSource(hash: string) {
     const next = sources.find((run) => run.strategyHash === hash);
     if (next === undefined) return;
     setSourceHash(hash);
+    setValidation(null);
     setPoolId(next.poolOptions[0]?.value ?? "");
     setCapital(String(next.initialEquity));
     setLeverage(startingLeverage(next));
@@ -448,6 +464,7 @@ function NewRunDialog({
   }
 
   async function submit() {
+    if (busy || !range || reason || !preview || mode !== "live") return;
     if (source === null || source.strategyDocument === null) {
       setError("This run has no readable strategy document, so it cannot be re-run.");
       return;
@@ -488,14 +505,17 @@ function NewRunDialog({
         initial_equity_usd: capitalValue,
         risk: source.riskConfig,
         costs: source.costModel,
-        ...(label.trim() === "" ? {} : { label: label.trim().slice(0, 120) }),
-      });
+        dataset: { ...range, fingerprint: preview.dataset.fingerprint, allow_partial: false },
+      }, mode);
+      if (created.mode !== "live" || created.run.manifest.validation.datasets?.[poolId]?.fingerprint !== preview.dataset.fingerprint) {
+        setError("Result could not be verified. Check Runs before trying again."); return;
+      }
       onCreated(created.run.run_id, created.notice);
     } catch (caught) {
       setError(
         caught instanceof BrowserApiError
           ? caught.message
-          : "The run could not be created. Nothing was stored.",
+          : "The connection was interrupted. Check Runs before trying again.",
       );
     } finally {
       setBusy(false);
@@ -506,8 +526,8 @@ function NewRunDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title="New run"
-      description="Re-run a stored strategy on a pool from your history. The engine owns every number; this form only describes the account."
+      title="Repeat a simulation"
+      description="Check the original dates against the selected pool’s current cache before running."
       footer={
         <div className="flex items-center justify-between gap-3">
           <p className="text-[10.5px] leading-4 text-faint">
@@ -517,9 +537,9 @@ function NewRunDialog({
             <GhostButton onClick={onClose}>Cancel</GhostButton>
             <PrimaryButton
               onClick={() => void submit()}
-              disabled={busy || source === null || pools.length === 0}
+              disabled={busy || !!reason || !preview}
             >
-              {busy ? "Creating run..." : "Create run"}
+              {busy ? "Running…" : "Run backtest"}
             </PrimaryButton>
           </div>
         </div>
@@ -536,7 +556,7 @@ function NewRunDialog({
           </Link>
         </div>
       ) : (
-        <div className="space-y-3.5">
+        <fieldset disabled={busy} className="min-w-0 space-y-3.5">
           <div>
             <label htmlFor={strategyId} className="text-[11px] font-medium text-muted">
               Strategy
@@ -560,7 +580,7 @@ function NewRunDialog({
             <Select
               id={poolFieldId}
               value={poolId}
-              onChange={setPoolId}
+              onChange={value => { setPoolId(value); setValidation(null); }}
               className="mt-1"
               options={pools}
             />
@@ -606,39 +626,20 @@ function NewRunDialog({
             </div>
           </div>
 
-          <div>
-            <label htmlFor={labelId} className="text-[11px] font-medium text-muted">
-              Label (optional)
-            </label>
-            <input
-              id={labelId}
-              type="text"
-              maxLength={120}
-              value={label}
-              placeholder="For the run list"
-              onChange={(event) => setLabel(event.target.value)}
-              className={`${INPUT_CLASS} mt-1`}
-            />
-          </div>
-
-          <p className="text-[11px] leading-4 text-muted">
-            The stored strategy, risk config and cost model travel unchanged. Only the
-            capital, leverage within the stored ceiling and the label differ.
-          </p>
-
-          {mode === "fixtures" ? (
-            <p className="rounded-[9px] border border-warn/25 bg-warn/5 px-3 py-2 text-[11px] leading-4 text-warn">
-              Fixtures mode cannot execute a new strategy. Creating a run loads the stored run
-              closest to this ticket, and the result says so.
-            </p>
-          ) : null}
+          {source.strategyDocument ? <RuleReview strategy={source.strategyDocument} /> : null}
+          <p className="text-sm text-muted">{source.costModel.fee_bps} bps fees · {source.costModel.base_slippage_bps} bps base slippage · {formatUsd(source.costModel.network_fee_usd)} per fill.</p>
+          {range ? <p className="text-sm">{utc(range.start)} to {utc(range.end)} · {interval}</p> : null}
+          {query ? <GhostButton onClick={() => { setValidation(query); retry(); }}>Validate historical data</GhostButton> : null}
+          <p role="status" className="text-sm text-muted">{validation && resource.kind === "loading" ? "Checking history…" : resource.kind === "error" ? resource.message : reason ?? `${preview?.dataset.candle_count} verified candles`}</p>
+          {preview?.dataset.warnings.map(warning => <p key={warning} className="text-warn">{warning}</p>)}
+          {reason ? <Link href="/lab" className="inline-flex min-h-11 items-center text-accent">Open Lab</Link> : null}
 
           {error === null ? null : (
             <p role="alert" className="rounded-[9px] border border-neg/30 bg-neg/5 px-3 py-2 text-[11px] leading-4 text-neg">
               {error}
             </p>
           )}
-        </div>
+        </fieldset>
       )}
     </Dialog>
   );
@@ -646,7 +647,15 @@ function NewRunDialog({
 
 /* ------------------------------------------------------------------- screen */
 
-export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" | "live" }) {
+export function RunsScreen({
+  runs,
+  mode,
+  truncated = false,
+}: {
+  runs: RunView[];
+  mode: "fixtures" | "live";
+  truncated?: boolean;
+}) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("all");
   const [query, setQuery] = useState("");
@@ -662,11 +671,10 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
   const [toast, setToast] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [newRunOpen, setNewRunOpen] = useState(false);
-  const wide = useMediaQuery("(min-width: 1280px)");
 
   function selectRun(runId: string) {
     setSelectedId(runId);
-    if (!wide) setDrawerOpen(true);
+    setDrawerOpen(true);
   }
 
   function exportRunFile(runId: string, format: "json" | "csv") {
@@ -727,11 +735,24 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
 
   const curveRun = selected ?? filtered[0] ?? runs[0] ?? null;
 
+  if (!runs.length) return <div className="space-y-5">
+    <PageHeader title="Runs" subtitle="Open a completed backtest to inspect its trades and risk events." />
+    <section className="workflow-panel space-y-3"><h2 className="text-xl font-semibold">No runs yet</h2><p className="text-sm text-muted">Your simulations will appear here after the engine stores a result.</p>
+      <Link href="/lab" className="inline-flex min-h-11 items-center rounded-input bg-accent px-4 font-medium text-accent-ink hover:brightness-110">Set up a backtest</Link></section>
+    <ForwardPaperPanel />
+  </div>;
   return (
     <div className="space-y-4">
-      <PageHeader title="Runs" subtitle="All your backtest simulations, results and analysis" />
+      <PageHeader title="Runs" subtitle={mode === "fixtures" ? "Synthetic examples only. These are not market results." : "Open a run to inspect its recorded trades and risk events."} actions={<Link href="/lab" className="inline-flex min-h-11 items-center rounded-input bg-accent px-4 font-medium text-accent-ink hover:brightness-110">New backtest</Link>} />
+      <ForwardPaperPanel />
 
-      <div className="grid gap-4 3xl:grid-cols-[minmax(0,1fr)_387px]">
+      {truncated ? (
+        <p role="status" className="rounded-[10px] border border-line bg-surface px-4 py-3 text-[12px] leading-5 text-muted">
+          Showing the {runs.length} most recent runs. Filters and totals cover this window only. Older runs still open by direct link.
+        </p>
+      ) : null}
+
+      <div className="grid min-w-0 gap-4">
         <div className="min-w-0 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Tabs
@@ -745,10 +766,10 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
               value={tab}
               onChange={(value) => { setTab(value as Tab); setPage(1); }}
             />
-            <PrimaryButton onClick={() => setNewRunOpen(true)}>
+            {mode === "live" ? <GhostButton onClick={() => setNewRunOpen(true)}>
               <HugeiconsIcon icon={PlusSignIcon} size={15} strokeWidth={2} />
-              New run
-            </PrimaryButton>
+              Repeat simulation
+            </GhostButton> : null}
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 3xl:grid-cols-8">
@@ -906,30 +927,30 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
                         </span>
                       </>
                     }
-                    hint={`${stats.totalTrades} trades across ${filtered.length} runs`}
+                    hint={`${buckets.reduce((total, bucket) => total + bucket.value, 0)} of ${stats.totalTrades} trades across ${filtered.length} runs`}
                   />
                   <div className="mt-3 flex items-center gap-3">
                     <div className="min-w-0 flex-1">
                       <Histogram buckets={buckets} height={128} formatCount={(value) => String(value)} />
                     </div>
                     <div className="shrink-0">
-                      <Donut
+                      {stats.winRate === null ? <span className="text-sm text-muted">Win rate n/a</span> : <Donut
                         segments={[
                           {
-                            value: stats.winRate ?? 0,
-                            colour: "#a9ef4a",
+                            value: stats.winRate,
+                            colour: "var(--accent)",
                             label: "Wins",
                           },
                           {
-                            value: 1 - (stats.winRate ?? 0),
-                            colour: "#16301f",
-                            label: "Losses",
+                            value: 1 - stats.winRate,
+                            colour: "var(--surface-3)",
+                            label: "Other trades",
                           },
                         ]}
-                        label={stats.winRate === null ? "n/a" : `${(stats.winRate * 100).toFixed(1)}%`}
-                        caption="Win rate"
+                        label={`${(stats.winRate * 100).toFixed(1)}%`}
+                        caption="Avg. win rate"
                         size={104}
-                      />
+                      />}
                     </div>
                   </div>
                 </Card>
@@ -1064,12 +1085,12 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
                                 className="h-3.5 w-3.5 accent-[#a9ef4a]"
                               />
                             </td>
-                            <td className="tnum whitespace-nowrap px-2 py-2 text-muted">#{run.code}</td>
+                            <td className="tnum whitespace-nowrap px-2 py-2 text-muted"><button className="min-h-11 text-accent hover:underline" aria-label={`Inspect run ${run.code}`} onClick={event => { event.stopPropagation(); selectRun(run.id); }}>#{run.code}</button></td>
                             <td className="max-w-[210px] px-2 py-2">
                               <span className="flex items-center gap-1.5">
-                                <span className="truncate text-ink" title={run.strategyName}>
+                                {run.status === "succeeded" ? <Link href={`/runs/${encodeURIComponent(run.id)}/research`} onClick={event => event.stopPropagation()} className="min-w-0 truncate py-3 text-sm font-medium text-accent hover:underline" title={run.strategyName}>
                                   {run.strategyName}
-                                </span>
+                                </Link> : <span className="truncate text-ink">{run.strategyName}</span>}
                                 <span className="shrink-0 text-[10px] text-faint">v{run.strategyVersion}</span>
                               </span>
                             </td>
@@ -1137,18 +1158,12 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
                                   {
                                     label: "Copy run ID",
                                     icon: Copy01Icon,
-                                    onSelect: () => {
-                                      void navigator.clipboard.writeText(run.id);
-                                      setToast("Run ID copied");
-                                    },
+                                    onSelect: () => void copyWithFeedback(run.id, "Run ID copied", setToast),
                                   },
                                   {
                                     label: "Copy result hash",
                                     icon: Copy01Icon,
-                                    onSelect: () => {
-                                      void navigator.clipboard.writeText(run.resultHash);
-                                      setToast("Result hash copied");
-                                    },
+                                    onSelect: () => void copyWithFeedback(run.resultHash, "Result hash copied", setToast),
                                   },
                                   {
                                     label: "Export run JSON",
@@ -1163,9 +1178,7 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
                                   {
                                     label: "Anchor on Solana",
                                     icon: Download01Icon,
-                                    disabled: true,
-                                    hint: "Wallet sign-in is not wired in this build.",
-                                    onSelect: () => undefined,
+                                    onSelect: () => router.push("/reports"),
                                   },
                                 ]}
                               />
@@ -1276,7 +1289,7 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
         />
       </Drawer>
 
-      <NewRunDialog
+      {newRunOpen ? <NewRunDialog
         runs={runs}
         mode={mode}
         open={newRunOpen}
@@ -1286,9 +1299,9 @@ export function RunsScreen({ runs, mode }: { runs: RunView[]; mode: "fixtures" |
           setDrawerOpen(false);
           setSelectedId(runId);
           setToast(notice ?? `Run ${runId} created`);
-          router.refresh();
+          router.push(`/runs/${encodeURIComponent(runId)}/research`);
         }}
-      />
+      /> : null}
 
       <Toast message={toast} onClose={() => setToast(null)} />
     </div>

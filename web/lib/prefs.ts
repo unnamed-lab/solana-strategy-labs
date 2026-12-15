@@ -22,6 +22,7 @@ export const WATCHLIST_KEY = "sl:watchlist";
 export const CHART_STUDIES_KEY = "sl:chart-studies";
 export const OHLCV_DENSITY_KEY = "sl:ohlcv-density";
 export const SIDEBAR_COLLAPSED_KEY = "sl:sidebar-collapsed";
+export const GUIDE_KEY = "sl:quick-guide-v1";
 
 export const PREFERENCE_KEYS = [
   PAGE_SIZE_KEY,
@@ -33,6 +34,7 @@ export const PREFERENCE_KEYS = [
   CHART_STUDIES_KEY,
   OHLCV_DENSITY_KEY,
   SIDEBAR_COLLAPSED_KEY,
+  GUIDE_KEY,
 ] as const;
 
 const listeners = new Set<() => void>();

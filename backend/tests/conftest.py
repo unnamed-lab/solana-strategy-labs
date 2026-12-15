@@ -24,6 +24,7 @@ from strategy_lab.store import connect
 def _never_read_the_developers_env_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """A test must not pick up a real key or host from the working `.env`."""
     monkeypatch.setitem(Settings.model_config, "env_file", None)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     # Lifespan reads get_settings directly, outside dependency overrides.
     monkeypatch.setenv("DB_PATH", str(tmp_path / "lifespan.sqlite"))
     get_settings.cache_clear()

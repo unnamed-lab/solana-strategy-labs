@@ -66,10 +66,19 @@ def tick_session(
     feed_error: str | None = None,
 ) -> TickReport:
     """Fold and persist one tick. A session that cannot move is left untouched."""
-    if not session.is_live() and not session.needs_flatten(store.last_bar_ts(session.id)):
+    if session.status is PaperStatus.PAUSED:
+        return TickReport(session=session, write=False)
+    if not session.is_live() and not session.needs_flatten(
+        store.last_bar_ts(session.id), has_inventory=bool(store.read_positions(session.id))
+    ):
         return TickReport(session=session, write=False)
 
-    fold = fold_session(session, store.read_bars(session.id))
+    bars = store.read_bars(session.id)
+    fold = fold_session(session, bars)
+    if not fold.bars and store.read_equity(session.id):
+        # An empty source is not a new account. Retain the published history.
+        store.invalidate_replay(session.id)
+        return TickReport(session=session, stale=True, write=False)
     seconds = session.config.strategy.base_timeframe.seconds
     stale = fold.bars > 0 and _is_stale(session, fold.last_bar_ts, now)
     events: list[dict[str, Any]] = []
@@ -84,16 +93,23 @@ def tick_session(
                 now,
                 FEED_EVENT_KIND,
                 "the feed is stale",
-                (
-                    "no new bar for more than "
-                    f"{2 * seconds // 60} minutes; the session keeps its position and "
-                    "takes no new entry"
-                ),
+                f"No new bar for more than {2 * seconds // 60} minutes. Marks may be stale.",
             )
         )
 
     with store.transaction():
-        store.replace_derived(
+        # Fetching and folding can overlap a control or another worker. Check
+        # the append-only input and lifecycle again under the writer lock.
+        current = store.get(session.id)
+        if (
+            current is None
+            or current.status != session.status
+            or current.kill_at_ts != session.kill_at_ts
+            or (current.last_tick_at is not None and current.last_tick_at > now)
+            or store.bar_count(session.id) != sum(map(len, bars.values()))
+        ):
+            return TickReport(session=current or session, write=False)
+        store.publish_derived(
             session.id,
             trades=fold.trades,
             equity=fold.equity,

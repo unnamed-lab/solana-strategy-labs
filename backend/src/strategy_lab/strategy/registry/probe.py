@@ -22,6 +22,7 @@ from strategy_lab.strategy.registry.base import (
     implementation_for,
     resolve_params,
 )
+from strategy_lab.timeframes import Timeframe
 
 __all__ = ["PROBE_CUTS", "PROBE_VALUES", "causality_mismatches", "probe_params"]
 
@@ -47,17 +48,19 @@ def probe_params(spec: IndicatorSpec) -> dict[str, ParamValue]:
     return resolve_params(spec, supplied)
 
 
-def causality_mismatches(spec: IndicatorSpec, bars: Sequence[Candle]) -> list[str]:
+def causality_mismatches(
+    spec: IndicatorSpec, bars: Sequence[Candle], *, timeframe: Timeframe
+) -> list[str]:
     """Every earlier value that changed when later bars were removed."""
     params = probe_params(spec)
     implementation = implementation_for(spec)
-    full = implementation.batch(bars, params)
+    full = implementation.batch(bars, params, timeframe=timeframe)
     problems: list[str] = []
 
     for cut in PROBE_CUTS:
         if cut >= len(bars):
             continue
-        prefix = implementation.batch(bars[:cut], params)
+        prefix = implementation.batch(bars[:cut], params, timeframe=timeframe)
         for output in spec.outputs:
             ahead = full[output][:cut]
             behind = prefix[output][:cut]

@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from typing import TYPE_CHECKING, Any
@@ -56,6 +57,8 @@ from strategy_lab.engine.types import (
     OpenPosition,
     Position,
     PositionSide,
+    TerminalEvidence,
+    TerminalState,
     Trade,
 )
 from strategy_lab.ingest.models import Candle
@@ -92,7 +95,7 @@ __all__ = [
 if TYPE_CHECKING:
     from strategy_lab.engine.replay import ReplayRecorder
 
-ENGINE_VERSION = "0.8.0"
+ENGINE_VERSION = "0.9.0"
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,12 +109,28 @@ class BacktestConfig:
     # an input to the fold and not to `result_hash`, so a stored run replayed
     # without it keeps its hash.
     kill_at_ts: int | None = None
+    endings: tuple[TerminalEvidence, ...] = ()
+    # Forward paper eligibility, also fold inputs rather than result identity:
+    # entry signals on bars opening before `entries_from_ts` never arm, and
+    # signals closing inside a blocked window (pause, suspension) are refused
+    # on the ledger like a halt. Exits are never blocked by either input.
+    entries_from_ts: int | None = None
+    entry_blocked_windows: tuple[tuple[int, int], ...] = ()
 
     def __post_init__(self) -> None:
-        if self.initial_equity_usd <= 0:
+        if not math.isfinite(self.initial_equity_usd) or self.initial_equity_usd <= 0:
             raise ValueError("initial equity must be positive")
         if self.kill_at_ts is not None and self.kill_at_ts <= 0:
             raise ValueError("kill_at_ts must be a positive epoch second")
+        if self.entries_from_ts is not None and self.entries_from_ts <= 0:
+            raise ValueError("entries_from_ts must be a positive epoch second")
+        previous_end = 0
+        for start, end in self.entry_blocked_windows:
+            if start <= 0 or end <= start:
+                raise ValueError("entry blocked windows must be positive and forward")
+            if start < previous_end:
+                raise ValueError("entry blocked windows must be sorted and non-overlapping")
+            previous_end = end
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,6 +189,7 @@ class BacktestResult:
     risk_events: tuple[RiskEvent, ...] = ()
     risk_state: RiskState = RiskState.ACTIVE
     open_positions: tuple[OpenPosition, ...] = ()
+    terminal: tuple[TerminalState, ...] = ()
 
     def result_hash(self) -> str:
         payload: dict[str, Any] = {
@@ -183,6 +203,8 @@ class BacktestResult:
             "decisions": [asdict(decision) for decision in self.decisions],
             "intents": [asdict(intent) for intent in self.intents],
             "allocation": [asdict(row) for row in self.allocation],
+            "open_positions": [asdict(position) for position in self.open_positions],
+            "terminal": [asdict(state) for state in self.terminal],
         }
         text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -205,7 +227,9 @@ class _State:
     peak_low: float = 0.0
     pending_exit: ExitReason | None = None
     pending_exit_intent: str | None = None
+    liquidation_due: bool = False
     pending_entry: PositionSide | None = None
+    pending_entry_signal_ts: int | None = None
     bars_in_market: int = 0
     ambiguous_bars: int = 0
 
@@ -257,6 +281,11 @@ def _make_runtime(
     recorder: ReplayRecorder | None = None,
 ) -> _PoolRuntime:
     stops = compiled.strategy.stops
+    for candle in compiled.bars:
+        if not all(math.isfinite(p) and p > 0 for p in (candle.o, candle.h, candle.l, candle.c)):
+            raise ValueError("execution requires positive finite OHLC prices")
+        if not math.isfinite(candle.v) or candle.v < 0:
+            raise ValueError("execution requires finite non-negative volume")
     if settings.risk.require_defined_risk and (
         stops.stop_loss is None
         and stops.take_profit is None
@@ -591,10 +620,7 @@ def _effective_stop(state: _State) -> float | None:
 def _risk_equity(cash_usd: float, runtime: _PoolRuntime, bar: Candle) -> float:
     """Equity at this bar's close, before the close phase decides anything.
 
-    The risk controls read the number this bar produced, not the previous close,
-    so a breach is caught on the bar that caused it. The pool-ended forced close
-    runs after this, which is why the final marked point can differ from the value
-    the last risk check saw.
+    The risk controls and the equity curve use the same close mark.
     """
     position = runtime.state.position
     return cash_usd + (_position_value(position, bar.c) if position is not None else 0.0)
@@ -614,6 +640,10 @@ def _open_position(runtime: _PoolRuntime) -> OpenPosition | None:
         side=position.side,
         notional_usd=position.quantity * mark,
         mark_price=mark,
+        mark_ts=runtime.bars[-1].ts,
+        entry_fees_usd=position.entry_fees_usd,
+        entry_slippage_usd=position.entry_slippage_usd,
+        planned_notional_usd=position.planned_notional_usd,
         unrealised_pnl_usd=(mark - position.entry_price) * position.quantity * position.side.sign,
         stop_price=_effective_stop(runtime.state),
         target_price=runtime.state.target_price,
@@ -632,9 +662,42 @@ def _all_open_positions(runtimes: Sequence[_PoolRuntime]) -> tuple[OpenPosition,
     return tuple(position for position in found if position is not None)
 
 
+def _terminal_states(
+    runtimes: Sequence[_PoolRuntime], settings: BacktestConfig
+) -> tuple[TerminalState, ...]:
+    evidence = {item.pool_id: item for item in settings.endings}
+    if len(evidence) != len(settings.endings) or evidence.keys() - {r.pool_id for r in runtimes}:
+        raise ValueError("duplicate or unknown pool in terminal evidence")
+    last = max((r.bars[-1].ts for r in runtimes if r.bars), default=None)
+    states = []
+    for runtime in sorted(runtimes, key=lambda item: item.pool_id):
+        bars = runtime.bars
+        seconds = runtime.compiled.base_timeframe.seconds
+        source = evidence.get(runtime.pool_id)
+        reason = "windowEnd" if bars and bars[-1].ts == last else "coverageEnd"
+        states.append(
+            TerminalState(
+                pool_id=runtime.pool_id,
+                reason=source.reason if source else reason,
+                source=source.source if source else None,
+                missing_intervals=(bars[-1].ts - bars[0].ts) // seconds + 1 - len(bars)
+                if bars
+                else 0,
+                zero_volume_bars=sum(b.v == 0 for b in bars),
+                unfilled_exits=sum(
+                    i.reason is TerminalReason.UNFILLED_LIQUIDITY for i in runtime.ledger.records
+                ),
+            )
+        )
+    return tuple(states)
+
+
 def _position_value(position: Position, mark: float) -> float:
     """Signed mark-to-market value: a short is a liability, not an asset."""
-    return position.side.sign * position.quantity * mark
+    value = position.side.sign * position.quantity * mark
+    if not math.isfinite(value):
+        raise ValueError("non-finite inventory mark")
+    return value
 
 
 def _gap_loss(
@@ -662,10 +725,22 @@ def _validate_market_mode(strategy: Strategy, settings: BacktestConfig) -> None:
         )
 
 
-def _close(
+def _prior_volume(runtime: _PoolRuntime, index: int) -> float:
+    """Never use a forming candle or extrapolate through a missing interval."""
+    if index == 0:
+        return 0.0
+    previous = runtime.bars[index - 1]
+    if previous.ts + runtime.compiled.base_timeframe.seconds != runtime.bars[index].ts:
+        return 0.0
+    return previous.v
+
+
+def _try_close(
+    runtime: _PoolRuntime,
     position: Position,
     *,
-    pool_id: str,
+    intent_id: str,
+    phase: str,
     bar: Candle,
     index: int,
     reference_price: float,
@@ -673,8 +748,8 @@ def _close(
     costs: CostModel,
     stop_price: float | None,
     gap_loss_usd: float = 0.0,
-    forced: bool = False,
-) -> tuple[Trade, float]:
+    spot: bool,
+) -> tuple[Trade, float] | None:
     """Close a position and return the trade plus the signed cash it released.
 
     A long sells to close and receives proceeds; a short buys to cover and pays
@@ -683,29 +758,48 @@ def _close(
     """
     side = position.side
     notional = position.quantity * reference_price
-    if forced:
+    volume = _prior_volume(runtime, index)
+    try:
+        capacity = costs.entry_capacity_usd(volume)
+        used = position.entry_notional_usd if position.entry_index == index else 0.0
+        if notional > capacity - used:
+            raise OrderRejected("insufficient remaining participation for a full exit")
         fill = (
-            costs.forced_exit_price(reference_price, notional, bar.v)
+            costs.sell_price(reference_price, notional, volume)
             if side is PositionSide.LONG
-            else costs.forced_cover_price(reference_price, notional, bar.v)
+            else costs.cover_price(reference_price, notional, volume)
         )
-    else:
-        fill = (
-            costs.sell_price(reference_price, notional, bar.v)
-            if side is PositionSide.LONG
-            else costs.cover_price(reference_price, notional, bar.v)
+        exit_notional = position.quantity * fill
+        fee = costs.fee_usd(exit_notional)
+        if spot and exit_notional < fee:
+            raise OrderRejected("sale proceeds cannot fund the exit fee")
+    except OrderRejected as exc:
+        detail = f"{reason.value} unfilled: {exc}"
+        runtime.ledger.unfilled(intent_id, reason=TerminalReason.UNFILLED_LIQUIDITY, detail=detail)
+        _observe(
+            runtime,
+            kind="unfilled",
+            phase=phase,
+            index=index,
+            intent_id=intent_id,
+            detail=detail,
+            evidence={
+                "reason": reason.value,
+                "prior_volume_usd": volume,
+                "reference_price": reference_price,
+                "quantity": position.quantity,
+            },
         )
-    exit_notional = position.quantity * fill
-    fee = costs.fee_usd(exit_notional)
+        runtime.state.pending_exit = None
+        runtime.state.pending_exit_intent = None
+        runtime.replay_exit_signal = None
+        return None
     fees = position.entry_fees_usd + fee
     financing = position.financing_usd
     exit_slippage = (reference_price - fill) * position.quantity * side.sign
-    participation_excess = (
-        max(0.0, notional - costs.max_participation * bar.v) if bar.v > 0 else notional
-    )
     planned = position.planned_notional_usd
     trade = Trade(
-        pool_id=pool_id,
+        pool_id=runtime.pool_id,
         entry_ts=position.entry_ts,
         exit_ts=bar.ts,
         entry_price=position.entry_price,
@@ -724,17 +818,19 @@ def _close(
         planned_risk_usd=position.planned_risk_usd,
         planned_notional_usd=planned,
         filled_fraction=position.entry_notional_usd / planned if planned else 1.0,
-        participation_exceeded_usd=participation_excess,
         gap_loss_usd=gap_loss_usd,
         side=side,
         financing_usd=financing,
     )
     cash_delta = exit_notional - fee if side is PositionSide.LONG else -(exit_notional + fee)
+    if not all(math.isfinite(n) for n in (cash_delta, trade.pnl_usd, trade.slippage_usd, fees)):
+        raise ValueError("non-finite execution accounting")
     return trade, cash_delta
 
 
 def _clear(state: _State) -> None:
     state.position = None
+    state.liquidation_due = False
     state.stop_loss_price = None
     state.target_price = None
     state.trailing_stop = None
@@ -761,7 +857,7 @@ def _record_exit(
     ledger.decide(
         intent_id,
         approved_notional_usd=trade.exit_notional_usd,
-        detail="exits are never refused",
+        detail="full exit passed the execution checks",
     )
     ledger.fill(
         intent_id,
@@ -801,9 +897,12 @@ def _fill_pending_exit(
         if pending_intent is None:
             raise LedgerError("a pending exit has no proposal to fill")
         position = state.position
-        trade, proceeds = _close(
+        closed = _try_close(
+            runtime,
             position,
-            pool_id=runtime.pool_id,
+            intent_id=pending_intent,
+            phase="openExit",
+            spot=settings.risk.market_mode is MarketMode.SPOT,
             bar=bar,
             index=index,
             reference_price=bar.o,
@@ -811,6 +910,9 @@ def _fill_pending_exit(
             costs=settings.costs,
             stop_price=_effective_stop(state),
         )
+        if closed is None:
+            return 0.0
+        trade, proceeds = closed
         trades.append(trade)
         _record_exit(
             runtime.ledger,
@@ -891,18 +993,25 @@ def _stage_entry(
         )
         return None
 
-    decision = size_entry(
-        strategy.sizing,
-        equity_usd=equity_usd,
-        cash_usd=cash_usd,
-        open_price=bar.o,
-        bar_volume_usd=bar.v,
-        stop_distance=stop_distance,
-        costs=settings.costs,
-        config=settings.risk,
-        drawdown_pct=drawdown_pct,
-        side=side,
-    )
+    try:
+        if settings.costs.fee_bps >= 10_000:
+            raise OrderRejected("fee rate must be less than 100% of the trade")
+        decision = size_entry(
+            strategy.sizing,
+            equity_usd=equity_usd,
+            cash_usd=cash_usd,
+            open_price=bar.o,
+            bar_volume_usd=_prior_volume(runtime, index),
+            stop_distance=stop_distance,
+            costs=settings.costs,
+            config=settings.risk,
+            drawdown_pct=drawdown_pct,
+            side=side,
+        )
+    except OrderRejected as exc:
+        decision = SizingDecision(
+            approved=False, reason=SizingRejection.PARTICIPATION, detail=str(exc)
+        )
     # One row per entry attempt. A clamp that refuses below the minimum replaces
     # the sizing answer in `_apply_entry`, so the report never shows an approval
     # that did not fill.
@@ -974,7 +1083,8 @@ def _observe_sizing(
             "equity_usd": equity_usd,
             "drawdown_pct": drawdown_pct,
             "open_price": bar.o,
-            "bar_volume_usd": bar.v,
+            "bar_volume_usd": _prior_volume(runtime, index),
+            "volume_source_ts": runtime.bars[index - 1].ts,
             "signal": runtime.replay_entry_signal,
             "proposal": {"ts": bar.ts, "candle_index": index},
         },
@@ -996,15 +1106,16 @@ def _apply_entry(
     decision = staged.decision
     side = staged.side
     desired = decision.notional_usd
+    volume = _prior_volume(runtime, staged.index)
     try:
-        fillable = costs.entry_fill_notional(desired, bar.v)
+        fillable = costs.entry_fill_notional(desired, volume)
         fill = (
-            costs.buy_price(bar.o, fillable, bar.v)
+            costs.buy_price(bar.o, fillable, volume)
             if side is PositionSide.LONG
-            else costs.sell_price(bar.o, fillable, bar.v)
+            else costs.sell_price(bar.o, fillable, volume)
         )
     except OrderRejected as exc:
-        no_volume = bar.v <= 0
+        no_volume = volume <= 0
         runtime.ledger.decide(
             staged.intent_id,
             reason=(
@@ -1040,13 +1151,19 @@ def _apply_entry(
         return 0.0
 
     quantity = affordable_quantity(
-        decision.quantity * (fillable / desired),
+        min(decision.quantity * (fillable / desired), fillable / max(fill, bar.o)),
         cash_usd=cash_usd,
         fill_price=fill,
         costs=costs,
         config=settings.risk,
     )
-    if quantity <= 0 or quantity * fill < settings.risk.min_notional_usd:
+    executed = quantity * fill
+    fee = costs.fee_usd(executed) if executed > 0 else 0.0
+    if (
+        quantity <= 0
+        or executed < settings.risk.min_notional_usd
+        or (settings.risk.market_mode is MarketMode.SPOT and executed + fee > cash_usd)
+    ):
         runtime.ledger.decide(
             staged.intent_id,
             reason=TerminalReason.REJECTED_NOTIONAL,
@@ -1104,8 +1221,6 @@ def _apply_entry(
                     fill + target_distance if side is PositionSide.LONG else fill - target_distance
                 )
 
-    executed = quantity * fill
-    fee = costs.fee_usd(executed)
     entry_slippage = (fill - bar.o) * quantity * side.sign
     planned_risk = abs(fill - stop_price) * quantity if stop_price is not None else None
     filled_fraction = executed / desired if desired > 0 else 1.0
@@ -1146,20 +1261,20 @@ def _apply_entry(
         entry_slippage_usd=entry_slippage,
         stop_price=stop_price,
         target_price=target_price,
-        peak_high=bar.h if side is PositionSide.LONG else 0.0,
+        peak_high=bar.o if side is PositionSide.LONG else 0.0,
         risk_per_unit=abs(fill - stop_price) if stop_price is not None else None,
         planned_risk_usd=planned_risk,
         planned_notional_usd=desired,
         side=side,
-        peak_low=bar.l if side is PositionSide.SHORT else 0.0,
+        peak_low=bar.o if side is PositionSide.SHORT else 0.0,
         borrowed_usd=borrowed_usd,
         borrowed_quantity=borrowed_quantity,
     )
     runtime.state.stop_loss_price = stop_price
     runtime.state.target_price = target_price
     runtime.state.trailing_stop = None
-    runtime.state.peak_high = bar.h if side is PositionSide.LONG else 0.0
-    runtime.state.peak_low = bar.l if side is PositionSide.SHORT else 0.0
+    runtime.state.peak_high = bar.o if side is PositionSide.LONG else 0.0
+    runtime.state.peak_low = bar.o if side is PositionSide.SHORT else 0.0
     if runtime.recorder is not None and runtime.recorder.collecting:
         runtime.replay_position_id = f"{staged.intent_id}:position"
         _observe(
@@ -1242,7 +1357,9 @@ def _check_stops(
 ) -> float:
     """Check the stop (gap first) then the target. Returns the signed cash moved."""
     state = runtime.state
-    if state.position is None:
+    # A rejected opening signal consumed no budget. A subsequent stop is a
+    # distinct attempt, unless maintenance has already taken over the position.
+    if state.position is None or state.liquidation_due:
         return 0.0
     position = state.position
     side = position.side
@@ -1255,6 +1372,12 @@ def _check_stops(
         stop_hit = stop_level is not None and bar.h >= stop_level
         target_hit = target is not None and bar.l <= target
 
+    if stop_hit and target_hit and position.entry_index < index:
+        assert stop_level is not None and target is not None
+        if (bar.o - stop_level) * side.sign <= 0:
+            target_hit = False
+        elif (bar.o - target) * side.sign >= 0:
+            stop_hit = False
     if stop_hit and target_hit:
         state.ambiguous_bars += 1
 
@@ -1300,9 +1423,12 @@ def _check_stops(
             desired_notional_usd=position.quantity * reference,
             detail=f"{exit_reason} touched inside the bar",
         )
-        trade, proceeds = _close(
+        closed = _try_close(
+            runtime,
             position,
-            pool_id=runtime.pool_id,
+            intent_id=intent_id,
+            phase="stops",
+            spot=settings.risk.market_mode is MarketMode.SPOT,
             bar=bar,
             index=index,
             reference_price=reference,
@@ -1311,6 +1437,9 @@ def _check_stops(
             stop_price=stop_level,
             gap_loss_usd=_gap_loss(side, stop_level, reference, position.quantity),
         )
+        if closed is None:
+            return 0.0
+        trade, proceeds = closed
         trades.append(trade)
         _record_exit(runtime.ledger, intent_id, position, trade, detail="stop filled in this bar")
         _observe_exit(
@@ -1336,9 +1465,12 @@ def _check_stops(
             desired_notional_usd=position.quantity * reference,
             detail="target touched inside the bar",
         )
-        trade, proceeds = _close(
+        closed = _try_close(
+            runtime,
             position,
-            pool_id=runtime.pool_id,
+            intent_id=intent_id,
+            phase="stops",
+            spot=settings.risk.market_mode is MarketMode.SPOT,
             bar=bar,
             index=index,
             reference_price=reference,
@@ -1346,6 +1478,9 @@ def _check_stops(
             costs=settings.costs,
             stop_price=stop_level,
         )
+        if closed is None:
+            return 0.0
+        trade, proceeds = closed
         trades.append(trade)
         _record_exit(runtime.ledger, intent_id, position, trade, detail="target filled in this bar")
         _observe_exit(
@@ -1432,19 +1567,35 @@ def _observe_trailing(
     )
 
 
+def _signal_blocked(settings: BacktestConfig, *, close_ts: int) -> bool:
+    return any(start <= close_ts < end for start, end in settings.entry_blocked_windows)
+
+
+def _pending_fill_blocked(runtime: _PoolRuntime, settings: BacktestConfig, *, fill_ts: int) -> bool:
+    """A window overlapping the pending entry's life drops its fill.
+
+    An entry armed before a pause must not fill after the resume merely
+    because the resume precedes its fill bar: the window overlapped the
+    interval between the arming close and the fill open, so it is dropped.
+    """
+    armed_at = runtime.state.pending_entry_signal_ts
+    if armed_at is None:
+        return False
+    return any(start < fill_ts and end > armed_at for start, end in settings.entry_blocked_windows)
+
+
 def _close_phase(
     runtime: _PoolRuntime,
     *,
     bar: Candle,
     index: int,
-    settings: BacktestConfig,
     is_last: bool,
-    trades: list[Trade],
     decisions: list[EntryDecision],
     halted: bool = False,
     risk_state: RiskState = RiskState.ACTIVE,
-) -> float:
-    """Evaluate exits and entries at the close, and end a pool that ran out of bars.
+    settings: BacktestConfig,
+) -> None:
+    """Evaluate exits and entries at the close. A window boundary is not a sale.
 
     `halted` blocks new entries and nothing else: a stop armed inside the bar has
     already been checked, and a position is never force-closed by a halt. A signal
@@ -1456,6 +1607,8 @@ def _close_phase(
     stops = compiled.strategy.stops
 
     _observe_skipped_rules(runtime, index=index, holding=state.position is not None)
+    if state.liquidation_due:
+        return
     if state.position is not None:
         if _rule_at(runtime, "exit", index) is True:
             state.pending_exit = ExitReason.SIGNAL
@@ -1493,10 +1646,18 @@ def _close_phase(
                     "proposal": {"ts": bar.ts, "candle_index": index},
                 },
             )
+    elif (
+        state.position is None
+        and settings.entries_from_ts is not None
+        and bar.ts < settings.entries_from_ts
+    ):
+        # Warm-up bars feed indicators only; no entry is evaluated for them.
+        pass
     elif state.position is None:
         long_signal = _rule_at(runtime, "entry", index) is True
         short_signal = _rule_at(runtime, "shortEntry", index) is True
-        if halted and (long_signal or short_signal):
+        suspended = _signal_blocked(settings, close_ts=bar.ts + compiled.base_timeframe.seconds)
+        if (halted or suspended) and (long_signal or short_signal):
             for kind, fired in (("long", long_signal), ("short", short_signal)):
                 if not fired:
                     continue
@@ -1509,7 +1670,11 @@ def _close_phase(
                 runtime.ledger.decide(
                     intent_id,
                     reason=TerminalReason.SKIPPED_HALTED,
-                    detail=f"the account is {risk_state.value}, so no entry was taken",
+                    detail=(
+                        "entries are suspended for this interval, so no entry was taken"
+                        if suspended and not halted
+                        else f"the account is {risk_state.value}, so no entry was taken"
+                    ),
                 )
                 _observe(
                     runtime,
@@ -1556,8 +1721,10 @@ def _close_phase(
             )
         elif long_signal:
             state.pending_entry = PositionSide.LONG
+            state.pending_entry_signal_ts = bar.ts + compiled.base_timeframe.seconds
         elif short_signal:
             state.pending_entry = PositionSide.SHORT
+            state.pending_entry_signal_ts = bar.ts + compiled.base_timeframe.seconds
         if state.pending_entry is not None:
             _observe(
                 runtime,
@@ -1569,12 +1736,7 @@ def _close_phase(
                 evidence={"action": "entry", "signal": runtime.replay_entry_signal},
             )
 
-    if not is_last or state.position is None:
-        return 0.0
-
-    # The data ended with a position open. The exit is forced at the last close,
-    # and any exit armed a moment ago is marked unfilled rather than dropped.
-    if state.pending_exit_intent is not None:
+    if is_last and state.pending_exit_intent is not None:
         runtime.ledger.unfilled(
             state.pending_exit_intent,
             reason=TerminalReason.UNFILLED_NO_BAR,
@@ -1583,44 +1745,14 @@ def _close_phase(
         _observe(
             runtime,
             kind="pending",
-            phase="poolEnd",
+            phase="close",
             index=index,
             intent_id=state.pending_exit_intent,
             detail="the data ended before the next open",
             evidence={"action": "exit", "status": TerminalReason.UNFILLED_NO_BAR.value},
         )
         state.pending_exit_intent = None
-    position = state.position
-    intent_id = runtime.ledger.propose(
-        kind=IntentKind.EXIT,
-        ts=bar.ts,
-        index=index,
-        desired_notional_usd=position.quantity * bar.c,
-        detail="the pool ended with a position open",
-    )
-    trade, proceeds = _close(
-        position,
-        pool_id=runtime.pool_id,
-        bar=bar,
-        index=index,
-        reference_price=bar.c,
-        reason=ExitReason.POOL_ENDED,
-        costs=settings.costs,
-        stop_price=_effective_stop(state),
-        forced=True,
-    )
-    trades.append(trade)
-    _record_exit(
-        runtime.ledger,
-        intent_id,
-        position,
-        trade,
-        detail="forced close at the last close",
-    )
-    _observe_exit(runtime, intent_id=intent_id, trade=trade, phase="poolEnd", reference_price=bar.c)
-    _clear(state)
-    state.pending_exit = None
-    return proceeds
+        state.pending_exit = None
 
 
 def _marked_positions(runtimes: Sequence[_PoolRuntime]) -> float:
@@ -1725,8 +1857,8 @@ def _liquidation_check(
 
     Equity is compared against maintenance on gross exposure. A breach closes
     every open position that has a bar at this timestamp at its adverse extreme
-    and charges the liquidation fee. Positions without a bar here are liquidated
-    on their own next bar, when they have a price to trade at.
+    and charges the liquidation fee on execution. Obligations persist through
+    absent bars and rejected quotes until the position can actually close.
     """
     if settings.risk.market_mode is not MarketMode.MARGIN:
         return 0.0
@@ -1781,13 +1913,16 @@ def _liquidation_check(
                 ],
             },
         )
-    if equity_at_extreme >= maintenance:
+    breached = equity_at_extreme < maintenance
+    if not breached and not any(r.state.liquidation_due for r, _ in open_positions):
         return 0.0
 
     released = 0.0
     for runtime, position in sorted(open_positions, key=lambda item: item[0].pool_id):
         item = active.get(runtime.pool_id)
-        if item is None:
+        if breached:
+            runtime.state.liquidation_due = True
+        if item is None or not runtime.state.liquidation_due:
             continue
         bar, index = item
         reference = adverse(runtime, position)
@@ -1814,9 +1949,12 @@ def _liquidation_check(
             desired_notional_usd=position.quantity * reference,
             detail="cross-margin maintenance was breached",
         )
-        trade, cash_delta = _close(
+        closed = _try_close(
+            runtime,
             position,
-            pool_id=runtime.pool_id,
+            intent_id=intent_id,
+            phase="liquidation",
+            spot=False,
             bar=bar,
             index=index,
             reference_price=reference,
@@ -1824,6 +1962,20 @@ def _liquidation_check(
             costs=settings.costs,
             stop_price=_effective_stop(runtime.state),
         )
+        if closed is None:
+            if monitor is not None and breached:
+                monitor.liquidation(
+                    ts=bar.ts,
+                    pool_id=runtime.pool_id,
+                    equity_usd=equity_at_extreme,
+                    maintenance_usd=maintenance,
+                    gross_usd=gross_at_extreme,
+                    filled=False,
+                )
+                if recorder is not None:
+                    recorder.risk_events(monitor.events, phase="liquidation")
+            continue
+        trade, cash_delta = closed
         liquidation_fee = trade.exit_notional_usd * settings.risk.liquidation_fee_bps / 10_000
         if liquidation_fee > 0:
             trade = replace(
@@ -1856,7 +2008,7 @@ def _liquidation_check(
         _clear(runtime.state)
         runtime.state.pending_exit = None
         released += cash_delta
-        if monitor is not None:
+        if monitor is not None and breached:
             monitor.liquidation(
                 ts=bar.ts,
                 pool_id=runtime.pool_id,
@@ -1915,9 +2067,12 @@ def _kill_check(
             desired_notional_usd=position.quantity * bar.o,
             detail="the session's emergency stop fired",
         )
-        trade, cash_delta = _close(
+        closed = _try_close(
+            runtime,
             position,
-            pool_id=runtime.pool_id,
+            intent_id=intent_id,
+            phase="kill",
+            spot=settings.risk.market_mode is MarketMode.SPOT,
             bar=bar,
             index=index,
             reference_price=bar.o,
@@ -1925,6 +2080,9 @@ def _kill_check(
             costs=settings.costs,
             stop_price=_effective_stop(runtime.state),
         )
+        if closed is None:
+            continue
+        trade, cash_delta = closed
         trades.append(trade)
         _record_exit(
             runtime.ledger,
@@ -2018,6 +2176,7 @@ def run_compiled(
             not killed_here
             and runtime.state.pending_entry is not None
             and runtime.state.position is None
+            and not _pending_fill_blocked(runtime, settings, fill_ts=bar.ts)
         ):
             staged = _stage_entry(
                 runtime,
@@ -2030,6 +2189,7 @@ def run_compiled(
                 decisions=decisions,
             )
         runtime.state.pending_entry = None
+        runtime.state.pending_entry_signal_ts = None
         if staged is not None:
             account.cash += _apply_entry(
                 runtime,
@@ -2084,16 +2244,15 @@ def run_compiled(
             settings=settings,
             before=risk_before,
         )
-        account.cash += _close_phase(
+        _close_phase(
             runtime,
             bar=bar,
             index=index,
-            settings=settings,
             is_last=(index == len(bars) - 1),
-            trades=trades,
             decisions=decisions,
             halted=not monitor.can_enter(),
             risk_state=monitor.state,
+            settings=settings,
         )
 
         position_value = (
@@ -2126,9 +2285,11 @@ def run_compiled(
                 risk_state=monitor.state,
             )
 
+    positions = _single_open_position(runtime)
     metrics = compute_metrics(
         trades,
         equity,
+        open_positions=positions,
         initial_equity_usd=settings.initial_equity_usd,
         bars_in_market=runtime.state.bars_in_market,
         total_bars=len(bars),
@@ -2157,7 +2318,8 @@ def run_compiled(
         allocation=(),
         risk_events=monitor.events,
         risk_state=monitor.state,
-        open_positions=_single_open_position(runtime),
+        open_positions=positions,
+        terminal=_terminal_states([runtime], settings),
     )
 
 
@@ -2261,8 +2423,10 @@ def run_portfolio(
         for runtime, bar, index in active:
             if (
                 not killed_here
+                and not any(item.state.liquidation_due for item in runtimes)
                 and runtime.state.pending_entry is not None
                 and runtime.state.position is None
+                and not _pending_fill_blocked(runtime, settings, fill_ts=bar.ts)
             ):
                 item = _stage_entry(
                     runtime,
@@ -2277,6 +2441,7 @@ def run_portfolio(
                 if item is not None:
                     staged.append((runtime, bar, item))
             runtime.state.pending_entry = None
+            runtime.state.pending_entry_signal_ts = None
 
         if staged:
             candidates = [
@@ -2392,16 +2557,15 @@ def run_portfolio(
             before=risk_before,
         )
         for runtime, bar, index in active:
-            account.cash += _close_phase(
+            _close_phase(
                 runtime,
                 bar=bar,
                 index=index,
-                settings=settings,
                 is_last=(index == len(runtime.bars) - 1),
-                trades=trades,
                 decisions=decisions,
                 halted=not monitor.can_enter(),
                 risk_state=monitor.state,
+                settings=settings,
             )
 
         position_value = _marked_positions(runtimes)
@@ -2431,9 +2595,11 @@ def run_portfolio(
     records = [record for runtime in runtimes for record in runtime.ledger.records]
     records.sort(key=lambda record: (record.ts, record.pool_id))
 
+    positions = _all_open_positions(runtimes)
     metrics = compute_metrics(
         trades,
         equity,
+        open_positions=positions,
         initial_equity_usd=settings.initial_equity_usd,
         bars_in_market=bars_in_market,
         total_bars=len(timeline),
@@ -2462,7 +2628,8 @@ def run_portfolio(
         allocation=tuple(allocation_rows),
         risk_events=monitor.events,
         risk_state=monitor.state,
-        open_positions=_all_open_positions(runtimes),
+        open_positions=positions,
+        terminal=_terminal_states(runtimes, settings),
     )
 
 

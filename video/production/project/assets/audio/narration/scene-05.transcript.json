@@ -1,0 +1,132 @@
+{
+  "audio": "assets/audio/narration/scene-05.wav",
+  "language": "en",
+  "words": [
+    {
+      "text": "The",
+      "start": 0.06,
+      "end": 0.12,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "synthetic",
+      "start": 0.18,
+      "end": 0.68,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "market",
+      "start": 0.76,
+      "end": 1.1,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "lab",
+      "start": 1.16,
+      "end": 1.42,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "provides",
+      "start": 1.46,
+      "end": 1.9,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "controlled",
+      "start": 1.94,
+      "end": 2.58,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "reproducible",
+      "start": 2.78,
+      "end": 3.42,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "scenarios",
+      "start": 3.5,
+      "end": 4.14,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "for",
+      "start": 4.18,
+      "end": 4.26,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "evaluating",
+      "start": 4.32,
+      "end": 4.92,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "market",
+      "start": 4.98,
+      "end": 5.24,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "structure",
+      "start": 5.3,
+      "end": 5.64,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "detection,",
+      "start": 5.7,
+      "end": 6.2,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "replay",
+      "start": 6.74,
+      "end": 7.08,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "behavior,",
+      "start": 7.14,
+      "end": 7.64,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "and",
+      "start": 8.2,
+      "end": 8.26,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "the",
+      "start": 8.3,
+      "end": 8.36,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "quality",
+      "start": 8.42,
+      "end": 8.8,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "of",
+      "start": 8.84,
+      "end": 8.9,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "the",
+      "start": 8.94,
+      "end": 9.04,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "evidence",
+      "start": 9.1,
+      "end": 9.62,
+      "speaker": "speaker_0"
+    }
+  ]
+}

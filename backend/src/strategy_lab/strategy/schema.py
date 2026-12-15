@@ -373,6 +373,14 @@ class Strategy(BaseModel):
                 if not isinstance(operand, IndicatorRef):
                     continue
                 frame = operand.tf or base
+                if (
+                    registry.get(operand.ind).audit.get("native_timeframe_only")
+                    and frame is not base
+                ):
+                    raise ValueError(
+                        f"{operand.ind} requires the native {base.value} execution timeframe; "
+                        "resampled pattern detection is not supported"
+                    )
                 if not frame.resamples_from(base):
                     raise ValueError(
                         f"{operand.ind} uses {frame.value}, which cannot be derived from the "

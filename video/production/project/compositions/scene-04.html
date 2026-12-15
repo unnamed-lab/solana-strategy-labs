@@ -1,0 +1,64 @@
+<template>
+  <style>
+    #root { position:absolute; inset:0; }
+    #cost-check .stage, #history-proof .stage { bottom:60px; }
+    #run-check .take { width:505px; margin-right:70px; }
+    #run-check .explain { max-width:780px; }
+    #recorded .stage { bottom:55px; }
+    #net-result .stage { bottom:60px; }
+    #net-result h2 { font-size:76px; }
+    #pip-04a-clip { left:1180px; top:0; width:400px; height:178px; }
+    #pip-04a { left:180px; top:95px; width:100px; height:100px; }
+    #pip-04b-clip { left:1180px; top:0; width:400px; height:286px; }
+    #pip-04b { left:180px; top:203px; width:100px; height:100px; }
+  </style>
+  <div data-hf-id="hf-zh09" id="root" data-composition-id="history" data-width="1920" data-height="1080">
+    <div data-hf-id="hf-urv9" class="mast"><img data-hf-id="hf-iq9l" src="assets/strategy-lab-mark.svg" alt="">Strategy Lab<i data-hf-id="hf-wt6k"></i><span data-hf-id="hf-zchf"><b data-hf-id="hf-mk9k">Historical simulation</b> · Data by CoinGecko</span></div>
+    <section data-hf-id="hf-8gbi" id="history-range" class="clip shot past-shot" data-start="0" data-duration="2" data-track-index="0">
+      <h2 data-hf-id="hf-rkio">Test assumptions against <em data-hf-id="hf-b6px">historical data.</em></h2>
+      <div data-hf-id="hf-tan6" class="stage"><img data-hf-id="hf-tz00" class="take camera" src="assets/details/eligibility.png" alt="Raydium hourly history, 11 June to 11 December 2026"></div>
+    </section>
+    <section data-hf-id="hf-kjgz" id="history-proof" class="clip shot past-shot" data-start="2" data-duration="2.2" data-track-index="0">
+      <h2 data-hf-id="hf-9zx7">4,400 candles. <em data-hf-id="hf-12fw">No missing intervals.</em></h2>
+      <div class="pip-clip" id="pip-04a-clip"><div class="pip" id="pip-04a"></div></div>
+      <div data-hf-id="hf-xa86" class="stage"><img data-hf-id="hf-3ss2" class="take camera" src="assets/details/proof.png" alt="Dataset validation for the selected dates"></div>
+      <p data-hf-id="hf-s772" class="note">SOL / USDC on Raydium · 1h interval</p>
+    </section>
+    <section data-hf-id="hf-aktn" id="cost-check" class="clip shot past-shot" data-start="4.2" data-duration="2.5" data-track-index="0">
+      <h2 data-hf-id="hf-ukz3">30 bps fee. <em data-hf-id="hf-dacj">5 bps base slippage.</em></h2>
+      <div data-hf-id="hf-xoj7" class="stage"><img data-hf-id="hf-ynd9" class="take camera" src="assets/details/fees.png" alt="Spot account, loss limits, fees and volume participation cap"></div>
+      <p data-hf-id="hf-juyv" class="note">Per side, plus $0.02 per fill and market impact.</p>
+    </section>
+    <section data-hf-id="hf-qw1o" id="run-check" class="clip shot past-shot" data-start="6.7" data-duration="2" data-track-index="0">
+      <div data-hf-id="hf-hgc8" class="split"><div data-hf-id="hf-yeow"><h2 data-hf-id="hf-9yv7">Run the <em data-hf-id="hf-sltq">backtest.</em></h2><p data-hf-id="hf-08jh" class="explain">EMA 20/50 on validated hourly candles.</p></div>
+        <img data-hf-id="hf-4xbl" class="take camera" src="assets/details/run.png" alt="Backtest ready for the selected market and strategy"></div>
+    </section>
+    <section data-hf-id="hf-468o" id="recorded" class="clip shot past-shot" data-start="8.7" data-duration="2.3" data-track-index="0">
+      <h2 data-hf-id="hf-ce1y">Check the <em data-hf-id="hf-ukc3">saved run.</em></h2>
+      <div data-hf-id="hf-y2u8" class="stage"><img data-hf-id="hf-1gyu" class="take camera" src="assets/details/outcome.png" alt="Completed EMA backtest with its dataset fingerprint"></div>
+      <p data-hf-id="hf-ji8p" class="note">The fingerprint matches the validated history.</p>
+    </section>
+    <section data-hf-id="hf-2doi" id="net-result" class="clip shot past-shot" data-start="11" data-duration="2.75" data-track-index="0">
+      <h2 data-hf-id="hf-tblr">This run lost $317.24 after costs.</h2>
+      <div class="pip-clip" id="pip-04b-clip"><div class="pip" id="pip-04b"></div></div>
+      <div data-hf-id="hf-vap1" class="stage"><img data-hf-id="hf-fpfm" class="take camera" src="assets/details/returns.png" alt="Net loss of $317.24, a negative 3.17% return"></div>
+      <p data-hf-id="hf-a5io" class="note">Includes fees, slippage and market impact.</p>
+    </section>
+  </div>
+  <script>
+    const tl = gsap.timeline({paused:true});
+    window.frameShots(tl,'.past-shot');
+    const pipA = window.Pip.mount('#pip-04a');
+    window.Pip.rise(tl, pipA, 2.25, { from: 90, duration: .7 });
+    window.Pip.look(tl, pipA, 3.0, { dx: -2.4, lean: -3 });
+    window.Pip.blink(tl, pipA, 3.6);
+    window.Pip.duck(tl, pipA, 3.77, { by: 100, duration: .43 });
+    const pipB = window.Pip.mount('#pip-04b');
+    window.Pip.rise(tl, pipB, 11.2, { from: 90, duration: .7 });
+    window.Pip.look(tl, pipB, 11.55, { dx: -2.4, lean: -3 });
+    window.Pip.react(tl, pipB, 11.75, { scale: 1.06 });
+    window.Pip.blink(tl, pipB, 12.85);
+    window.Pip.duck(tl, pipB, 13.3, { by: 100, duration: .45 });
+    window.__timelines["history"] = tl;
+  </script>
+</template>

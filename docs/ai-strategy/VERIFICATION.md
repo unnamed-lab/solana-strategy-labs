@@ -1,5 +1,176 @@
 # AI strategy verification and limits
 
+## Continuation results, 12 December 2026
+
+This is the latest evidence; earlier gate tables below are historical snapshots.
+No stage or commit was made and no push is authorised.
+
+| Check | Status | Evidence |
+| --- | --- | --- |
+| Completed former root gate | FAIL | `.cache/final-gate-final.log`: 1,549 backend passed, allocation manifest identity failed; 2,577 seconds. Not a current root pass. |
+| Fresh backend suite | PASS, checkpoint | `PYTHONPATH=backend/src .venv/Scripts/python.exe -m pytest backend/tests --maxfail=1 -q`, exit 0; `.cache/continuation-backend.log`. Run began before the latest manifest/fill fixes. |
+| Full web suite | PASS | `pnpm --dir web exec vitest run --maxWorkers=2`: 944 passed, eight skipped, 57 files passed, one skipped; `.cache/continuation-web-tests.log`. |
+| Web lint and types | PASS | `pnpm --dir web lint` and `pnpm --dir web typecheck`, exit 0. |
+| Production build | PASS | `pnpm --dir web test:e2e:build`, exit 0; `.cache/continuation-production-build.log`. |
+| Python strict types | PASS | `PYTHONPATH=backend/src .venv/Scripts/python.exe -m mypy --config-file backend/pyproject.toml backend/src backend/tests`: 184 source files, before the entry-fill fix. |
+| Manifest/allocation regressions | PASS | `pytest backend/tests/test_manifest.py backend/tests/test_allocate.py -q`: 23 passed after the failed-status provenance fix. |
+| Production browser focused | FAIL overall | `E2E_SERVER_MODE=production E2E_CHANNEL=msedge E2E_WEB_PORT=3146 E2E_API_PORT=8146 pnpm test:e2e --grep 'real backtest\|cached history recovery\|late availability\|saved visual metadata\|valid imported sizing'`: four passed, one failed; `.cache/continuation-browser-focused.log`. |
+| History recovery browser | PASS | Focused production test validated, saved, reopened and completed an actual backtest. Stale availability and imported sizing recognition passed too. |
+| Full production browser snapshot | FAIL | `.cache/continuation-browser-all.log`: 31 scheduled, failures include backtest contract, response deadline, late-handler teardown, unavailable builder and synthetic truth visibility. This was not a final candidate pass. |
+| Independent review | PASS, bounded | Follow-up Lab metadata/canonical document and stale-response findings fixed and statically re-reviewed; provenance and run-proxy fixes reviewed without further actionable defects. Entry-fill review is pending. |
+| Automated accessibility | PASS, bounded | Integrity-verified axe-core 4.10.3 loaded locally via MCP. `#strategy-selection`: zero violations, 14 passes, two incomplete rules. `#builder-market`: zero violations, 24 passes, ARIA/contrast incomplete findings on chart/legend nodes. Real screen reader not run; no full AA claim. |
+
+### Confirmed fixes in this continuation
+
+Latest engine follow-up: execution is now **0.8.1**, not 0.8.0. Reproduction
+refuses other versions before compilation or candle reads and leaves old rows
+unchanged. The old replay fixture file was not regenerated. Unaffected replay
+outputs retain their historical digest after normalising only the version field.
+Independent review closed the versioning issue. Targeted replay/reproduce/loop/
+margin command `.venv/Scripts/python.exe -m pytest backend/tests/test_replay.py
+backend/tests/test_reproduce.py backend/tests/test_loop.py backend/tests/test_margin.py
+-q` passed, 130 progress dots; `.cache/continuation-engine-081.log`.
+
+The production backtest after the quantity fix completed and reloaded its result
+without the contract mismatch. That audit then failed at an obsolete ledger
+selector, expecting the previous frozen-run UI. The journey now checks the actual
+shared newest-exit-first table, its exact row count, formatted prices/times and
+exit reasons, followed by the current report link and exact export comparison.
+See `.cache/continuation-backtest-fill-fixed.log`. The updated rerun is pending at
+`.cache/continuation-backtest-report.log`; no overall pass claimed.
+
+The newest `pnpm check` is recorded at `.cache/continuation-root-check.log`.
+Concurrent edits continue, including unrelated reversal-detector tests. A focused
+frontend rerun exceeded its 300-second deadline under load, so it is not a pass;
+the completed 944-test checkpoint above remains the last full web result.
+
+- Lab now extracts safe saved run metadata before projecting canonical studies,
+  accepting valid imported sizing and study counts outside visual editing limits.
+  Its native **Complete saved rules** disclosure shows the exact document rather
+  than falsely describing OR and nested exits as flat AND/no conditions.
+- MCP exercised a real saved 3% strategy with OR entry and NOT/between/lag exit
+  in Lab. The full document survived, keyboard Enter toggled it, Tab reached the
+  scrollable JSON with a visible outline, and six widths from 1440 to 320px had
+  no document overflow. Captures were opened and inspected:
+  `.playwright-mcp/continuation-canonical-lab-desktop.png` and
+  `.playwright-mcp/continuation-canonical-lab-mobile.png`.
+- A Git status failure previously masqueraded as a clean tree. A new regression
+  failed before the one-line fix; unreadable status now means unknown/dirty.
+  Allocation identity tests use fixed code provenance, not ambient Git timing.
+- A contract-validation error used status 0 at the run proxy and threw a
+  `RangeError`. A new failing-then-passing regression pins HTTP 502 and preserves
+  backend HTTP refusals. Result schemas have not been relaxed.
+- Production backtest exposed a real `filled_fraction > 1.000001` trade.
+  High-impact synthetic regression reproduces it: sizing and execution can price
+  the approved quantity differently. The entry now limits actual quantity to
+  `fillable / fill` as well as planned quantity before affordability/grid handling.
+  It does not clamp the reported fraction. Targeted engine/replay and production
+  backtest reruns are pending; no post-fix pass is claimed.
+
+### Remaining release blockers
+
+Latest production rerun `.cache/continuation-backtest-report.log` finished with
+one passed (complete history recovery) and one timeout. The journey diagnostic
+confirms stages 01 through 07 passed: actual backtest, reload and the 87-row
+persisted trade ledger all passed. Stage 08 reached the report but exceeded the
+overall 180-second deadline before export comparison completed. No successful
+report-export or full end-to-end claim is made. Repeated broad reruns under shared
+machine load have not produced a clean gate; do not continue changing deadlines
+or retry indefinitely. The next verification needs a stable isolated candidate
+and an agreed long-journey time budget, not weaker correctness assertions.
+
+Latest focused Python command for the fill regression plus manifest/allocation
+tests passed 24 tests after strengthening actual notional, approved decision,
+ledger fraction and spot cash assertions. The root gate remains active as of this
+report update and has only completed lint/format/mypy in its visible log. Its
+terminal result must be recorded before any commit.
+
+Current full root and full browser acceptance are not green. Synthetic UI changes
+are arriving from a concurrent thread and must be tested as a stable candidate,
+not overwritten to match an older UI. Native six-month 15m market evidence and
+compatible live Copilot evidence remain absent. Accessibility has incomplete
+automated checks and no real screen-reader pass. No commit is permitted while
+these mandatory checks are failed, blocked or unrun.
+
+## Current final-gate continuation, 12 December 2026
+
+Candidate: dirty working tree based on
+`970116cf002ef2527de2151a927db75d3f7da5ca`, branch `main`, initially four commits
+ahead of origin/main. No handoff file exists at `docs/SESSION_HANDOFF.md`.
+This section supersedes historical counts below, not their recorded evidence.
+Concurrent chart-colour work has changed other paths while checks ran, so there
+is not yet a frozen final candidate. No files have been staged or committed.
+
+### Implementation and browser evidence
+
+- Public editor no longer asks visitors to run Python. Available cache coverage
+  is inspectable, exact UTC dates require explicit selection, and saved
+  `history_window` is metadata rather than a rule-document rewrite. Validation
+  still requires source proof, complete coverage, boundaries, warm-up and no
+  flagged bars. No automatic pool or timeframe substitution and no provider call.
+- A requested range ending 12 December 11:00 while hourly cache ends 11 December
+  19:00 has 16 unfetched trailing hours. Refusal is correct. No six-month native
+  15m production history was imported or manufactured.
+- MCP browser on isolated cache-only 3142/8142 selected 4,400 verified hourly
+  SOL/USDC candles (11 June 11:00 to 11 December 19:00 UTC), validated, saved and
+  executed the default EMA/RSI strategy: 86 simulated trades, final equity
+  $9,543.02. Zero console errors captured for this own-page flow. This is not
+  a Hybrid v2 performance claim. Screenshot opened and inspected:
+  `.playwright-mcp/history-recovery-completed.png`.
+- Recovery surface inspected at 1440, 1024, 820, 768, 390 and 320px: no document
+  overflow. Use-range button measured 44px high, no unlabelled form fields, Enter
+  toggles disclosure. Mobile screenshot opened:
+  `.playwright-mcp/history-recovery-mobile.png`. Real screen-reader and full axe
+  audits remain NOT RUN, so no WCAG conformance claim.
+- Independent read-only review identified three defects, fixed and re-reviewed:
+  unsupported intervals now explain/refuse before requests; warm-up estimates
+  include coarser ratios and recursive lag; scorer prioritises a valid geometry
+  and timing candidate. Benchmark is 1.0.1. Unlabelled background remains unscored,
+  not relabelled as false positives. No production detector input change.
+- Root lint accidentally included generated `.next-*` runtime code. Exclusion
+  now applies only to generated build directories; real source lint stays enabled.
+  The results route moves successful JSX outside fetch try/catch without changing
+  private access refusal. No lint rule was disabled.
+
+### Executed checks and current status
+
+| Check | Status | Command / actual result |
+| --- | --- | --- |
+| Baseline root gate | FAIL | `pnpm check`, 1,548 backend passed, scans passed, then lint failed on generated output and results JSX; `.cache/final-gate-baseline.log` |
+| Focused synthetic/schema/persistence backend | PASS | `.venv/Scripts/python.exe -m pytest backend/tests/test_synthetic_evaluation.py backend/tests/test_synthetic_generator.py backend/tests/test_synthetic_api.py backend/tests/test_hybrid_strategy_import.py backend/tests/test_saved_strategies.py -q`, 102 passed before new scorer test |
+| Scorer regression | PASS | `.venv/Scripts/python.exe -m pytest backend/tests/test_synthetic_evaluation.py -q`, 23 passed after competing geometry fix |
+| Dataset regressions | PASS | `.venv/Scripts/python.exe -m pytest backend/tests/test_datasets.py -q`, 21 passed |
+| Full web unit/integration | PASS | `pnpm --dir web exec vitest run --maxWorkers=2`, 920 passed, eight skipped, 56 files passed, one skipped; `.cache/final-gate-web-final.log` |
+| Web typecheck | PASS | `pnpm --dir web typecheck`, exit 0 |
+| Web lint | PASS | `pnpm --dir web lint`, exit 0; `.cache/final-gate-lint-final.log` |
+| Python lint/format | PASS | `.venv/Scripts/python.exe -m ruff check backend` and `ruff format --check backend`, 182 formatted files |
+| Python strict types | PASS | `.venv/Scripts/python.exe -m mypy --config-file backend/pyproject.toml backend/src backend/tests`, 180 files |
+| Production build | PASS | `pnpm --dir web test:e2e:build`, includes TypeScript and /synthetic route; `.cache/final-gate-production-build-candidate.log` |
+| First selected production browser run | FAIL | `E2E_SERVER_MODE=production E2E_CHANNEL=msedge E2E_WEB_PORT=3144 E2E_API_PORT=8144 pnpm test:e2e --grep 'explicit JSON\|Hybrid v2\|cached history recovery\|history availability\|synthetic\|JSON proposals\|cancelling Copilot\|market API failure\|empty market search\|unverified or insufficient'`: nine passed, two synthetic tests failed on label lookup; `.cache/final-gate-browser-first.log` |
+| Second selected browser run | FAIL | Same environment, `pnpm test:e2e --grep 'cached history recovery\|history availability\|synthetic'`: two recovery tests passed, synthetic reached-pattern lookup and scenario rate limit failed; `.cache/final-gate-browser-second.log` |
+| Third synthetic launch | BLOCKED | Same environment, `pnpm test:e2e --grep synthetic`: backend startup exceeded 60s under load; `.cache/final-gate-browser-synthetic-third.log` |
+| Final integrated gate | NOT RUN to completion | `pnpm check` currently running; `.cache/final-gate-final.log`, no pass claimed |
+| Full production browser audit | NOT RUN to completion | Same environment, `pnpm test:e2e` currently running; `.cache/final-gate-browser-all.log`, no pass claimed |
+| Impeccable detector | PASS | `impeccable.cmd detect --json web/components/strategies/available-history.tsx web/components/strategies/strategy-builder.tsx`, no findings |
+| 21st UI check | PASS, bounded | Recovery control snippet, no findings; full-component review not claimed |
+| Accessibility | NOT RUN, full gate | Bounded DOM/keyboard/target checks passed, full axe and screen reader not executed |
+| Live Copilot provider generation | BLOCKED | No approved replacement provider credential/account tested; mocked direct-provider privacy/cancellation passed, not live service proof |
+
+All Python test commands set `PYTHONPATH=backend/src`; no environment file contents
+were displayed. E2E harness copies only existing market evidence into isolated
+SQLite and blocks backend non-loopback sockets. Initial copy: 1,402 pools, 20,205
+candles, 5,723 provenance rows, 56 fetch logs, four universes. The real cache is
+unchanged by this task. Tests do not add provider history or synthetic market rows.
+
+### Release decision
+
+**NOT COMMITTED: mandatory acceptance is incomplete.** Missing final browser and
+root-gate completion, full accessibility evidence and live provider evidence may
+not be represented as success. Current 15m/six-month production eligibility is
+not established. Public arbitrary-market ingestion and automatic catalogue-wide
+refresh are not implemented by this change; deployment still needs maintained
+server-side cached coverage. Do not stage concurrent chart work or push.
+
 ## Implemented slice
 
 - Existing manual builder, extended with flat ALL and ANY groups.

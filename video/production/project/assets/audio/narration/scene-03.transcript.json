@@ -1,0 +1,102 @@
+{
+  "audio": "assets/audio/narration/scene-03.wav",
+  "language": "en",
+  "words": [
+    {
+      "text": "Build",
+      "start": 0.04,
+      "end": 0.24,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "strategies",
+      "start": 0.34,
+      "end": 0.88,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "from",
+      "start": 0.92,
+      "end": 1.06,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "explicit",
+      "start": 1.1,
+      "end": 1.62,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "conditions,",
+      "start": 1.68,
+      "end": 2.3,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "configure",
+      "start": 2.64,
+      "end": 3.08,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "indicators,",
+      "start": 3.14,
+      "end": 3.82,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "and",
+      "start": 4.34,
+      "end": 4.42,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "define",
+      "start": 4.44,
+      "end": 4.84,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "how",
+      "start": 4.9,
+      "end": 5.04,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "trades",
+      "start": 5.08,
+      "end": 5.36,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "are",
+      "start": 5.38,
+      "end": 5.48,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "sized,",
+      "start": 5.54,
+      "end": 5.94,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "managed,",
+      "start": 6.08,
+      "end": 6.56,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "and",
+      "start": 6.62,
+      "end": 6.7,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "evaluated.",
+      "start": 6.76,
+      "end": 7.44,
+      "speaker": "speaker_0"
+    }
+  ]
+}

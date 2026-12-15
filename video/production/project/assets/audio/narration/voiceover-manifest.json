@@ -1,0 +1,74 @@
+[
+  {
+    "id": "braith-01",
+    "scene": "opening",
+    "text": "Building a trading strategy is only the beginning. You also need to understand its rules, test its assumptions, and measure its behaviour.",
+    "file": "assets/audio/narration/braith-01.wav",
+    "start_seconds": 1.846154,
+    "duration_seconds": 7.83673,
+    "expected_caption_words": 22,
+    "voice": "HeyGen Voice Turbo / Braith (Evocative & Natural)",
+    "voice_id": "9252544abbc04ed48ecb2e7394cdf5f3",
+    "voice_culture": "en-GB"
+  },
+  {
+    "id": "braith-02",
+    "scene": "workspace",
+    "text": "Strategy Lab brings market research, technical analysis, and strategy development into one focused workspace.",
+    "file": "assets/audio/narration/braith-02.wav",
+    "start_seconds": 20.307692,
+    "duration_seconds": 6.50449,
+    "expected_caption_words": 14,
+    "voice": "HeyGen Voice Turbo / Braith (Evocative & Natural)",
+    "voice_id": "9252544abbc04ed48ecb2e7394cdf5f3",
+    "voice_culture": "en-GB"
+  },
+  {
+    "id": "braith-03",
+    "scene": "editor",
+    "text": "Build strategies from explicit conditions, configure indicators, and define how trades are sized, managed, and evaluated.",
+    "file": "assets/audio/narration/braith-03.wav",
+    "start_seconds": 38.769231,
+    "duration_seconds": 7.75837,
+    "expected_caption_words": 16,
+    "voice": "HeyGen Voice Turbo / Braith (Evocative & Natural)",
+    "voice_id": "9252544abbc04ed48ecb2e7394cdf5f3",
+    "voice_culture": "en-GB"
+  },
+  {
+    "id": "braith-04",
+    "scene": "history",
+    "text": "Evaluate strategies against eligible historical market data, with trading costs and risk assumptions made explicit.",
+    "file": "assets/audio/narration/braith-04.wav",
+    "start_seconds": 57.230769,
+    "duration_seconds": 6.26939,
+    "expected_caption_words": 15,
+    "voice": "HeyGen Voice Turbo / Braith (Evocative & Natural)",
+    "voice_id": "9252544abbc04ed48ecb2e7394cdf5f3",
+    "voice_culture": "en-GB"
+  },
+  {
+    "id": "braith-05",
+    "scene": "synthetic",
+    "text": "The Synthetic Market Lab provides controlled, reproducible scenarios for evaluating market-structure detection, replay behaviour, and the quality of the evidence.",
+    "file": "assets/audio/narration/braith-05.wav",
+    "start_seconds": 71.076923,
+    "duration_seconds": 9.1951,
+    "expected_caption_words": 20,
+    "voice": "HeyGen Voice Turbo / Braith (Evocative & Natural)",
+    "voice_id": "9252544abbc04ed48ecb2e7394cdf5f3",
+    "voice_culture": "en-GB"
+  },
+  {
+    "id": "braith-06",
+    "scene": "workflow",
+    "text": "The goal is a more transparent research process: define the rules, understand the assumptions, and examine the evidence before trusting a strategy.",
+    "file": "assets/audio/narration/braith-06.wav",
+    "start_seconds": 84.923077,
+    "duration_seconds": 8.59429,
+    "expected_caption_words": 22,
+    "voice": "HeyGen Voice Turbo / Braith (Evocative & Natural)",
+    "voice_id": "9252544abbc04ed48ecb2e7394cdf5f3",
+    "voice_culture": "en-GB"
+  }
+]

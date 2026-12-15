@@ -18,6 +18,23 @@ export interface ReachedTradeLifecycle {
   readonly events: readonly ReplayEvent[];
 }
 
+export function tradeDiagnostics(events: readonly ReplayEvent[], endSeq: number): {
+  evaluated: number; generated: number; entries: number; exits: Map<string, number>; rejected: Map<string, number>;
+} {
+  const counts = { evaluated: 0, generated: 0, entries: 0, exits: new Map<string, number>(), rejected: new Map<string, number>() };
+  for (const event of events) {
+    if (event.seq >= endSeq) break;
+    if (event.kind === "signal" && ["true", "false", "undefined"].includes(String(event.evidence.status))) counts.evaluated++;
+    if (event.kind === "signal" && event.evidence.status === "true") counts.generated++;
+    if (event.kind === "entry") counts.entries++;
+    if (event.kind === "exit" || event.kind === "liquidation") counts.exits.set(event.detail, (counts.exits.get(event.detail) ?? 0) + 1);
+    if (event.kind === "riskRejected" && event.evidence.status !== "notEvaluated" && event.position_id === null) {
+      counts.rejected.set(event.detail, (counts.rejected.get(event.detail) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
 function record(value: unknown): Readonly<Record<string, unknown>> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? value as Readonly<Record<string, unknown>> : null;

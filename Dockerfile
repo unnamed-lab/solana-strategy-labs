@@ -38,4 +38,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 
 # One worker process on purpose: the rate limiter is per process and SQLite has a
 # single writer, so a second uvicorn worker would double every limit.
-CMD ["python", "-m", "uvicorn", "strategy_lab.api.app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+CMD ["python", "-m", "uvicorn", "strategy_lab.api.app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-proxy-headers", "--limit-concurrency", "24"]

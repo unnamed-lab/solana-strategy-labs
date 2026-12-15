@@ -19,13 +19,16 @@ import shutil
 import subprocess
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any
+from typing import Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from strategy_lab.config import find_repo_root
 from strategy_lab.engine.costs import CostModel, SlippageModel
 from strategy_lab.risk.config import AmbiguousBarPolicy, DrawdownBand, MarketMode, RiskConfig
+
+EXECUTION_MODEL: Final[Literal["prior-bar/v1"]] = "prior-bar/v1"
+TERMINAL_POLICY: Final[Literal["mark-last-close/v1"]] = "mark-last-close/v1"
 
 
 class ManifestError(RuntimeError):
@@ -98,6 +101,9 @@ def hash_document(document: dict[str, Any]) -> str:
 
 def cost_model_document(costs: CostModel) -> dict[str, Any]:
     document = asdict(costs)
+    # Preserve ordinary cost documents, their hashes and the API's allowed input keys.
+    if costs.cpmm_impact_multiplier == 1.0:
+        del document["cpmm_impact_multiplier"]
     document["slippage_model"] = costs.slippage_model.value
     return document
 
@@ -143,7 +149,7 @@ def git_state(root: Path | None = None) -> tuple[str | None, bool]:
     directory = root or find_repo_root()
     head = _git_output(directory, "rev-parse", "HEAD")
     status = _git_output(directory, "status", "--porcelain")
-    if head is None:
+    if head is None or status is None:
         return None, True
     if status:
         return None, True

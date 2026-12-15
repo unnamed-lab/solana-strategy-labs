@@ -176,6 +176,8 @@ def test_the_allocation_policy_is_in_the_manifest_hash(connection: sqlite3.Conne
     store = RunStore(connection)
     bars = trending_bars()
     strategy = simple_strategy()
+    # Allocation identity is tested with fixed code provenance, not ambient git subprocess timing.
+    code_state = (None, True)
 
     # when
     liquidity = single_pool_run(
@@ -184,6 +186,7 @@ def test_the_allocation_policy_is_in_the_manifest_hash(connection: sqlite3.Conne
         candles=bars,
         store=store,
         allocation=AllocationConfig(policy=AllocationPolicy.LIQUIDITY_FIRST),
+        code_state=code_state,
     )
     risk_first = single_pool_run(
         strategy=strategy,
@@ -191,6 +194,7 @@ def test_the_allocation_policy_is_in_the_manifest_hash(connection: sqlite3.Conne
         candles=bars,
         store=store,
         allocation=AllocationConfig(policy=AllocationPolicy.RISK_FIRST),
+        code_state=code_state,
     )
     repeat = single_pool_run(
         strategy=strategy,
@@ -198,6 +202,7 @@ def test_the_allocation_policy_is_in_the_manifest_hash(connection: sqlite3.Conne
         candles=bars,
         store=store,
         allocation=AllocationConfig(policy=AllocationPolicy.LIQUIDITY_FIRST),
+        code_state=code_state,
         nonce="repeat",
     )
 

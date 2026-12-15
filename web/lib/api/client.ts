@@ -5,7 +5,10 @@ import path from "node:path";
 
 import { cookies } from "next/headers";
 import type { z } from "zod";
+import { backendBaseUrl } from "@/lib/api/backend-url";
 import { DatasetPreviewSchema } from "@/lib/contract/dataset";
+import { ResearchPoolsSchema } from "@/lib/contract/research";
+import { DiscoveryDocumentSchema, PoolDetailSchema } from "@/lib/contract/discovery";
 import { completeCandleRows } from "@/lib/lab/candles";
 import { secondsOfTimeframeLabel } from "@/lib/lab/timeframes";
 
@@ -72,6 +75,7 @@ export class ApiClientError extends Error {
     readonly status: number,
     readonly code?: string,
     readonly fieldErrors?: FieldError[],
+    readonly retryAfter?: string,
   ) {
     super(message);
     this.name = "ApiClientError";
@@ -95,7 +99,6 @@ function configuredMode(): ApiMode {
 
 const MODE = configuredMode();
 
-const API_BASE_URL = process.env.API_BASE_URL ?? "http://127.0.0.1:8000";
 const FIXTURES_DIR = process.env.FIXTURES_DIR ?? path.join(process.cwd(), "fixtures");
 
 /** Run ids the fixture generator writes, in the order the Lab screen offers them. */
@@ -166,7 +169,7 @@ async function apiFetch<Schema extends z.ZodType>(
     headers["content-type"] = "application/json";
   }
   const forwardedHeaders = new Headers(init?.headers);
-  if ((route === "/api/runs" || route.startsWith("/api/runs/")) && !forwardedHeaders.has("cookie")) {
+  if (/^\/api\/runs(?:[/?]|$)/.test(route) && !forwardedHeaders.has("cookie")) {
     const jar = await cookies();
     const values = ["sslab_session", "sslab_strategy_guest"].flatMap((name) => {
       const value = jar.get(name)?.value;
@@ -175,14 +178,16 @@ async function apiFetch<Schema extends z.ZodType>(
     if (values.length) headers.cookie = values.join("; ");
   }
   try {
-    response = await fetch(`${API_BASE_URL}${route}`, {
+    response = await fetch(`${backendBaseUrl()}${route}`, {
       ...init,
+      signal: init?.signal ?? AbortSignal.timeout(40_000),
+      redirect: "error",
       cache: "no-store",
       headers: { ...headers, ...Object.fromEntries(forwardedHeaders) },
     });
-  } catch (error) {
+  } catch {
     throw new ApiClientError(
-      `the backend at ${API_BASE_URL} did not answer: ${(error as Error).message}`,
+      "The research service did not answer. Check Runs before retrying.",
       503,
       "backend_unreachable",
     );
@@ -206,7 +211,7 @@ async function apiFetch<Schema extends z.ZodType>(
         message = body.slice(0, 300);
       }
     }
-    throw new ApiClientError(message, response.status, code, fieldErrors);
+    throw new ApiClientError(message, response.status, code, fieldErrors, response.headers.get("retry-after") ?? undefined);
   }
 
   return parse(schema, await response.json(), route);
@@ -236,13 +241,28 @@ export async function health() {
 
 // Runs ---------------------------------------------------------------------
 
-export async function listRuns(): Promise<RunSummary[]> {
+export interface RunListQuery {
+  /** Backend bound is 1 to 200. Omitted means the backend default of 50. */
+  limit?: number;
+  /** Zero based. */
+  offset?: number;
+}
+
+export async function listRuns(query: RunListQuery = {}): Promise<RunSummary[]> {
   if (MODE === "live") {
-    return (await apiFetch("/api/runs", RunsListSchema)).runs;
+    const params = new URLSearchParams();
+    if (query.limit !== undefined) params.set("limit", String(query.limit));
+    if (query.offset !== undefined) params.set("offset", String(query.offset));
+    const search = params.toString();
+    return (
+      await apiFetch(`/api/runs${search === "" ? "" : `?${search}`}`, RunsListSchema)
+    ).runs;
   }
   const original = (await readFixture("runs-list.json", RunsListSchema)).runs;
   const replay = await readFixture("replay/v1/runs-list.json", RunsListSchema);
-  return [...replay.runs, ...original];
+  const all = [...replay.runs, ...original];
+  const offset = query.offset ?? 0;
+  return query.limit === undefined ? all.slice(offset) : all.slice(offset, offset + query.limit);
 }
 
 export async function getReplayDescriptor(runId: string, cookie?: string): Promise<ReplayDescriptor> {
@@ -437,6 +457,14 @@ function toCsv(run: RunEnvelope): string {
 
 // Universe -----------------------------------------------------------------
 
+export async function getUniverseDiscovery(query: URLSearchParams) {
+  return apiFetch(`/api/universe/discovery?${query}`, DiscoveryDocumentSchema, { signal: AbortSignal.timeout(15_000) });
+}
+
+export async function getUniversePool(poolId: string) {
+  return apiFetch(`/api/universe/pools/${encodeURIComponent(poolId)}`, PoolDetailSchema, { signal: AbortSignal.timeout(15_000) });
+}
+
 export async function getUniverse(): Promise<UniverseDocument> {
   if (MODE === "live") {
     return apiFetch("/api/universe", UniverseDocumentSchema);
@@ -536,6 +564,11 @@ export async function getDataset(poolId: string, query: URLSearchParams) {
 
 export async function getRunDataset(runId: string) {
   return apiFetch(`/api/runs/${encodeURIComponent(runId)}/dataset`, DatasetPreviewSchema);
+}
+
+export async function getResearchPools(query: URLSearchParams) {
+  if (MODE !== "live") throw new FixtureUnavailableError("Research eligibility requires the real data service, not example markets.");
+  return apiFetch(`/api/research/pools?${query}`, ResearchPoolsSchema);
 }
 
 export async function getRiskPresets() {

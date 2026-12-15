@@ -1,0 +1,21 @@
+{
+  "database": ".cache\\film-lab\\capture.sqlite",
+  "market": "SOL/USDC",
+  "network": "solana",
+  "pool_address": "58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2",
+  "dex": "raydium",
+  "interval_seconds": 14400,
+  "candle_count": 48,
+  "candle_time_range_utc": [
+    "2026-12-03T08:00:00+00:00",
+    "2026-12-11T04:00:00+00:00"
+  ],
+  "bars_are_consecutive": true,
+  "integrity_flags": 0,
+  "backtest_was_run": false,
+  "attribution": "Data by CoinGecko",
+  "graphic": "C:\\Users\\user\\Documents\\Programming\\Workspace\\solana-strategy-labs\\video\\production\\project\\assets\\real-cached-history.svg",
+  "panel": "C:\\Users\\user\\Documents\\Programming\\Workspace\\solana-strategy-labs\\video\\production\\project\\assets\\chart-inline.svg",
+  "scene": "C:\\Users\\user\\Documents\\Programming\\Workspace\\solana-strategy-labs\\video\\production\\project\\compositions\\scene-01.html",
+  "panel_bars_are_seekable": true
+}

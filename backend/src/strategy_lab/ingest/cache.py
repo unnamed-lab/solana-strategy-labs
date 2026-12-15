@@ -316,7 +316,8 @@ class CandleCache:
 
     def coverage(self, pool_id: str, timeframe: Timeframe) -> list[Interval]:
         rows = self._db.execute(
-            "SELECT from_ts, to_ts FROM fetch_log WHERE pool_id = ? AND tf = ? ORDER BY from_ts",
+            "SELECT from_ts, to_ts FROM fetch_log WHERE pool_id = ? AND tf = ? "
+            "AND source != 'fixture' ORDER BY from_ts",
             (pool_id, timeframe.value),
         ).fetchall()
         return [Interval(int(row["from_ts"]), int(row["to_ts"])) for row in rows]

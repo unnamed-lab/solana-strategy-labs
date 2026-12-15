@@ -72,7 +72,9 @@ def _due(store: PaperStore, session: PaperSession) -> bool:
     if session.status in {PaperStatus.STARTING, PaperStatus.RUNNING}:
         return True
     if session.status is PaperStatus.KILLED:
-        return session.needs_flatten(store.last_bar_ts(session.id))
+        return session.needs_flatten(
+            store.last_bar_ts(session.id), has_inventory=bool(store.read_positions(session.id))
+        )
     return False
 
 
@@ -111,19 +113,22 @@ async def tick_all(
                 feed_error=None if not synced.failed else "; ".join(synced.errors),
             )
         except Exception as exc:
-            store.set_status(session.id, PaperStatus.ERROR, error=str(exc))
-            store.append_events(
-                session.id,
-                [
-                    {
-                        "ts": now,
-                        "kind": "system",
-                        "message": "the tick failed",
-                        "detail": str(exc),
-                        "severity": "halt",
-                    }
-                ],
-            )
+            with store.transaction():
+                # An older failed tick must not undo a control or a newer heartbeat.
+                if store.get(session.id) == session:
+                    store.set_status(session.id, PaperStatus.ERROR, error=str(exc))
+                    store.append_events(
+                        session.id,
+                        [
+                            {
+                                "ts": now,
+                                "kind": "system",
+                                "message": "the tick failed",
+                                "detail": str(exc),
+                                "severity": "halt",
+                            }
+                        ],
+                    )
             log.exception("paper tick failed", session=session.id)
             ticks.append(WorkerTick(session_id=session.id, synced=synced, error=str(exc)))
             continue

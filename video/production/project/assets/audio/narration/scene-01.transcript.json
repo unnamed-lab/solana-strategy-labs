@@ -1,0 +1,138 @@
+{
+  "audio": "assets/audio/narration/scene-01.wav",
+  "language": "en",
+  "words": [
+    {
+      "text": "Building",
+      "start": 0.04,
+      "end": 0.36,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "a",
+      "start": 0.42,
+      "end": 0.46,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "trading",
+      "start": 0.52,
+      "end": 0.88,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "strategy",
+      "start": 0.94,
+      "end": 1.44,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "is",
+      "start": 1.5,
+      "end": 1.6,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "only",
+      "start": 1.7,
+      "end": 1.92,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "the",
+      "start": 1.96,
+      "end": 2.02,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "beginning.",
+      "start": 2.06,
+      "end": 2.5,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "You",
+      "start": 3.16,
+      "end": 3.22,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "also",
+      "start": 3.28,
+      "end": 3.54,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "need",
+      "start": 3.6,
+      "end": 3.7,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "to",
+      "start": 3.74,
+      "end": 3.8,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "understand",
+      "start": 3.84,
+      "end": 4.3,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "its",
+      "start": 4.34,
+      "end": 4.48,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "rules,",
+      "start": 4.56,
+      "end": 4.94,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "test",
+      "start": 5.2,
+      "end": 5.4,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "its",
+      "start": 5.44,
+      "end": 5.54,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "assumptions,",
+      "start": 5.58,
+      "end": 6.22,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "and",
+      "start": 6.36,
+      "end": 6.44,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "measure",
+      "start": 6.5,
+      "end": 6.74,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "its",
+      "start": 6.8,
+      "end": 6.94,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "behavior",
+      "start": 6.98,
+      "end": 7.42,
+      "speaker": "speaker_0"
+    }
+  ]
+}

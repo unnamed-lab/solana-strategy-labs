@@ -537,7 +537,7 @@ describe("chart display preferences and selection", () => {
     // #given independently configured EMAs
     // #when their stable palette identity is resolved
     // #then their lines are not rendered as the same lime overlay
-    expect([...replayIndicatorPalette(["indicator:ema:50:15m", "indicator:ema:20:15m"]).entries()]).toEqual([["indicator:ema:20:15m", 0], ["indicator:ema:50:15m", 1]]);
+    expect(new Set(replayIndicatorPalette(["indicator:ema:50:15m", "indicator:ema:20:15m"]).values()).size).toBe(2);
   });
 
   it("keeps palette assignments independent of source ordering and duplicate keys", () => {

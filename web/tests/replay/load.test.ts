@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -10,8 +11,10 @@ import {
   type ReplayDescriptor,
   type ReplayFramesResponse,
 } from "@/lib/contract/replay";
-import { BROWSER_REPLAY_LIMITS, fetchReplayData, ReplayTooLargeError, validateReplayData } from "@/lib/replay/load";
+import { BROWSER_REPLAY_LIMITS, fetchReplayData, replaySections, ReplayTooLargeError, validateReplayData } from "@/lib/replay/load";
 import { canonicalFixtureContent } from "@/lib/replay/server";
+import { createReplayIndex } from "@/lib/replay/state";
+import { createReplayController } from "@/lib/replay/use-replay";
 
 let recordedDescriptor: ReplayDescriptor;
 let recordedPages: ReplayFramesResponse[];
@@ -59,6 +62,115 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
 }
 
 describe("replay browser admission", () => {
+  it("verifies 200,000 events and plays all 50,000 frames in order with one play action", async () => {
+    // #given signed synthetic chunks made on demand to avoid a large test file
+    const { descriptor, pages } = fixture();
+    const first = pages[0]!;
+    const frame = first.frames[0]!;
+    const event = first.events[0]!;
+    descriptor.frame_count = 50_000;
+    descriptor.event_count = 200_000;
+    const makeBody = (start: number): string => {
+      const frames = Array.from({ length: 200 }, (_, offset) => {
+        const index = start + offset;
+        const ts = frame.ts + 900 * index;
+        return { ...frame, frame_index: index, ts, close_ts: ts + 900,
+          active_candles: frame.active_candles.map(c => ({ ...c, index, candle: { ...c.candle, ts } })),
+          indicator_values: [], event_start: index * 4, event_end: (index + 1) * 4 };
+      });
+      const events = frames.flatMap(f => Array.from({ length: 4 }, (_, j) => ({ ...event,
+        id: `synthetic-${f.event_start + j}`, frame_index: f.frame_index, ts: f.ts, seq: f.event_start + j, evidence: {} })));
+      return JSON.stringify({ events, frames, run_id: descriptor.run_id, start,
+        schema: "replay-frames-content/v1", source_hash: first.source_hash });
+    };
+    descriptor.chunks = Array.from({ length: 250 }, (_, index) => {
+      const body = makeBody(index * 200);
+      return { index, start_frame: index * 200, end_frame: (index + 1) * 200,
+        start_seq: index * 800, end_seq: (index + 1) * 800,
+        hash: createHash("sha256").update(body).digest("hex"), bytes: Buffer.byteLength(body) };
+    });
+    let calls = 0;
+    vi.stubGlobal("fetch", async (url: string) => {
+      const start = Number(new URL(url, "http://replay.test").searchParams.get("start"));
+      if (calls++ * 200 !== start) throw new Error("Repeated or skipped chunk");
+      return new Response(makeBody(start));
+    });
+    // #when playback catches the buffer repeatedly
+    let player: ReturnType<typeof createReplayController> | undefined;
+    let reached = 0;
+    const advance = (data: Parameters<typeof createReplayIndex>[0]): void => {
+      const index = createReplayIndex(data);
+      if (!player) { player = createReplayController(index); player.play(); }
+      else player.extend(index);
+      while (reached < index.frameCount) {
+        if (player.getSnapshot().cursor !== reached++) throw new Error("Playback skipped a frame");
+        player.dispatch({ type: "advance" });
+      }
+    };
+    const loaded = await fetchReplayData(descriptor, new AbortController().signal, () => {}, undefined, prefix => {
+      advance(prefix);
+      reached--; // the last verified frame stays on screen until the next batch arrives
+    });
+    advance(loaded);
+    // #then
+    expect([calls, reached, loaded.events.at(-1)?.seq, player?.getSnapshot().status]).toEqual([250, 50_000, 199_999, "complete"]);
+  }, 120_000);
+  it("admits one continuous 50,000 frame and 200,000 event timeline", () => {
+    // #given a 250 chunk recording
+    const { descriptor } = fixture();
+    descriptor.frame_count = 50_000;
+    descriptor.event_count = 200_000;
+    descriptor.chunks = Array.from({ length: 250 }, (_, index) => ({
+      index, start_frame: index * 200, end_frame: (index + 1) * 200,
+      start_seq: index * 800, end_seq: (index + 1) * 800, bytes: 960000, hash: "a".repeat(64),
+    }));
+    // #when / #then
+    expect(replaySections(descriptor).at(-1)?.end).toBe(50_000);
+  });
+  it("continues from the verified frontier without a second Play or resetting the cursor", () => {
+    // #given a prefix ending just before the last frame
+    const { descriptor, pages } = fixture();
+    const frames = pages.flatMap(page => page.frames);
+    const events = pages.flatMap(page => page.events);
+    const prefix = createReplayIndex({ descriptor, frames: frames.slice(0, -1),
+      events: events.slice(0, frames.at(-1)!.event_start), buffering: true });
+    const player = createReplayController(prefix);
+    player.seek(frames.length - 3);
+    player.play();
+    // #when the scheduler reaches the buffer before verification catches up
+    player.dispatch({ type: "advance" });
+    player.dispatch({ type: "advance" });
+    const waiting = player.getSnapshot();
+    player.extend(createReplayIndex({descriptor, frames, events}));
+    player.dispatch({ type: "advance" });
+    // #then
+    expect([waiting.cursor, waiting.status, player.getSnapshot().cursor, player.getSnapshot().status])
+      .toEqual([frames.length - 2, "playing", frames.length - 1, "complete"]);
+  });
+  it("partitions the six-month trace without gaps or increasing the resident budget", () => {
+    // #given the scale of the six-month 15m capture
+    const { descriptor } = fixture();
+    descriptor.frame_count = 17568; descriptor.event_count = 71323;
+    descriptor.chunks = Array.from({length:112}, (_, index) => ({
+      index, start_frame: index*157, end_frame: index===111 ? 17568 : (index+1)*157,
+      start_seq: index*637, end_seq: index===111 ? 71323 : (index+1)*637,
+      bytes: 960000, hash: "a".repeat(64),
+    }));
+    // #when
+    const parts = replaySections(descriptor);
+    // #then
+    expect(parts.flatMap(part => descriptor.chunks.slice(part.first, part.after))).toEqual(descriptor.chunks);
+    expect(parts.every(part => part.end - part.start <= 10000 && part.bytes <= 32*1024*1024)).toBe(true);
+    expect(parts.at(-1)?.end).toBe(17568);
+  });
+
+  it("rejects a gap in the final section before fetching the first section", () => {
+    // #given / #when / #then
+    const { descriptor } = fixture();
+    descriptor.chunks.at(-1)!.start_seq++;
+    expect(() => replaySections(descriptor)).toThrow(/inconsistent/);
+  });
+
   it.each(["frames", "events", "chunks", "bytes"] as const)("refuses excess %s before making any request", async (limit) => {
     // #given an artifact larger than the documented full-snapshot browser budget
     const { descriptor } = fixture();

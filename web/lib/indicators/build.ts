@@ -1,6 +1,7 @@
 import type { Condition, Strategy, Timeframe } from "@/lib/contract";
 import { aggregateChartCandles, type ChartCandle } from "@/lib/lab/candles";
 import { secondsOfTimeframeLabel } from "@/lib/lab/timeframes";
+import { indicatorSeriesStyle, type IndicatorSeriesIdentity, type IndicatorSeriesStyle } from "@/lib/charts/series-style";
 
 import {
   INDICATOR_META,
@@ -20,10 +21,6 @@ import {
  * reader's own overlays and are labelled as such everywhere they appear.
  */
 
-const OVERLAY_COLORS = ["#c8a6ff", "#f4c25a", "#7fb0ff", "#ff9db1", "#7fe0c4", "#e0d27f"];
-const OSCILLATOR_COLORS = ["#c8a6ff", "#f4c25a", "#7fb0ff", "#ff9db1", "#7fe0c4"];
-const STUDY_COLORS = ["#9f8cff", "#f0a860", "#6fd0e0", "#e58ac0", "#a8d96b"];
-
 export interface IndicatorRequest {
   id: string;
   name: IndicatorName;
@@ -35,6 +32,7 @@ export interface IndicatorRequest {
   role: string;
   /** Human label including parameters, e.g. "EMA 20". */
   label: string;
+  styles?: Readonly<Record<string, Partial<IndicatorSeriesStyle>>>;
 }
 
 export interface ChartValuePoint {
@@ -49,6 +47,8 @@ export interface ChartLine {
   id: string;
   label: string;
   color: string;
+  defaultColor?: string;
+  identity?: IndicatorSeriesIdentity;
   style: "line" | "histogram";
   dashed: boolean;
   width: 1 | 2 | 3;
@@ -195,11 +195,6 @@ export function extractStrategyIndicators(strategy: Strategy): IndicatorRequest[
   return out;
 }
 
-function colourFor(source: "strategy" | "study", pane: IndicatorMeta["pane"], index: number): string {
-  const palette = source === "study" ? STUDY_COLORS : pane === "price" ? OVERLAY_COLORS : OSCILLATOR_COLORS;
-  return palette[index % palette.length] as string;
-}
-
 interface BucketCache {
   get(seconds: number): ChartCandle[];
 }
@@ -255,10 +250,9 @@ export function buildIndicatorGroups(args: {
   const buckets = bucketCacheFor(base);
   const groups: IndicatorGroup[] = [];
 
-  const render = (request: IndicatorRequest, index: number) => {
+  const render = (request: IndicatorRequest) => {
     const meta = INDICATOR_META[request.name];
     const groupId = `${request.source}:${request.id}`;
-    const colour = colourFor(request.source, meta.pane, index);
 
     if (!meta.drawable) {
       groups.push({
@@ -295,7 +289,7 @@ export function buildIndicatorGroups(args: {
     const outputs = computeIndicator(request.name, bars, request.params);
 
     const lines: ChartLine[] = [];
-    for (const [outputIndex, output] of meta.outputs.entries()) {
+    for (const output of meta.outputs) {
       const series = outputs[output.key];
       if (series === undefined) continue;
 
@@ -318,13 +312,17 @@ export function buildIndicatorGroups(args: {
       }
 
       const last = history.length === 0 ? null : (history[history.length - 1] as ChartValuePoint).value;
+      const identity = { name: request.name, parameters: request.params, component: output.key };
+      const style = indicatorSeriesStyle(identity, "dark", request.styles?.[output.key]);
       lines.push({
         id: `${groupId}:${output.key}`,
         label: output.suffix === undefined ? request.label : `${request.label} ${output.suffix}`,
-        color: meta.outputs.length > 1 ? colourFor(request.source, meta.pane, index + outputIndex) : colour,
+        color: style.color,
+        defaultColor: request.styles?.[output.key]?.color === undefined ? style.color : undefined,
+        identity,
         style: output.style,
-        dashed: output.dashed ?? false,
-        width: output.width ?? 1,
+        dashed: request.styles?.[output.key]?.dashed ?? output.dashed ?? style.dashed,
+        width: request.styles?.[output.key]?.width ?? output.width ?? style.width,
         points,
         history,
         last,
@@ -344,8 +342,8 @@ export function buildIndicatorGroups(args: {
     });
   };
 
-  requests.forEach((request, index) => render(request, index));
-  studies.forEach((request, index) => render(request, index));
+  requests.forEach(render);
+  studies.forEach(render);
   return groups;
 }
 

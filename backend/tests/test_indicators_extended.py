@@ -24,6 +24,7 @@ from strategy_lab.strategy.registry import (
     warmup_bars,
 )
 from strategy_lab.strategy.registry.probe import causality_mismatches, probe_params
+from strategy_lab.timeframes import Timeframe
 
 EXTENDED_SET = ("cmf", "mfi", "obv", "realised_vol", "roc", "wma")
 
@@ -62,9 +63,11 @@ def probe_bars(count: int = 30) -> list[Candle]:
     return bars
 
 
-def batch(name: str, bars: Sequence[Candle], **params: ParamValue) -> dict[str, list[float | None]]:
+def batch(
+    name: str, bars: Sequence[Candle], *, timeframe: Timeframe, **params: ParamValue
+) -> dict[str, list[float | None]]:
     spec = get(name)
-    return implementation_for(spec).batch(bars, resolve_params(spec, params))
+    return implementation_for(spec).batch(bars, resolve_params(spec, params), timeframe=timeframe)
 
 
 # WMA ---------------------------------------------------------------------
@@ -429,7 +432,7 @@ def test_each_extended_spec_declares_its_inputs_outputs_and_warmup(name: str) ->
 
     # when
     implementation = implementation_for(spec)
-    outputs = implementation.batch(probe_bars(), params)
+    outputs = implementation.batch(probe_bars(), params, timeframe=Timeframe.M15)
 
     # then
     assert spec.outputs == ("value",)
@@ -460,7 +463,7 @@ def test_each_extended_spec_survives_the_causality_probe(name: str) -> None:
     spec = get(name)
 
     # when
-    problems = causality_mismatches(spec, probe_bars())
+    problems = causality_mismatches(spec, probe_bars(), timeframe=Timeframe.M15)
 
     # then: a prefix recomputation must reproduce every earlier value exactly
     assert problems == []
@@ -473,7 +476,7 @@ def test_each_extended_spec_publishes_no_non_finite_number_on_a_flat_pool(name: 
     dead = bars_from_ohlcv([5.0] * 30, [5.0] * 30, [5.0] * 30, [0.0] * 30)
 
     # when
-    outputs = implementation_for(spec).batch(dead, probe_params(spec))
+    outputs = implementation_for(spec).batch(dead, probe_params(spec), timeframe=Timeframe.M15)
 
     # then
     for series in outputs.values():
@@ -515,7 +518,7 @@ def test_an_extended_batch_returns_the_same_value_as_the_direct_function(name: s
 
     # when
     params: dict[str, ParamValue] = {} if name == "obv" else {"period": 3}
-    outputs = batch(name, bars, **params)
+    outputs = batch(name, bars, timeframe=Timeframe.M15, **params)
     direct = {
         "cmf": cmf(highs, lows, closes, volumes, 3),
         "mfi": mfi(highs, lows, closes, volumes, 3),

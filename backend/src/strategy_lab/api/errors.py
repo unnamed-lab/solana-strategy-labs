@@ -31,12 +31,15 @@ class ApiError(Exception):
         code: str,
         message: str,
         field_errors: FieldErrors | None = None,
+        *,
+        retry_after: int | None = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.code = code
         self.message = message
         self.field_errors = field_errors
+        self.retry_after = retry_after
 
 
 def error_body(
@@ -55,6 +58,7 @@ async def api_error_handler(_request: Request, exc: Exception) -> JSONResponse:
         raise exc
     return JSONResponse(
         status_code=exc.status_code,
+        headers={"Retry-After": str(exc.retry_after)} if exc.retry_after else None,
         content=error_body(exc.code, exc.message, exc.field_errors),
     )
 

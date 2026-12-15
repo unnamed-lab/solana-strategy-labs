@@ -1,0 +1,67 @@
+<template>
+  <style>
+    #root { position:absolute; inset:0; }
+    #lab-intro h2 { font-size:65px; }
+    #lab-market .take { width:1050px; }
+    #lab-market h2 { font-size:76px; }
+    #lab-market p { max-width:399px; }
+    #lab-starter .stage { bottom:56px; }
+    #pip-02a-clip { left:1180px; top:0; width:400px; height:80px; }
+    #pip-02a { left:160px; top:-3px; width:100px; height:100px; }
+    #pip-02b-clip { left:1200px; top:0; width:400px; height:162px; }
+    #pip-02b { left:160px; top:79px; width:100px; height:100px; }
+    #pip-02c-clip { left:1200px; top:0; width:400px; height:163px; }
+    #pip-02c { left:160px; top:80px; width:100px; height:100px; }
+  </style>
+  <div data-hf-id="hf-met4" id="root" data-composition-id="workspace" data-width="1920" data-height="1080">
+    <div data-hf-id="hf-urv9" class="mast"><img data-hf-id="hf-iq9l" src="assets/strategy-lab-mark.svg" alt="">Strategy Lab<i data-hf-id="hf-wt6k"></i><span data-hf-id="hf-u8gp">Research workspace · Data by CoinGecko</span></div>
+    <section data-hf-id="hf-koxj" id="lab-intro" class="clip shot lab-shot" data-start="0" data-duration="4.5" data-track-index="0">
+      <h2 data-hf-id="hf-z3hi">One workspace. <em data-hf-id="hf-ur27">A complete research workflow.</em></h2>
+      <div data-hf-id="hf-tan6" class="stage"><img data-hf-id="hf-xdcr" class="camera take print" src="assets/details/lab-rail.png" alt="Lab navigation and pool history in Strategy Lab"></div>
+    </section>
+    <section data-hf-id="hf-j9fz" id="lab-market" class="clip shot lab-shot" data-start="4.5" data-duration="5.5" data-track-index="0">
+      <div data-hf-id="hf-hgc8" class="split">
+        <div data-hf-id="hf-yeow"><h2 data-hf-id="hf-sx3f">SOL / USDC<br data-hf-id="hf-x5px"><em data-hf-id="hf-8gi3">on Raydium</em></h2><p data-hf-id="hf-mzxv" class="explain">4,400 hourly candles from the selected pool.</p></div>
+        <img data-hf-id="hf-zkav" class="take camera" src="assets/details/pool-card.png" alt="Raydium selected with verified hourly history">
+      </div>
+      <div class="pip-clip" id="pip-02a-clip"><div class="pip" id="pip-02a"></div></div>
+      <p data-hf-id="hf-1ubz" class="note">Cached activity does not establish current tradability.</p>
+    </section>
+    <section data-hf-id="hf-jo9w" id="lab-chart" class="clip shot lab-shot" data-start="10" data-duration="3.75" data-track-index="0">
+      <h2 data-hf-id="hf-ee7y">Inspect the <em data-hf-id="hf-oaac">hourly chart.</em></h2>
+      <div class="pip-clip" id="pip-02b-clip"><div class="pip" id="pip-02b"></div></div>
+      <div data-hf-id="hf-xa86" class="stage"><img data-hf-id="hf-57no" class="take print camera" src="assets/screens/candles.png" alt="Closer view of the same historical market chart"></div>
+    </section>
+    <section data-hf-id="hf-xfrk" id="lab-starter" class="clip shot lab-shot" data-start="13.75" data-duration="4.25" data-track-index="0">
+      <h2 data-hf-id="hf-x39y">Start with an <em data-hf-id="hf-mjic">EMA crossover.</em></h2>
+      <div class="pip-clip" id="pip-02c-clip"><div class="pip" id="pip-02c"></div></div>
+      <div data-hf-id="hf-xoj7" class="stage"><img data-hf-id="hf-ed4k" class="take camera" src="assets/details/starters.png" alt="EMA crossover selected beside the RSI recovery starter"></div>
+      <p data-hf-id="hf-zdjb" class="note">Compare the <strong data-hf-id="hf-jpzi">20-period</strong> and <strong data-hf-id="hf-37h3">50-period</strong> exponential moving averages.</p>
+    </section>
+  </div>
+  <script>
+    const tl = gsap.timeline({paused:true});
+    window.frameShots(tl,'.lab-shot');
+    const pipA = window.Pip.mount('#pip-02a');
+    window.Pip.rise(tl, pipA, 4.85, { from: 90, duration: .7 });
+    window.Pip.idle(tl, pipA, 5.6, 9.6);
+    window.Pip.look(tl, pipA, 6.2, { dx: -2.4, lean: -3 });
+    window.Pip.blink(tl, pipA, 7.6);
+    window.Pip.look(tl, pipA, 9.0, { dx: 0, lean: 0 });
+    window.Pip.duck(tl, pipA, 9.55, { by: 100, duration: .45 });
+    const pipB = window.Pip.mount('#pip-02b');
+    window.Pip.rise(tl, pipB, 10.15, { from: 90, duration: .7 });
+    window.Pip.idle(tl, pipB, 10.9, 13.4);
+    window.Pip.look(tl, pipB, 11.4, { dx: -2.6, lean: -3 });
+    window.Pip.blink(tl, pipB, 12.6);
+    window.Pip.hop(tl, pipB, 12.45, { toX: -52, arc: 12 });
+    window.Pip.duck(tl, pipB, 13.3, { by: 100, duration: .45 });
+    const pipC = window.Pip.mount('#pip-02c');
+    window.Pip.rise(tl, pipC, 13.95, { from: 90, duration: .7 });
+    window.Pip.idle(tl, pipC, 14.7, 16.9);
+    window.Pip.look(tl, pipC, 15.0, { dx: -2.4, lean: -3 });
+    window.Pip.blink(tl, pipC, 16.3);
+    window.Pip.duck(tl, pipC, 17.55, { by: 100, duration: .45 });
+    window.__timelines["workspace"] = tl;
+  </script>
+</template>

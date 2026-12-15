@@ -22,6 +22,28 @@ afterEach(() => {
 });
 
 describe("run ownership forwarding", { timeout: 30_000 }, () => {
+  it.each([
+    ["wallet", "sslab_session=synthetic-owner-one"],
+    ["guest", "sslab_strategy_guest=synthetic-guest"],
+  ])("keeps the %s identity on paged history and its truncation probe", async (kind, cookie) => {
+    // #given
+    if (kind === "guest") {
+      session.value = undefined;
+      session.guest = "synthetic-guest";
+    }
+    const reads: (string | null)[][] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      reads.push([new URL(url).search, new Headers(init.headers).get("cookie"), init.cache ?? null]);
+      return Response.json({ runs: [] });
+    });
+    const { listRuns } = await import("@/lib/api/client");
+    // #when
+    await listRuns({ limit: 200, offset: 0 });
+    await listRuns({ limit: 1, offset: 200 });
+    // #then
+    expect(reads).toEqual([["?limit=200&offset=0", cookie, "no-store"], ["?limit=1&offset=200", cookie, "no-store"]]);
+  });
+
   it("forwards a guest identity for run reads without exposing it in the response", async () => {
     // #given
     session.value = undefined;

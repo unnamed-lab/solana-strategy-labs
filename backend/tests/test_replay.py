@@ -6,7 +6,7 @@ import hashlib
 import json
 import socket
 import sqlite3
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +15,6 @@ import pytest
 from helpers import bar, simple_strategy, trending_bars
 from strategy_lab.engine.allocate import AllocationConfig, AllocationPolicy
 from strategy_lab.engine.loop import (
-    ENGINE_VERSION,
     BacktestConfig,
     BacktestResult,
     PoolSpec,
@@ -89,8 +88,10 @@ def unobserved(case: Scenario) -> BacktestResult:
     return run_backtest(case.strategy, list(pool.candles), pool_id=pool.pool_id, config=case.config)
 
 
-def baseline(case: Scenario) -> dict[str, Any]:
+def baseline(case: Scenario, *, oracle_version: str | None = None) -> dict[str, Any]:
     result = unobserved(case)
+    if oracle_version is not None:
+        result = replace(result, engine_version=oracle_version)
     complete = json.dumps(asdict(result), sort_keys=True, separators=(",", ":"), allow_nan=False)
     return {
         "complete_dataclass_sha256": hashlib.sha256(complete.encode("utf-8")).hexdigest(),
@@ -100,18 +101,22 @@ def baseline(case: Scenario) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize("name", list(scenarios()))
-def test_pristine_engine_080_complete_output_is_unchanged(name: str) -> None:
+def test_versioned_result_and_legacy_metric_parity(name: str) -> None:
     # given: the complete dataclass digest and metrics captured before replay edits
     document = json.loads((Path(__file__).parent / "fixtures/replay-baseline.json").read_text())
 
     # when
     actual = baseline(scenarios()[name])
-
-    # then
-    assert {"engine_version": ENGINE_VERSION, "output": actual} == {
-        "engine_version": document["engine_version"],
-        "output": document["scenarios"][name],
-    }
+    # The hash now covers terminal evidence and inventory. Preserve the 0.8.0
+    # capture, plus a separate complete 0.9.0 oracle for all six cases.
+    oracle = json.loads((Path(__file__).parent / "fixtures/replay-090.json").read_text())[name]
+    assert [actual["result_hash"], actual["complete_dataclass_sha256"]] == oracle
+    previous = document["scenarios"][name]["metrics"]
+    if name in {"spot-pool-ended", "portfolio-gaps"}:
+        assert previous["forced_exit_count"] == 1 and actual["metrics"]["forced_exit_count"] == 0
+        assert actual["metrics"]["trade_count"] == previous["trade_count"] - 1
+    else:
+        assert actual["metrics"] == previous
 
 
 def observed(case: Scenario) -> tuple[BacktestResult, dict[str, Any]]:
@@ -476,7 +481,7 @@ def test_entry_refusals_keep_the_original_decision_and_no_phantom_costs(
     # given
     case = single(
         make_strategy(above(0)),
-        [bar(0, 100, 100, 100, 100), bar(900, 100, 100, 100, 100, v=volume)],
+        [bar(0, 100, 100, 100, 100, v=volume), bar(900, 100, 100, 100, 100)],
     )
 
     # when
@@ -520,7 +525,11 @@ def test_halt_interventions_are_copied_exactly_and_precede_refused_close_signals
 
 def test_portfolio_frames_use_local_indices_and_last_known_marks_across_gaps() -> None:
     # given / when
-    _result, document = observed(scenarios()["portfolio-gaps"])
+    case = scenarios()["portfolio-gaps"]
+    bars = trending_bars()
+    # A contiguous signal and fill, followed by a missing interval.
+    delayed = PoolSpec("pool-b", tuple(bars[i] for i in (0, 2, 3, 4, 6)))
+    _result, document = observed(replace(case, pools=(case.pools[0], delayed)))
     frame = document["frames"][5]
     position = next(item for item in frame["positions"] if item["pool_id"] == "pool-b")
     entry = next(item for item in events(document, "entry") if item["pool_id"] == "pool-b")
@@ -533,7 +542,7 @@ def test_portfolio_frames_use_local_indices_and_last_known_marks_across_gaps() -
         entry["frame_index"],
         entry["candle_index"],
         entry["evidence"]["signal"]["ts"],
-    ) == (["pool-a"], 3600, 11.8, 4, 2, 1800)
+    ) == (["pool-a"], 3600, 11.8, 3, 2, 1800)
 
 
 def test_portfolio_allocation_order_is_observed_not_replaced_by_pool_sorting() -> None:
@@ -559,7 +568,7 @@ def test_portfolio_allocation_order_is_observed_not_replaced_by_pool_sorting() -
     ) == (asdict(original), ["pool-z", "pool-a", "pool-b"], "notEvaluated")
 
 
-def test_forced_pool_end_keeps_the_unfilled_signal_exit_before_the_forced_fill() -> None:
+def test_window_end_keeps_the_unfilled_signal_exit_and_inventory() -> None:
     # given: the exit signals on the very last close
     case = single(make_strategy(above(0), exit_=above(0)), bars_from_closes([100, 100]))
 
@@ -570,16 +579,11 @@ def test_forced_pool_end_keeps_the_unfilled_signal_exit_before_the_forced_fill()
         for event in events(document, "pending")
         if event["evidence"].get("status") == "unfilledNoBar"
     )
-    forced = events(document, "exit")[0]
-
     # then
-    assert (
-        asdict(result),
-        unfilled["seq"] < forced["seq"],
-        unfilled["intent_id"] != forced["intent_id"],
-        forced["phase"],
-        forced["detail"],
-    ) == (asdict(unobserved(case)), True, True, "poolEnd", "poolEnded")
+    assert asdict(result) == asdict(unobserved(case))
+    assert unfilled["intent_id"] == result.intents[-1].intent_id
+    assert not events(document, "exit") and not result.trades
+    assert document["frames"][-1]["positions"][0]["quantity"] == result.open_positions[0].quantity
 
 
 def test_rule_evidence_preserves_not_undefined_and_unread_operands() -> None:
@@ -842,8 +846,8 @@ def test_pending_signals_are_complete_snapshots_across_a_pool_gap() -> None:
     ]
 
 
-def test_a_gapped_pending_entry_still_fills_after_another_pool_halts_the_account() -> None:
-    # given: this is the documented 0.8.0 discrepancy, not a policy fix
+def test_a_gapped_pending_entry_cannot_fill_after_another_pool_halts_the_account() -> None:
+    # given: a stale pending entry formerly filled after a halt
     candles = loss_then_flat_bars()
     delayed = [bar(candles[index].ts, 100, 100, 100, 100) for index in (0, 2, 3, 4, 5, 6)]
     case = Scenario(
@@ -855,19 +859,20 @@ def test_a_gapped_pending_entry_still_fills_after_another_pool_halts_the_account
 
     # when
     result, document = observed(case)
-    fill = next(event for event in events(document, "entry") if event["pool_id"] == "pool-b")
+    refused = next(e for e in events(document, "riskRejected") if e["pool_id"] == "pool-b")
+    assert not [e for e in events(document, "entry") if e["pool_id"] == "pool-b"]
     before = document["frames"][1]
 
-    # then: recording must not introduce a fill-stage halt recheck
+    # then: no prior adjacent turnover, so there is no executable capacity
     assert (
         asdict(result),
         before["account"]["risk_state"],
-        fill["ts"],
-        fill["evidence"]["signal"]["ts"],
+        refused["ts"],
+        refused["evidence"]["signal"]["ts"],
     ) == (asdict(unobserved(case)), RiskState.DAY_HALTED.value, candles[2].ts, candles[0].ts)
 
 
-def test_missing_bar_liquidation_is_retested_not_silently_latched_by_replay() -> None:
+def test_missing_bar_liquidation_waits_for_a_real_price_and_prior_capacity() -> None:
     # given: pool B has no crash candle; its next bar recovers enough for maintenance
     case = scenarios()["margin-liquidation"]
     delayed = tuple(bar(index * 900, 10.4, 10.5, 10.3, 10.4) for index in (0, 1, 2, 4, 5))
@@ -887,13 +892,15 @@ def test_missing_bar_liquidation_is_retested_not_silently_latched_by_replay() ->
         if event["evidence"]["breached"]
     ]
 
-    # then: a missing candle is an unavailable price, not a made-up delayed fill
+    # then: the first returning bar has no prior capacity. The outstanding
+    # cross-margin liquidation can only execute on the following bar.
+    assert [(t.pool_id, t.exit_ts) for t in result.trades] == [("pool-1", 2700), ("pool-b", 4500)]
     assert (
         asdict(result),
         [event["pool_id"] for event in events(document, "liquidation")],
         [position["pool_id"] for position in document["frames"][3]["positions"]],
         [item["active"] for item in maintenance[0]["evidence"]["positions"]],
-    ) == (asdict(unobserved(portfolio)), ["pool-1"], ["pool-b"], [True, False])
+    ) == (asdict(unobserved(portfolio)), ["pool-1", "pool-b"], ["pool-b"], [True, False])
 
 
 def test_kill_drops_a_pending_entry_without_adding_a_fill_or_cost() -> None:
@@ -944,7 +951,8 @@ def test_break_even_wins_and_losses_are_recognised_only_at_the_reached_exit(
     close: int, wins: int, losses: int
 ) -> None:
     # given
-    case = single(make_strategy(above(0)), bars_from_closes([100, 100, close]))
+    candles = [replace(c, v=100_000) for c in bars_from_closes([100, 100, close])]
+    case = single(make_strategy(above(0), exit_=above(0)), candles)
 
     # when
     result, document = observed(case)

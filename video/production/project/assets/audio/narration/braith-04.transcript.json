@@ -1,0 +1,96 @@
+{
+  "audio": "assets/audio/narration/braith-04.wav",
+  "language": "en",
+  "words": [
+    {
+      "text": "Evaluate",
+      "start": 0.36,
+      "end": 0.78,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "strategies",
+      "start": 0.86,
+      "end": 1.34,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "against",
+      "start": 1.38,
+      "end": 1.66,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "eligible",
+      "start": 1.72,
+      "end": 2.08,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "historical",
+      "start": 2.12,
+      "end": 2.58,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "market",
+      "start": 2.64,
+      "end": 2.92,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "data",
+      "start": 2.98,
+      "end": 3.24,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "with",
+      "start": 3.54,
+      "end": 3.66,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "trading",
+      "start": 3.72,
+      "end": 3.98,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "costs",
+      "start": 4.059,
+      "end": 4.42,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "and",
+      "start": 4.46,
+      "end": 4.58,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "risk",
+      "start": 4.64,
+      "end": 4.82,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "assumptions",
+      "start": 4.88,
+      "end": 5.32,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "made",
+      "start": 5.36,
+      "end": 5.5,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "explicit",
+      "start": 5.54,
+      "end": 6,
+      "speaker": "speaker_0"
+    }
+  ]
+}

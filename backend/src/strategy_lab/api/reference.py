@@ -57,7 +57,7 @@ ACTIVE_WITHIN_DAYS = 7
 
 def _market_connection(settings: SettingsDep) -> Iterator[sqlite3.Connection]:
     try:
-        connection = connect(settings.db_file, read_only=True, check_same_thread=False)
+        connection = connect(settings.database, read_only=True, check_same_thread=False)
     except (sqlite3.Error, OSError) as exc:
         raise ApiError(503, "market_data_unavailable", "Market data cache is unavailable.") from exc
     try:
@@ -66,8 +66,6 @@ def _market_connection(settings: SettingsDep) -> Iterator[sqlite3.Connection]:
     except sqlite3.Error as exc:
         raise ApiError(503, "market_data_unavailable", "Market data cache is unavailable.") from exc
     finally:
-        if connection.in_transaction:
-            connection.execute("ROLLBACK")
         connection.close()
 
 
@@ -80,7 +78,7 @@ def provider_status(settings: SettingsDep) -> dict[str, Any]:
     available = False
     populated = False
     try:
-        connection = connect(settings.db_file, read_only=True)
+        connection = connect(settings.database, read_only=True)
         try:
             populated = connection.execute("SELECT 1 FROM candles LIMIT 1").fetchone() is not None
             available = True
@@ -128,7 +126,7 @@ def health(settings: SettingsDep) -> dict[str, Any]:
     """
     status = "ok"
     try:
-        connection = connect(settings.db_file, read_only=True)
+        connection = connect(settings.database, read_only=True)
         try:
             connection.execute("SELECT id FROM runs LIMIT 1").fetchall()
         finally:
@@ -411,6 +409,7 @@ def get_candles(
 def get_dataset(
     pool_id: str,
     connection: MarketConnectionDep,
+    settings: SettingsDep,
     timeframe: Annotated[str, Query(pattern="^(15m|1h|4h|1d)$")] = "15m",
     months: Annotated[int, Query()] = 2,
     start: Annotated[int | None, Query(ge=0)] = None,
@@ -427,6 +426,11 @@ def get_dataset(
             if start is not None and end is not None
             else month_window(months, tf, now=int(time.time()))
         )
+        if settings.restricted and (
+            window.end - window.start > settings.backtest_max_days * 86400
+            or window.end - window.start > settings.backtest_max_candles * tf.seconds
+        ):
+            raise ValueError("Choose a shorter interval for this hosted preview")
         description, bars = describe_dataset(
             connection, _bare_pool_id(pool_id), tf, window, now=int(time.time())
         )
@@ -441,7 +445,7 @@ def get_dataset(
             name = selection["name"]
             spec = get_indicator(name)
             params = resolve_params(spec, selection["params"])
-            values = implementation_for(spec).batch(bars, params)
+            values = implementation_for(spec).batch(bars, params, timeframe=tf)
             component = selection.get("component") or spec.outputs[0]
             if component not in values:
                 raise ValueError("Unknown indicator output")

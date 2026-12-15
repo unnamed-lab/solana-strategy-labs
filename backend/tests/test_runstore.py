@@ -77,6 +77,29 @@ def test_trades_and_equity_are_written_as_rows_in_order(
     assert [row["equity"] for row in equity] == [10_000.0, 10_001.0, 10_002.0, 10_003.0]
 
 
+def test_equity_writes_do_not_require_a_round_trip_for_each_bar(tmp_path: Path) -> None:
+    # given a DB-API driver that counts individual statement sends
+    class Measured(sqlite3.Connection):
+        individual = 0
+
+        def execute(self, sql: str, parameters: Any = (), /) -> sqlite3.Cursor:
+            if "INSERT INTO equity_points" in sql:
+                self.individual += 1
+            return super().execute(sql, parameters)
+
+    path = tmp_path / "runs.sqlite"
+    connect(path).close()
+    db = sqlite3.connect(path, factory=Measured, isolation_level=None)
+    try:
+        # when persisting a typical hosted run
+        RunStore(db).save("batch", make_manifest(), payload(equity_count=720))
+        # then the complete series is stored without a call per bar
+        assert db.execute("SELECT COUNT(*) FROM equity_points").fetchone()[0] == 720
+        assert db.individual < 10
+    finally:
+        db.close()
+
+
 def test_the_ledger_is_written_beside_the_trades(connection: sqlite3.Connection) -> None:
     # given
     store = RunStore(connection)

@@ -61,10 +61,12 @@ def _compute(
     params: dict[str, registry.ParamValue],
     component: str | None,
     candles: Sequence[Candle],
+    *,
+    timeframe: Timeframe,
 ) -> Series:
     """The one place an indicator spec becomes maths."""
     implementation = registry.implementation_for(spec)
-    outputs = implementation.batch(candles, params)
+    outputs = implementation.batch(candles, params, timeframe=timeframe)
     return outputs[_output_name(spec, component)]
 
 
@@ -107,13 +109,13 @@ class Evaluator:
             return cached
 
         if frame is self.base:
-            computed = _compute(spec, params, ref.component, self.candles)
+            computed = _compute(spec, params, ref.component, self.candles, timeframe=frame)
         else:
             resampled = self._resampled.get(frame)
             if resampled is None:
                 resampled = resample(self.candles, self.base, frame)
                 self._resampled[frame] = resampled
-            coarse = _compute(spec, params, ref.component, resampled.candles)
+            coarse = _compute(spec, params, ref.component, resampled.candles, timeframe=frame)
             computed = [None] * len(self.candles)
             for index, candle in enumerate(self.candles):
                 position = resampled.index_closed_at(candle.ts)

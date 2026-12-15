@@ -15,6 +15,7 @@ export const DatasetDescriptionSchema = z.strictObject({
   content_hash: z.string().regex(/^[a-f0-9]{64}$/), fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
   endpoint: z.string(), pair: z.string().nullable(), dex: z.string().nullable().optional(), base_token: z.string().nullable(), quote_token: z.string().nullable(),
   actual_start: z.number().int().nullable(), actual_end: z.number().int().nullable(),
+  first_verified_ts: z.int().nonnegative().nullable().optional(), last_verified_ts: z.int().nonnegative().nullable().optional(),
   candle_count: z.number().int().nonnegative(), missing_intervals: z.number().int().nonnegative(),
   flagged_candles: z.number().int().nonnegative(), retrieved_at: z.number().int().nullable(),
   coverage_complete: z.boolean(),

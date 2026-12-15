@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 
 import { SavedStrategyEnvelopeSchema, UpdateSavedStrategySchema } from "@/lib/contract";
-import { strategyProxyRefusal } from "@/lib/api/strategy-proxy";
+import { backendBaseUrl } from "@/lib/api/backend-url";
+import { appOrigin, strategyProxyRefusal } from "@/lib/api/strategy-proxy";
 
 export const dynamic = "force-dynamic";
 
@@ -14,11 +15,11 @@ async function forward(request: Request, context: RouteContext, method: "GET" | 
   const csrf = request.headers.get("x-strategy-csrf");
   if (cookie) headers.set("cookie", cookie);
   if (csrf) headers.set("x-strategy-csrf", csrf);
-  if (method !== "GET") headers.set("origin", new URL(request.url).origin);
+  if (method !== "GET") headers.set("origin", appOrigin(request));
   if (body !== undefined) headers.set("content-type", "application/json");
   try {
     const response = await fetch(
-      `${process.env.API_BASE_URL ?? "http://127.0.0.1:8000"}/api/strategies/${encodeURIComponent(id)}${new URL(request.url).search}`,
+      `${backendBaseUrl()}/api/strategies/${encodeURIComponent(id)}${new URL(request.url).search}`,
       { method, headers, ...(body === undefined ? {} : { body }), cache: "no-store" },
     );
     const responseBody: unknown = await response.json().catch(() => null);

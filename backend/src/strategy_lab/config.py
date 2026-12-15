@@ -10,7 +10,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PRO_BASE_URL = "https://pro-api.coingecko.com/api/v3"
@@ -42,6 +42,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
+        hide_input_in_errors=True,
     )
 
     coingecko_api_key: SecretStr | None = None
@@ -52,11 +53,29 @@ class Settings(BaseSettings):
     coingecko_budget_hard: int = 350_000
     coingecko_max_rpm: int = 400
     coingecko_max_concurrency: int = 5
+    web_history_hourly_limit: int = Field(default=240, ge=0)
     coingecko_request_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
     coingecko_max_attempts: int = Field(default=5, ge=1, le=5)
     twelvedata_api_key: SecretStr | None = None
 
     db_path: Path = Path("data/strategy-lab.sqlite")
+    database_url: SecretStr | None = None
+    db_pool_size: int = Field(default=4, ge=2, le=16)
+    public_access: bool = False
+    backtest_free_daily: int = Field(default=3, ge=0, le=50)
+    backtest_judge_daily: int = Field(default=12, ge=0, le=100)
+    backtest_global_daily: int = Field(default=30, ge=0, le=500)
+    backtest_max_concurrency: int = Field(default=1, ge=1, le=4)
+    backtest_max_days: int = Field(default=90, ge=1, le=366)
+    backtest_max_candles: int = Field(default=1000, ge=60, le=3000)
+    backtest_max_work: int = Field(default=50000, ge=60, le=300000)
+    backtest_timeout_seconds: int = Field(default=25, ge=1, le=90)
+    endpoint_limits: dict[str, int] = Field(default_factory=dict)
+    trusted_proxies: tuple[str, ...] = ()
+    # Operator-supplied verified spot market for forward paper starts, as a
+    # SpotMarket JSON object. Unset means every forward start is refused.
+    paper_market_json: str | None = None
+    paper_daily_starts: int = Field(default=10, ge=0, le=1000)
     cache_dir: Path = Path(".cache")
 
     api_port: int = 8000
@@ -77,6 +96,32 @@ class Settings(BaseSettings):
         return self.coingecko_api_key is not None and bool(
             self.coingecko_api_key.get_secret_value().strip()
         )
+
+    @field_validator("database_url")
+    @classmethod
+    def _check_database(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return None
+        from strategy_lab.postgres import validate_url
+
+        validate_url(value)
+        return value
+
+    @property
+    def restricted(self) -> bool:
+        from urllib.parse import urlsplit
+
+        return (
+            self.public_access
+            or self.database_url is not None
+            or urlsplit(self.web_origin).hostname not in {"localhost", "127.0.0.1", "::1"}
+        )
+
+    @property
+    def database(self) -> Path | tuple[SecretStr, int]:
+        if self.database_url is not None:
+            return self.database_url, self.db_pool_size
+        return self.db_file
 
     @property
     def db_file(self) -> Path:

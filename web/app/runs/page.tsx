@@ -10,6 +10,6 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function RunsPage() {
-  const { runs, mode } = await loadRuns();
-  return <RunsScreen runs={runs} mode={mode} />;
+  const { runs, mode, truncated } = await loadRuns({ riskEvents: false });
+  return <RunsScreen runs={runs} mode={mode} truncated={truncated} />;
 }

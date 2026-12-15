@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Archive02Icon,
@@ -11,7 +11,6 @@ import {
   Coins01Icon,
   Copy01Icon,
   DashboardSquare01Icon,
-  Delete02Icon,
   FileChartLineIcon,
   FilterIcon,
   GridViewIcon,
@@ -33,6 +32,9 @@ import { Donut } from "@/components/charts/donut";
 import { Histogram } from "@/components/charts/histogram";
 import { Sparkline } from "@/components/charts/sparkline";
 import { PageHeader } from "@/components/shell/page-header";
+import { Dialog } from "@/components/ui/overlay";
+import { STARTERS } from "@/lib/lab/setup";
+import { copyWithFeedback } from "@/lib/clipboard";
 import {
   Card,
   CardHeader,
@@ -61,6 +63,8 @@ import {
 import { ARCHIVED_STRATEGIES_KEY, parseStringList, usePreference } from "@/lib/prefs";
 import type { StrategyGroup } from "@/lib/view/runs";
 import { equitySeriesFor, tradeReturnBuckets, type RunView } from "@/lib/view/runs";
+import { createSavedStrategy, listSavedStrategies, SavedStrategyApiError, updateSavedStrategy } from "@/lib/api/strategies";
+import type { SavedStrategy } from "@/lib/contract";
 
 type DetailTab = "overview" | "rules" | "parameters" | "runs" | "analysis" | "notes";
 type View = "list" | "grid";
@@ -163,13 +167,19 @@ function RuleGroup({
 
 export function StrategiesScreen({
   groups,
+  mode,
   initialHash,
+  runsTruncated = false,
 }: {
   groups: StrategyGroup[];
+  mode: "fixtures" | "live";
   initialHash: string | null;
+  /** True when the backend holds more runs than the loader carried. */
+  runsTruncated?: boolean;
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<"mine" | "templates" | "community">("mine");
+  const [tab, setTab] = useState<"mine" | "templates">("mine");
+  const [toArchive, setToArchive] = useState<SavedStrategy | StrategyGroup | null>(null);
   const [detail, setDetail] = useState<DetailTab>("overview");
   const [view, setView] = useState<View>("list");
   const [query, setQuery] = useState("");
@@ -181,28 +191,119 @@ export function StrategiesScreen({
   );
   const [archivedRaw, setArchivedRaw] = usePreference(ARCHIVED_STRATEGIES_KEY, "[]");
   const archived = useMemo(() => new Set(parseStringList(archivedRaw)), [archivedRaw]);
-  const [note, setNote] = usePreference(
-    selectedHash === null ? "sl:strategy-note:" : `sl:strategy-note:${selectedHash}`,
-    "",
-  );
   const [toast, setToast] = useState<string | null>(null);
+  const [savedStrategies, setSavedStrategies] = useState<SavedStrategy[]>([]);
+  const [savedStatus, setSavedStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [savedError, setSavedError] = useState<string | null>(null);
+  const [mutatingSavedIds, setMutatingSavedIds] = useState<ReadonlySet<string>>(new Set());
+  const [savedActionErrors, setSavedActionErrors] = useState<Readonly<Record<string, string>>>({});
+  const savedMutationLock = useRef(new Set<string>());
 
-  function persistArchived(next: ReadonlySet<string>) {
-    setArchivedRaw(JSON.stringify([...next]));
+  async function duplicate(saved: SavedStrategy): Promise<void> {
+    if (savedMutationLock.current.has(saved.id)) return;
+    savedMutationLock.current.add(saved.id);
+    setMutatingSavedIds(current => new Set(current).add(saved.id));
+    setSavedActionErrors(current => ({ ...current, [saved.id]: "" }));
+    try {
+      const name = `${saved.document.name.slice(0, 113)} (copy)`;
+      const copy = await createSavedStrategy({ ...saved.document, name }, saved.builder ? { ...saved.builder, name, status: "draft" } : undefined);
+      setSavedStrategies(current => [copy, ...current]);
+      setToast("Copy saved as a separate draft");
+    } catch (failure) {
+      setSavedActionErrors(current => ({ ...current, [saved.id]: failure instanceof SavedStrategyApiError ? failure.message : "Could not save the copy. Check your connection and retry." }));
+    } finally {
+      savedMutationLock.current.delete(saved.id);
+      setMutatingSavedIds(current => { const next = new Set(current); next.delete(saved.id); return next; });
+    }
   }
+
+  async function refreshSavedStrategies() {
+    setSavedStatus("loading");
+    setSavedError(null);
+    setSavedActionErrors({});
+    try {
+      setSavedStrategies(await listSavedStrategies());
+      setSavedStatus("ready");
+    } catch (error) {
+      setSavedStatus("error");
+      setSavedError(error instanceof SavedStrategyApiError ? error.message : "Saved strategies could not be loaded.");
+    }
+  }
+
+  async function toggleSavedArchive(saved: SavedStrategy) {
+    if (savedMutationLock.current.has(saved.id)) return;
+    savedMutationLock.current.add(saved.id);
+    setSavedActionErrors((current) => {
+      const next = { ...current };
+      delete next[saved.id];
+      return next;
+    });
+    setMutatingSavedIds((current) => new Set(current).add(saved.id));
+    try {
+      const updated = await updateSavedStrategy(saved.id, saved.revision, {
+        archived: saved.archived_at === null,
+      });
+      setSavedStrategies((current) => current.map((item) => item.id === updated.id ? updated : item));
+    } catch (error) {
+      setSavedActionErrors((current) => ({
+        ...current,
+        [saved.id]: error instanceof Error ? error.message : "The draft could not be updated. Try again.",
+      }));
+    } finally {
+      savedMutationLock.current.delete(saved.id);
+      setMutatingSavedIds((current) => {
+        const next = new Set(current);
+        next.delete(saved.id);
+        return next;
+      });
+    }
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    void listSavedStrategies().then((strategies) => {
+      if (cancelled) return;
+      setSavedStrategies(strategies);
+      setSavedStatus("ready");
+    }).catch((error: unknown) => {
+      if (cancelled) return;
+      setSavedStatus("error");
+      setSavedError(error instanceof SavedStrategyApiError ? error.message : "Saved strategies could not be loaded.");
+    });
+    return () => { cancelled = true; };
+  }, []);
+
 
   function saveNote(value: string) {
     setNote(value);
   }
 
-  const active = groups.filter((group) => !archived.has(group.hash));
-  const archivedGroups = groups.filter((group) => archived.has(group.hash));
+  function setLocalArchive(hash: string, value: boolean) {
+    const local = new Set(archived);
+    if (value) local.add(hash);
+    else local.delete(hash);
+    setArchivedRaw(JSON.stringify([...local]));
+  }
+
+  // A browser preference must never override a saved draft, even after a restore in another tab.
+  const savedHashes = useMemo(() => new Set(savedStrategies.map(saved => saved.strategy_hash)), [savedStrategies]);
+  const savedDrafts = useMemo(() => savedStrategies.filter(saved => saved.archived_at === null), [savedStrategies]);
+  const activeDraftHashes = useMemo(() => new Set(savedDrafts.map(saved => saved.strategy_hash)), [savedDrafts]);
+  const isArchived = useCallback(
+    (hash: string) => savedHashes.has(hash) ? !activeDraftHashes.has(hash) : archived.has(hash),
+    [activeDraftHashes, archived, savedHashes],
+  );
+
+  const active = savedStatus === "ready" ? groups.filter((group) => !isArchived(group.hash)) : [];
+  const hashes = new Set([...savedHashes, ...groups.map(group => group.hash)]);
+  const totalStrategies = hashes.size;
+  const totalArchived = [...hashes].filter(isArchived).length;
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return groups.filter((group) => {
-      if (status === "active" && archived.has(group.hash)) return false;
-      if (status === "archived" && !archived.has(group.hash)) return false;
+      if (savedStatus === "ready" && status === "active" && isArchived(group.hash)) return false;
+      if (savedStatus === "ready" && status === "archived" && !isArchived(group.hash)) return false;
       if (status === "drafts") return false;
       if (needle.length === 0) return true;
       return (
@@ -211,9 +312,24 @@ export function StrategiesScreen({
         group.hash.startsWith(needle)
       );
     });
-  }, [groups, query, status, archived]);
+  }, [groups, query, savedStatus, status, isArchived]);
 
-  const selected = groups.find((group) => group.hash === selectedHash) ?? visible[0] ?? null;
+  const visibleSavedStrategies = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return savedStrategies.filter((saved) => {
+      if (status === "active") return false;
+      if (status === "drafts") {
+        if (saved.archived_at !== null) return false;
+      } else if (status === "archived" && saved.archived_at === null) {
+        return false;
+      }
+      return needle.length === 0 || [saved.document.name, saved.document.baseTimeframe, saved.strategy_hash, saved.id]
+        .some((value) => value.toLowerCase().includes(needle));
+    });
+  }, [savedStrategies, query, status]);
+
+  const selected = visible.find((group) => group.hash === selectedHash) ?? visible[0] ?? null;
+  const [note, setNote] = usePreference(`sl:strategy-note:${selected?.hash ?? ""}`, "");
   const latest = selected?.latest ?? null;
 
   const bestReturn = active.length === 0 ? null : Math.max(...active.map((group) => group.bestReturn));
@@ -238,14 +354,36 @@ export function StrategiesScreen({
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Strategies" subtitle="Build, manage and analyze your trading strategies" />
+      <PageHeader title="Strategies" subtitle={mode === "fixtures"
+        ? "Run groups use synthetic examples. Saved drafts still use your workspace."
+        : "Edit saved rules or build a new strategy from a starter."} />
+      {runsTruncated ? (
+        <p role="status" className="rounded-[10px] border border-line bg-surface px-4 py-3 text-[12px] leading-5 text-muted">
+          This view groups the 200 most recent runs. Older runs are stored and still open by id, but strategies that appear only in them are not grouped here.
+        </p>
+      ) : null}
+      <Dialog open={!!toArchive} title="Archive this strategy?" onClose={() => setToArchive(null)}>
+        <p className="mb-3 text-sm leading-5 text-muted [overflow-wrap:anywhere]">
+          {toArchive && ("document" in toArchive
+            ? `${toArchive.document.name} will leave the Lab selector. You can restore the saved draft here. Recorded runs stay available.`
+            : `Archive the run group for ${toArchive.name} in this browser only. Recorded runs stay available.`)}
+        </p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <GhostButton onClick={() => setToArchive(null)}>Cancel</GhostButton>
+          <PrimaryButton onClick={() => {
+            if (!toArchive) return;
+            if ("document" in toArchive) void toggleSavedArchive(toArchive);
+            else setLocalArchive(toArchive.hash, true);
+            setToArchive(null);
+          }}>Archive strategy</PrimaryButton>
+        </div>
+      </Dialog>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Tabs
           items={[
-            { id: "mine", label: "My strategies", badge: groups.length },
-            { id: "templates", label: "Templates" },
-            { id: "community", label: "Community", badge: <span className="rounded-full bg-accent px-1.5 text-[9px] font-semibold text-accent-ink">Pro</span> },
+            { id: "mine", label: "My strategies", badge: savedStatus === "ready" ? totalStrategies : undefined },
+            { id: "templates", label: "Starter strategies" },
           ]}
           value={tab}
           onChange={(value) => setTab(value as typeof tab)}
@@ -260,12 +398,12 @@ export function StrategiesScreen({
           />
           <Select
             label="Status"
-            value={status}
+            value={savedStatus === "ready" ? status : "all"}
             onChange={(value) => setStatus(value as StatusFilter)}
-            options={[
+            options={savedStatus !== "ready" ? [{ value: "all", label: "All strategies" }] : [
               { value: "all", label: "All strategies" },
-              { value: "active", label: "Active" },
-              { value: "drafts", label: "Drafts" },
+              { value: "active", label: "Active runs" },
+              { value: "drafts", label: savedStatus === "ready" ? `Saved drafts (${savedDrafts.length})` : "Saved drafts" },
               { value: "archived", label: "Archived" },
             ]}
             className="w-[152px]"
@@ -290,42 +428,94 @@ export function StrategiesScreen({
               <HugeiconsIcon icon={ListViewIcon} size={15} />
             </button>
           </div>
-          <Link href="/lab">
-            <PrimaryButton>
+          <PrimaryButton className="min-h-11" onClick={() => router.push("/strategies/new")}>
               <HugeiconsIcon icon={PlusSignIcon} size={15} strokeWidth={2} />
               New strategy
-            </PrimaryButton>
-          </Link>
+          </PrimaryButton>
         </div>
       </div>
 
-      {tab !== "mine" ? (
-        <Card>
-          <EmptyState
-            title={tab === "templates" ? "Templates are not in this build" : "Community strategies are not in this build"}
-            body={
-              tab === "templates"
-                ? "A starter set of rule documents (trend, mean reversion, breakout) is planned. Until then, build a strategy in the Lab ticket and save it from there."
-                : "Sharing and browsing other traders' strategies needs accounts and a moderation path. This build is single-user and local."
-            }
-            action={
-              <Link href="/lab">
-                <PrimaryButton>
-                  <HugeiconsIcon icon={PlayIcon} size={14} />
-                  Open the Lab
-                </PrimaryButton>
-              </Link>
-            }
-          />
+      {tab === "mine" ? (
+        <Card padded={false}>
+          <div id="saved-strategies" tabIndex={-1}>
+            <CardHeader className="px-5 pt-5" title={savedStatus === "ready" ? `Saved strategies (${visibleSavedStrategies.length})` : "Saved strategies"} />
+          </div>
+          <p className="border-b border-line px-5 py-3 text-sm leading-5 text-muted">Guest drafts are linked to this browser for 30 days. Clearing its cookie removes access.</p>
+          <div className="divide-y divide-line/60">
+            {savedStatus === "loading" ? (
+              <div className="space-y-2 p-4" aria-label="Loading saved strategies" aria-busy="true">
+                <div className="h-10 rounded-input bg-surface-2 motion-safe:animate-pulse" />
+                <div className="h-10 rounded-input bg-surface-2 motion-safe:animate-pulse" />
+              </div>
+            ) : savedStatus === "error" ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 p-4" role="alert">
+                <p className="text-[12px] text-muted">{savedError}</p>
+                <GhostButton className="min-h-11" onClick={() => void refreshSavedStrategies()}>Retry</GhostButton>
+              </div>
+            ) : savedStrategies.length === 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+                <div>
+                  <p className="text-[12px] font-medium text-ink">No saved drafts yet</p>
+                  <p className="mt-1 text-[11px] text-muted">Configure indicators, rules and a specific pool in the visual builder.</p>
+                </div>
+                <GhostButton onClick={() => setTab("templates")}>Browse starters</GhostButton>
+              </div>
+            ) : visibleSavedStrategies.length === 0 ? (
+              <div className="p-4">
+                <p className="text-[12px] font-medium text-ink">No saved drafts match</p>
+                <p className="mt-1 text-[11px] text-muted">Try another search or status filter.</p>
+              </div>
+            ) : (
+              visibleSavedStrategies.map((saved) => {
+                const mutating = mutatingSavedIds.has(saved.id);
+                return (
+                <div key={saved.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3" aria-busy={mutating}>
+                  <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
+                    <p className="truncate text-[13px] font-medium text-ink">{saved.document.name}</p>
+                    <p className="tnum mt-1 break-words text-xs text-muted">{saved.document.baseTimeframe} · v{saved.document.version} · revision {saved.revision} · {saved.archived_at !== null ? "Archived" : saved.builder?.status === "ready" ? "Saved" : "Draft"}</p>
+                    {savedActionErrors[saved.id] ? <div role="alert" className="mt-1 text-sm text-neg">
+                      <p>{savedActionErrors[saved.id]}</p>
+                      <GhostButton className="min-h-11" disabled={mutatingSavedIds.size > 0} onClick={() => void refreshSavedStrategies()}>
+                        Refresh saved drafts
+                      </GhostButton>
+                    </div> : null}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      aria-disabled={mutating}
+                      className={`inline-flex min-h-11 items-center justify-center rounded-[9px] border border-line bg-surface px-3.5 text-[12.5px] text-muted hover:border-line-strong hover:text-ink focus-visible:outline-2 focus-visible:outline-accent ${mutating ? "pointer-events-none opacity-50" : ""}`}
+                      href={saved.builder ? `/strategies/new?edit=${encodeURIComponent(saved.id)}` : `/lab?strategy=${encodeURIComponent(saved.id)}`}
+                      tabIndex={mutating ? -1 : undefined}
+                    >
+                      {saved.builder ? "Open builder" : "Open in Lab"}
+                    </Link>
+                    {saved.builder && saved.archived_at === null ? <Link className="inline-flex min-h-11 items-center px-3 text-sm text-accent underline" href={`/lab?strategy=${encodeURIComponent(saved.id)}&pool=${encodeURIComponent(typeof saved.builder.pool_id === "string" ? saved.builder.pool_id : "")}`}>Research in Lab</Link> : null}
+                    <GhostButton disabled={mutating} onClick={() => void duplicate(saved)}>Duplicate</GhostButton>
+                    <GhostButton disabled={mutating} onClick={() => saved.archived_at === null ? setToArchive(saved) : void toggleSavedArchive(saved)}>{mutating ? "Saving…" : saved.archived_at === null ? "Archive" : "Restore"}</GhostButton>
+                  </div>
+                </div>
+                );
+              })
+            )}
+          </div>
         </Card>
-      ) : (
+      ) : null}
+
+      {tab !== "mine" ? (
+        <Card className="divide-y divide-line">
+          {STARTERS.map(item => <div className="flex flex-wrap items-center justify-between gap-3 py-4" key={item.id}>
+            <div><h2 className="font-semibold">{item.name}</h2><p className="mt-1 max-w-prose text-sm text-muted">{item.description}</p></div>
+            <Link href={`/strategies/new?starter=${item.id}`} className="inline-flex min-h-11 items-center rounded-input border border-line-strong px-4 text-accent hover:bg-surface-2">Use {item.name}</Link>
+          </div>)}
+        </Card>
+      ) : groups.length > 0 ? (
         <>
           <div className="grid gap-2.5 lg:grid-cols-2">
             <Card padded={false} className="grid grid-cols-2 divide-line sm:grid-cols-4 sm:divide-x">
-              <SummaryStat icon={Layers01Icon} label="Total strategies" value={String(groups.length)} />
-              <SummaryStat icon={CheckmarkCircle02Icon} label="Active" value={String(active.length)} />
-              <SummaryStat icon={FileChartLineIcon} label="Drafts" value="0" />
-              <SummaryStat icon={Archive02Icon} label="Archived" value={String(archivedGroups.length)} />
+              <SummaryStat icon={Layers01Icon} label="Strategies and drafts" value={savedStatus === "ready" ? String(totalStrategies) : "n/a"} />
+              <SummaryStat icon={CheckmarkCircle02Icon} label="Active run strategies" value={savedStatus === "ready" ? String(active.length) : "n/a"} />
+              <SummaryStat icon={FileChartLineIcon} label="Saved drafts" value={savedStatus === "ready" ? String(savedDrafts.length) : "n/a"} />
+              <SummaryStat icon={Archive02Icon} label="Archived records" value={savedStatus === "ready" ? String(totalArchived) : "n/a"} />
             </Card>
             <Card padded={false} className="grid grid-cols-2 divide-line sm:grid-cols-4 sm:divide-x">
               <SummaryStat
@@ -370,14 +560,14 @@ export function StrategiesScreen({
                           <span>{group.runs.length} run{group.runs.length === 1 ? "" : "s"}</span>
                         </p>
                       </div>
-                      {archived.has(group.hash) ? <Pill tone="neutral">Archived</Pill> : <Pill tone="accent">Active</Pill>}
+                      {savedStatus !== "ready" ? null : isArchived(group.hash) ? <Pill tone="neutral">Archived</Pill> : <Pill tone="accent">Active</Pill>}
                     </div>
                     <div className="flex items-end justify-between gap-2">
                       <div>
                         <p className={`tnum text-[20px] font-semibold leading-6 ${returnClass(run.totalReturn)}`}>
                           {formatPercent(run.totalReturn)}
                         </p>
-                        <p className="text-[10.5px] text-faint">latest run, {formatDate(run.createdAt)}</p>
+                        <p className="text-[10.5px] text-faint">latest run, <span className="tnum">{formatDate(run.createdAt)}</span></p>
                       </div>
                       <Sparkline
                         values={equitySeriesFor(run).map((point) => point.value)}
@@ -409,7 +599,7 @@ export function StrategiesScreen({
               })}
             </div>
           ) : (
-            <div className="grid gap-4 xl:grid-cols-[420px_minmax(0,1fr)]">
+            <div className="grid gap-4 xl:grid-cols-[340px_minmax(0,1fr)]">
               <Card padded={false} className="flex min-w-0 flex-col">
                 <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
                   <h2 className="text-[14px] font-medium text-ink">All strategies ({visible.length})</h2>
@@ -424,6 +614,7 @@ export function StrategiesScreen({
                       <li key={group.hash}>
                         <button
                           type="button"
+                          aria-pressed={isSelected}
                           onClick={() => setSelectedHash(group.hash)}
                           className={[
                             "flex w-full items-center gap-3 px-3 py-3 text-left transition-colors",
@@ -453,7 +644,7 @@ export function StrategiesScreen({
                             <span className={`tnum text-[12.5px] font-medium ${returnClass(run.totalReturn)}`}>
                               {formatPercent(run.totalReturn)}
                             </span>
-                            {archived.has(group.hash) ? (
+                            {savedStatus !== "ready" ? null : isArchived(group.hash) ? (
                               <Pill tone="neutral">Archived</Pill>
                             ) : (
                               <Pill tone="accent">Active</Pill>
@@ -468,10 +659,10 @@ export function StrategiesScreen({
                 {visible.length === 0 ? (
                   <div className="p-4">
                     <EmptyState
-                      title={status === "drafts" ? "No drafts" : "Nothing matches"}
+                      title={status === "drafts" ? "Saved drafts are listed above" : "Nothing matches"}
                       body={
                         status === "drafts"
-                          ? "A draft is a strategy saved without a completed run. Every stored strategy here has at least one run."
+                          ? "This panel shows completed run history. Open a saved draft in the Lab to edit or run it."
                           : "Clear the search or switch the status filter."
                       }
                     />
@@ -515,18 +706,14 @@ export function StrategiesScreen({
                           <span className="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-muted">
                             v{selected.version}
                           </span>
-                          <span>Updated {formatTimestamp(latest.createdAt)}</span>
+                          <span>Updated <span className="tnum">{formatTimestamp(latest.createdAt)}</span></span>
                         </div>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
                         <GhostButton
-                          onClick={() => {
-                            void navigator.clipboard.writeText(
-                              JSON.stringify(latest.strategy.raw, null, 2),
-                            );
-                            setToast("Strategy JSON copied");
-                          }}
+                          disabled={latest.strategy.raw === null}
+                          onClick={() => void copyWithFeedback(JSON.stringify(latest.strategy.raw, null, 2), "Strategy JSON copied", setToast)}
                         >
                           <HugeiconsIcon icon={Copy01Icon} size={14} />
                           Copy JSON
@@ -534,39 +721,31 @@ export function StrategiesScreen({
                         <GhostButton
                           onClick={() => {
                             const url = `${window.location.origin}/strategies?strategy=${selected.hash}`;
-                            void navigator.clipboard.writeText(url);
-                            setToast("Share link copied");
+                            void copyWithFeedback(url, "Share link copied", setToast);
                           }}
                         >
                           <HugeiconsIcon icon={Share01Icon} size={14} />
                           Share
                         </GhostButton>
-                        <GhostButton
-                          onClick={() => {
-                            const next = new Set(archived);
-                            if (next.has(selected.hash)) {
-                              next.delete(selected.hash);
-                              setToast("Strategy restored");
-                            } else {
-                              next.add(selected.hash);
-                              setToast("Strategy archived");
-                            }
-                            persistArchived(next);
-                          }}
-                        >
-                          <HugeiconsIcon icon={Archive02Icon} size={14} />
-                          {archived.has(selected.hash) ? "Restore" : "Archive"}
-                        </GhostButton>
+                        {savedStatus === "ready" && (savedHashes.has(selected.hash) ? (
+                          <GhostButton onClick={() => {
+                            setStatus("all");
+                            setQuery(selected.hash);
+                            document.getElementById("saved-strategies")?.focus();
+                          }}>Manage saved drafts</GhostButton>
+                        ) : (
+                          <GhostButton onClick={() => isArchived(selected.hash) ? setLocalArchive(selected.hash, false) : setToArchive(selected)}>
+                            <HugeiconsIcon icon={Archive02Icon} size={14} />
+                            {isArchived(selected.hash) ? "Restore in browser" : "Archive in browser"}
+                          </GhostButton>
+                        ))}
                         <Menu
                           label="More strategy actions"
                           items={[
                             {
                               label: "Copy strategy hash",
                               icon: Copy01Icon,
-                              onSelect: () => {
-                                void navigator.clipboard.writeText(selected.hash);
-                                setToast("Strategy hash copied");
-                              },
+                              onSelect: () => void copyWithFeedback(selected.hash, "Strategy hash copied", setToast),
                             },
                             {
                               label: "Open in the Lab",
@@ -574,14 +753,6 @@ export function StrategiesScreen({
                               onSelect: () => {
                                 router.push("/lab");
                               },
-                            },
-                            {
-                              label: "Delete strategy",
-                              icon: Delete02Icon,
-                              danger: true,
-                              disabled: true,
-                              hint: "Runs are stored evidence; deleting a strategy would orphan them.",
-                              onSelect: () => undefined,
                             },
                           ]}
                         />
@@ -648,7 +819,7 @@ export function StrategiesScreen({
                                         ? `${latest.leverage.toFixed(0)}×`
                                         : "not recorded",
                                   },
-                                  { label: "Account model", value: latest.assumptions.find((item) => item.label === "Account model")?.value ?? "Spot, simulated" },
+                                  { label: "Account model", value: latest.assumptions.find((item) => item.label === "Account model")?.value ?? "n/a" },
                                 ].map((row) => (
                                   <div key={row.label} className="flex items-center justify-between gap-3 py-1.5">
                                     <dt className="text-[11px] text-faint">{row.label}</dt>
@@ -664,14 +835,14 @@ export function StrategiesScreen({
                                 <RuleGroup
                                   tone="entry"
                                   title="Entry"
-                                  rules={latest.strategy.entry.length === 0 ? [{ label: "Entry", detail: "No condition stored" }] : latest.strategy.entry}
+                                  rules={latest.strategy.entry}
                                 />
                                 <RuleGroup
                                   tone="exit"
                                   title="Exit (TP / SL)"
                                   rules={[
                                     ...latest.strategy.stops.map((stop) => ({ label: stop.label, detail: stop.value })),
-                                    ...(latest.strategy.exit.length === 0 ? [] : [{ label: "Rule exit", detail: latest.strategy.exit[0]?.detail ?? "" }]),
+                                    ...latest.strategy.exit,
                                   ]}
                                 />
                               </div>
@@ -701,15 +872,15 @@ export function StrategiesScreen({
                               <div className="min-w-0 flex-1">
                                 <Histogram buckets={buckets} height={118} formatCount={(value) => String(value)} />
                               </div>
-                              <Donut
+                              {latest.winRate === null ? <span className="text-sm text-muted">Win rate n/a</span> : <Donut
                                 segments={[
-                                  { value: latest.winRate ?? 0, colour: "#a9ef4a", label: "Wins" },
-                                  { value: 1 - (latest.winRate ?? 0), colour: "#16301f", label: "Losses" },
+                                  { value: latest.winRate, colour: "var(--accent)", label: "Wins" },
+                                  { value: 1 - latest.winRate, colour: "var(--surface-3)", label: "Other trades" },
                                 ]}
-                                label={latest.winRate === null ? "n/a" : `${(latest.winRate * 100).toFixed(1)}%`}
-                                caption="Win rate"
+                                label={`${(latest.winRate * 100).toFixed(1)}%`}
+                                caption="Latest win rate"
                                 size={92}
-                              />
+                              />}
                             </div>
                           </div>
 
@@ -864,8 +1035,9 @@ export function StrategiesScreen({
                             </tbody>
                           </table>
                           <p className="mt-2 text-[10.5px] leading-4 text-faint">
-                            Out of sample is the last {latest.splits.find((split) => split.name === "outOfSample")?.trades ?? 0} trades
-                            of the window. A segment with fewer than 30 trades is low confidence.
+                            {latest.splits.some(split => split.name === "outOfSample")
+                              ? "Out of sample covers the final time segment."
+                              : "No out-of-sample segment was recorded."} A segment with fewer than 30 trades is low confidence.
                           </p>
                         </div>
                         <div className="rounded-[12px] border border-line bg-surface-2 p-3">
@@ -874,7 +1046,7 @@ export function StrategiesScreen({
                             <Histogram buckets={buckets} height={150} formatCount={(value) => String(value)} />
                           </div>
                           <p className="mt-2 text-[10.5px] leading-4 text-faint">
-                            Buckets are trade return on notional, across {latest.trades} trades.
+                            Return on notional for {buckets.reduce((count, bucket) => count + bucket.value, 0)} of {selected.totalTrades} trades across these runs.
                           </p>
                         </div>
                       </div>
@@ -905,7 +1077,7 @@ export function StrategiesScreen({
             </div>
           )}
         </>
-      )}
+      ) : null}
 
       <Toast message={toast} onClose={() => setToast(null)} />
     </div>

@@ -231,7 +231,7 @@ export function AreaChart({
               className="pointer-events-none absolute top-1 z-10 -translate-x-1/2 rounded-lg border border-line bg-[#06130e] px-2.5 py-1.5 text-[11px] shadow-xl shadow-black/50"
               style={{ left: `${hover.left}%` }}
             >
-              <p className="whitespace-nowrap text-[10px] text-faint">{formatTime(hovered.ts)}</p>
+              <p className="tnum whitespace-nowrap text-[10px] text-faint">{formatTime(hovered.ts)}</p>
               <p className="tnum whitespace-nowrap text-[12px] text-ink">{formatValue(hovered.value)}</p>
             </div>
           ) : null}

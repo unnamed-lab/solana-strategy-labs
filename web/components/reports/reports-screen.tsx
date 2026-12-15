@@ -44,6 +44,7 @@ import {
 } from "@/components/ui/kit";
 import { Dialog } from "@/components/ui/overlay";
 import { ReplayLink } from "@/components/replay/replay-link";
+import { AnchorPanel } from "@/components/reports/anchor-panel";
 import { TokenPair } from "@/components/ui/token-icon";
 import {
   formatDate,
@@ -103,7 +104,7 @@ function csvFor(runs: readonly RunView[]): string {
     "ending_equity",
     "out_of_sample_return",
     "liquidations",
-    "net_funding_usd",
+    "financing_usd",
     "status",
     "created_at",
     "result_hash",
@@ -127,7 +128,7 @@ function csvFor(runs: readonly RunView[]): string {
       run.endingEquity.toFixed(2),
       run.outOfSampleReturn === null ? "" : run.outOfSampleReturn.toFixed(6),
       String(run.liquidations),
-      run.netFunding.toFixed(2),
+      run.financing?.toFixed(2) ?? "",
       run.status,
       String(run.createdAt),
       run.resultHash,
@@ -224,23 +225,28 @@ export function ReportsScreen({
     return runs.filter((run) => newest - run.createdAt <= window);
   }, [runs, range]);
 
-  const stats = useMemo(() => aggregate(filtered), [filtered]);
+  const selected = filtered.find(run => run.id === selectedId) ?? filtered[0] ?? null;
+  const scope = useMemo(() => tab === "performance" && selected ? [selected] : filtered, [tab, selected, filtered]);
+  const stats = useMemo(() => aggregate(scope), [scope]);
   const groups = useMemo(() => groupStrategies(filtered), [filtered]);
-  const buckets = useMemo(() => tradeReturnBuckets(filtered), [filtered]);
+  const buckets = useMemo(() => tradeReturnBuckets(scope), [scope]);
 
-  const selected = filtered.find((run) => run.id === selectedId) ?? filtered[0] ?? null;
   const curve = selected ?? null;
 
-  const wins = stats.winRate === null ? null : Math.round(stats.totalTrades * stats.winRate);
-  const losses = wins === null ? null : stats.totalTrades - wins;
+  const wins = selected?.wins ?? null;
+  const losses = selected?.losses ?? null;
 
-  const worstDrawdown = filtered.reduce<RunView | null>(
+  const worstDrawdown = scope.reduce<RunView | null>(
     (worst, run) => (worst === null || run.maxDrawdown > worst.maxDrawdown ? run : worst),
     null,
   );
 
   const outOfSample = selected?.outOfSampleReturn ?? null;
   const trainReturn = selected?.splits.find((split) => split.name === "train")?.totalReturn ?? null;
+  function selectRun(id: string): void {
+    setSelectedId(id);
+    window.history.replaceState(null, "", `/reports?run=${encodeURIComponent(id)}`);
+  }
 
   function download() {
     const csv = csvFor(filtered);
@@ -270,11 +276,18 @@ export function ReportsScreen({
     );
   }
 
+  if (initialRunId && !runs.some(run => run.id === initialRunId)) return <div className="space-y-5">
+    <PageHeader title="Reports" subtitle="This report is unavailable in the current session." />
+    <section className="workflow-panel space-y-3"><h2 className="text-lg font-semibold">Run unavailable</h2><p className="text-muted">Check the link or open the browser that owns the simulation.</p><Link href="/runs" className="inline-flex min-h-11 items-center text-accent">Open run history</Link></section>
+  </div>;
+  if (runs.length === 0) return <div className="space-y-5"><PageHeader title="Reports" subtitle="Inspect performance, trading costs and risk for each simulation." />
+    <section className="workflow-panel space-y-3"><h2 className="text-xl font-semibold">No reports yet</h2><p className="max-w-prose text-sm text-muted">Complete a backtest to see its equity curve, drawdown and individual trades here.</p>
+      <Link href="/lab" className="inline-flex min-h-11 items-center rounded-input bg-accent px-4 font-medium text-accent-ink hover:brightness-110">Set up a backtest</Link></section></div>;
   return (
     <div className="space-y-4">
       <PageHeader
         title="Reports"
-        subtitle="In-depth performance analysis, comparisons and research reports"
+        subtitle={mode === "fixtures" ? "Synthetic demonstrations. These are not market results." : "Inspect a completed simulation or compare runs over the selected period."}
       />
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_310px]">
@@ -309,12 +322,16 @@ export function ReportsScreen({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 3xl:grid-cols-7">
+          {selected && tab === "performance" ? <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="min-w-0 text-lg font-semibold">{selected.strategyName} · {selected.poolLabel} · {selected.timeframe}</h2>
+            <Link href={`/runs/${encodeURIComponent(selected.id)}/research`} className="inline-flex min-h-11 items-center text-accent hover:underline">Inspect trades & risk events</Link>
+          </div> : null}
+          {tab === "performance" ? <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 3xl:grid-cols-7">
             <StatCard
               icon={TrendingUpIcon}
-              label="Total return (avg)"
-              value={stats.average === null ? "n/a" : formatPercent(stats.average)}
-              tone="pos"
+              label="Total return"
+              value={selected ? formatPercent(selected.totalReturn) : "Unavailable"}
+              tone={selected && selected.totalReturn < 0 ? "neg" : "pos"}
             />
             <StatCard
               icon={Coins01Icon}
@@ -329,8 +346,8 @@ export function ReportsScreen({
             />
             <StatCard
               icon={Shield01Icon}
-              label="Profit factor (avg)"
-              value={formatRatio(stats.profitFactor)}
+              label="Profit factor"
+              value={selected?.profitFactor == null ? "Unavailable" : formatRatio(selected.profitFactor)}
             />
             <StatCard
               icon={Target01Icon}
@@ -340,12 +357,14 @@ export function ReportsScreen({
             <StatCard icon={Layers01Icon} label="Trades" value={String(stats.totalTrades)} />
             <StatCard
               icon={ZapIcon}
-              label="Net funding"
-              value={formatUsd(stats.netFunding)}
-              tone={stats.netFunding < 0 ? "neg" : "pos"}
+              label="Fees paid"
+              value={selected ? formatUsd(selected.fees) : "Unavailable"}
             />
-          </div>
-
+          </div> : null}
+          {tab === "performance" ? <details className="text-sm leading-6 text-muted"><summary>How to read these metrics</summary>
+            <p className="max-w-prose">Total return compares final equity with starting capital. Drawdown is the largest fall from a peak. Profit factor divides gross profits by gross losses and is unavailable without losses. Win rate needs closed trades.</p>
+            <p className="max-w-prose">Fees are charged on fills. Slippage is the difference between a reference price and the modelled fill. Each trade in the ledger shows its net outcome.</p>
+          </details> : null}
           {filtered.length === 0 ? (
             <Card>
               <EmptyState
@@ -358,7 +377,7 @@ export function ReportsScreen({
 
           {filtered.length > 0 && tab === "performance" ? (
             <>
-              <div className="grid gap-3 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+              <div className="grid min-w-0 gap-3 3xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
                 <Card>
                   <CardHeader
                     title={
@@ -374,14 +393,14 @@ export function ReportsScreen({
                       <Select
                         label="Run"
                         value={curve?.id ?? ""}
-                        onChange={(value) => setSelectedId(value)}
+                        onChange={selectRun}
                         options={filtered.map((run) => ({ value: run.id, label: `#${run.code}` }))}
                         className="w-[104px]"
                       />
                     }
                   />
                   <div className="mt-3">
-                    {curve === null ? (
+                    {curve === null || !curve.equity.length ? (
                       <EmptyState title="No run to plot" body="Run a backtest to see an equity curve." />
                     ) : (
                       <AreaChart
@@ -389,7 +408,7 @@ export function ReportsScreen({
                         compare={flatSeries(equitySeriesFor(curve), curve.initialEquity)}
                         compareLabel="Starting equity"
                         seriesLabel="Equity"
-                        height={214}
+                        height={272}
                         formatValue={formatUsd}
                         formatTick={(value) => `${(value / 1000).toFixed(1)}K`}
                         formatTime={shortDay}
@@ -411,21 +430,12 @@ export function ReportsScreen({
                         </span>
                       </>
                     }
-                    hint={`${stats.totalTrades} trades`}
+                    hint={`${buckets.reduce((total, bucket) => total + bucket.value, 0)} of ${stats.totalTrades} trades`}
                   />
                   <div className="mt-4 flex items-center gap-3">
                     <div className="min-w-0 flex-1">
                       <Histogram buckets={buckets} height={168} formatCount={(value) => String(value)} />
                     </div>
-                    <Donut
-                      segments={[
-                        { value: stats.winRate ?? 0, colour: "#a9ef4a", label: "Wins" },
-                        { value: 1 - (stats.winRate ?? 0), colour: "#22452f", label: "Losses" },
-                      ]}
-                      label={stats.winRate === null ? "n/a" : `${(stats.winRate * 100).toFixed(1)}%`}
-                      caption="Winning trades"
-                      size={116}
-                    />
                   </div>
                 </Card>
               </div>
@@ -482,27 +492,20 @@ export function ReportsScreen({
                     {[
                       { label: "Max drawdown", value: formatPercent(-Math.abs(worstDrawdown?.maxDrawdown ?? 0)), tone: "neg" },
                       {
-                        label: "Avg. trade return",
+                        label: "Expected payoff per trade",
                         value:
                           selected === null || selected.expectedPayoff === null || selected.initialEquity === 0
                             ? "n/a"
-                            : formatPercent(selected.expectedPayoff / selected.initialEquity),
+                            : formatUsd(selected.expectedPayoff),
                         tone: "ink",
                       },
                       { label: "Liquidations", value: String(stats.liquidations), tone: stats.liquidations > 0 ? "neg" : "ink" },
-                      { label: "Net funding", value: formatUsd(stats.netFunding), tone: stats.netFunding < 0 ? "neg" : "pos" },
+                      { label: "Borrow interest", value: selected?.financing == null ? "Unavailable" : formatUsd(selected.financing), tone: "ink" },
+                      { label: "Slippage", value: selected ? formatUsd(selected.slippage) : "Unavailable", tone: "ink" },
                       {
                         label: "Time in market",
                         value:
-                          selected === null || selected.bars === 0
-                            ? "n/a"
-                            : formatPercent(
-                                selected.splits.reduce((total, split) => total + split.trades, 0) === 0
-                                  ? 0
-                                  : Math.min(1, (selected.trades * 12) / Math.max(1, selected.bars)),
-                                1,
-                                false,
-                              ),
+                          selected?.timeInMarket == null ? "Unavailable" : formatPercent(selected.timeInMarket, 1, false),
                         tone: "ink",
                       },
                       { label: "Anchored runs", value: `${stats.anchored} of ${stats.total}`, tone: "ink" },
@@ -535,21 +538,22 @@ export function ReportsScreen({
                       </>
                     }
                   />
-                  <div className="mt-3 flex items-center gap-4">
-                    <Donut
+                  <div className="mt-3 flex flex-wrap items-center gap-4">
+                    {stats.totalTrades && wins !== null && losses !== null ? <Donut
                       segments={[
-                        { value: wins ?? 0, colour: "#a9ef4a", label: "Wins" },
-                        { value: losses ?? 0, colour: "#ff6172", label: "Losses" },
+                        { value: wins, colour: "var(--accent)", label: "Wins" },
+                        { value: losses, colour: "var(--neg)", label: "Losses" },
+                        { value: stats.totalTrades - wins - losses, colour: "var(--muted)", label: "Break-even" },
                       ]}
                       label={String(stats.totalTrades)}
                       caption="Trades"
                       size={124}
-                    />
-                    <ul className="min-w-0 flex-1 space-y-2">
+                    /> : <p className="text-muted">No recorded outcomes</p>}
+                    <ul className="min-w-0 flex-[1_1_10rem] space-y-2">
                       <li className="flex items-center justify-between gap-2 text-[11.5px]">
                         <span className="flex items-center gap-1.5 text-muted">
                           <span aria-hidden className="h-2 w-2 rounded-sm bg-accent" />
-                          Wins ({wins ?? 0})
+                          Wins ({wins ?? "Unavailable"})
                         </span>
                         <span className="tnum text-ink">
                           {wins === null ? "n/a" : formatPercent(wins / Math.max(1, stats.totalTrades), 1, false)}
@@ -558,7 +562,7 @@ export function ReportsScreen({
                       <li className="flex items-center justify-between gap-2 text-[11.5px]">
                         <span className="flex items-center gap-1.5 text-muted">
                           <span aria-hidden className="h-2 w-2 rounded-sm bg-neg" />
-                          Losses ({losses ?? 0})
+                          Losses ({losses ?? "Unavailable"})
                         </span>
                         <span className="tnum text-ink">
                           {losses === null ? "n/a" : formatPercent(losses / Math.max(1, stats.totalTrades), 1, false)}
@@ -623,14 +627,14 @@ export function ReportsScreen({
                       {filtered.map((run, index) => (
                         <tr
                           key={run.id}
-                          onClick={() => setSelectedId(run.id)}
+                          onClick={() => selectRun(run.id)}
                           className={[
                             "cursor-pointer border-b border-line/60 transition-colors last:border-0",
                             run.id === selected?.id ? "bg-accent-soft" : "hover:bg-surface-2",
                           ].join(" ")}
                         >
                           <td className="tnum px-3 py-2 text-faint">{index + 1}</td>
-                          <td className="tnum px-2 py-2 text-muted">#{run.code}</td>
+                          <td className="tnum px-2 py-2 text-muted"><button type="button" className="min-h-11 text-accent hover:underline" aria-pressed={run.id === selected?.id} aria-label={`Select report ${run.code}`} onClick={event => { event.stopPropagation(); selectRun(run.id); }}>#{run.code}</button></td>
                           <td className="max-w-[190px] truncate px-2 py-2 text-ink">{run.strategyName}</td>
                           <td className="px-2 py-2 text-muted">
                             <span className="flex items-center gap-1.5">
@@ -842,7 +846,7 @@ export function ReportsScreen({
                     {[
                       { label: "Fees paid", value: formatUsd(filtered.reduce((total, run) => total + run.fees, 0)) },
                       { label: "Slippage paid", value: formatUsd(filtered.reduce((total, run) => total + run.slippage, 0)) },
-                      { label: "Net funding", value: formatUsd(stats.netFunding) },
+                      { label: "Trading fees", value: formatUsd(filtered.reduce((sum, run) => sum + run.fees, 0)) },
                       { label: "Liquidations", value: String(stats.liquidations) },
                     ].map((row) => (
                       <div key={row.label} className="flex items-center justify-between gap-3 py-2">
@@ -862,7 +866,7 @@ export function ReportsScreen({
                         </span>
                         <span className="flex shrink-0 items-center gap-2">
                           <span className="tnum text-muted">
-                            train {formatPercent(run.splits.find((split) => split.name === "train")?.totalReturn ?? 0)}
+                            train {run.splits.some(split => split.name === "train") ? formatPercent(run.splits.find(split => split.name === "train")!.totalReturn) : "Unavailable"}
                           </span>
                           <span
                             className={`tnum ${
@@ -934,8 +938,7 @@ export function ReportsScreen({
                 <div className="min-w-0">
                   <h2 className="text-[13.5px] font-medium text-ink">Report: Performance overview</h2>
                   <p className="mt-1 text-[11px] leading-4 text-muted">
-                    Performance summary for {filtered.length} run{filtered.length === 1 ? "" : "s"} in the
-                    selected period, with costs and the holdout shown next to training.
+                    {tab === "performance" ? `Selected simulation: ${selected?.code}.` : `${filtered.length} stored runs in this period.`} Data by <a href="https://www.coingecko.com/" className="text-accent underline">CoinGecko</a>.
                   </p>
                 </div>
               </div>
@@ -951,27 +954,14 @@ export function ReportsScreen({
               <div className="mt-2 divide-y divide-line/70">
                 <button
                   type="button"
-                  disabled
-                  title="Scheduled delivery needs the worker and a mail service"
-                  className="flex w-full items-center justify-between gap-2 py-2.5 text-left text-[11.5px] text-faint"
-                >
-                  <span className="flex items-center gap-2">
-                    <HugeiconsIcon icon={Calendar03Icon} size={14} />
-                    Schedule report
-                  </span>
-                  <span className="text-[10px]">Not in this build</span>
-                </button>
-                <button
-                  type="button"
                   onClick={() => {
-                    void navigator.clipboard.writeText(window.location.href);
-                    setToast("Report link copied");
+                    void navigator.clipboard.writeText(`${window.location.origin}/reports?run=${encodeURIComponent(selected?.id ?? "")}`).then(() => setToast("Report link copied"), () => setToast("Copy unavailable. Use the address bar instead."));
                   }}
                   className="flex w-full items-center justify-between gap-2 py-2.5 text-left text-[11.5px] text-muted hover:text-ink"
                 >
                   <span className="flex items-center gap-2">
                     <HugeiconsIcon icon={Link01Icon} size={14} />
-                    Share report
+                    Copy report link
                   </span>
                   <span aria-hidden>›</span>
                 </button>
@@ -982,7 +972,7 @@ export function ReportsScreen({
                 >
                   <span className="flex items-center gap-2">
                     <HugeiconsIcon icon={Layers01Icon} size={14} />
-                    Report templates
+                    Export options
                   </span>
                   <span aria-hidden>›</span>
                 </button>
@@ -1036,7 +1026,7 @@ export function ReportsScreen({
                         icon={Alert02Icon}
                         tone="warn"
                         title="Dead pools in the universe"
-                        body={`${selected.universeCounts?.dead ?? 0} of ${selected.universeCounts?.pools ?? 0} pools in this universe stopped trading. They stay in the test, because removing them would flatter the result.`}
+                        body={`${selected.universeCounts?.dead ?? 0} of ${selected.universeCounts?.pools ?? 0} indexed pools have inactive history. Inactivity alone does not confirm pool termination.`}
                       />
                     ) : null}
                   </>
@@ -1048,10 +1038,12 @@ export function ReportsScreen({
               <Card>
                 <p className="text-[10.5px] text-faint">Selected run</p>
                 <p className="tnum mt-0.5 text-[12px] text-ink">#{selected.code}</p>
+                <p className="mt-2 text-sm text-muted">{selected.methodology}</p>
+                <Link className="inline-flex min-h-11 items-center text-sm text-accent underline" href={`/runs/${encodeURIComponent(selected.id)}/research`}>Inspect cash and inventory</Link>
                 <p className="mt-1 break-all text-[10px] text-faint">
                   result {shortHash(selected.resultHash, 20)}
                 </p>
-                <p className="text-[10px] text-faint">created {formatDate(selected.createdAt)}</p>
+                <p className="text-[10px] text-faint">created <span className="tnum">{formatDate(selected.createdAt)}</span></p>
                 <div className="mt-3"><ReplayLink runId={selected.id} /></div>
                 <div className="mt-2 flex items-center gap-2">
                   {selected.anchored ? (
@@ -1066,6 +1058,7 @@ export function ReportsScreen({
                     Open in Runs
                   </Link>
                 </div>
+                <AnchorPanel runId={selected.id} anchored={selected.anchored} anchorSignature={selected.anchorSignature} />
               </Card>
             ) : null}
           </div>

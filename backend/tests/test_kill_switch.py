@@ -96,7 +96,7 @@ def test_the_kill_sets_the_terminal_state_and_logs_one_event() -> None:
     # then
     assert result.risk_state is RiskState.KILLED
     assert len(kill_events) == 1
-    assert kill_events[0].action == "flattenedPositions"
+    assert kill_events[0].action == "requestedFlatten"
     assert kill_events[0].state_after == RiskState.KILLED.value
 
 

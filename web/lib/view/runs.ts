@@ -113,10 +113,16 @@ export interface RunView {
   winRate: number | null;
   profitFactor: number | null;
   endingEquity: number;
+  methodology?: string;
   initialEquity: number;
   expectedPayoff: number | null;
   liquidations: number;
   netFunding: number;
+  timeInMarket?: number;
+  wins?: number;
+  losses?: number;
+  financing?: number;
+  historyWindow?: { start: number; end: number };
   fees: number;
   slippage: number;
   status: "succeeded" | "failed" | "running" | "queued";
@@ -134,6 +140,8 @@ export interface RunView {
   splits: SplitView[];
   equity: { ts: number; value: number }[];
   tradesPreview: TradeView[];
+  /** Return fraction for every trade, including those beyond the preview. */
+  tradeReturns: number[];
   funding: FundingView[];
   liquidationEvents: LiquidationView[];
   riskEvents: RiskEventView[];
@@ -450,10 +458,21 @@ export function buildRunView({
     winRate: metrics.win_rate,
     profitFactor: metrics.profit_factor,
     endingEquity: metrics.final_equity_usd,
+    methodology: manifest.validation.execution_model && result.terminal
+      ? `Engine ${manifest.engine_version} · Prior interval capacity. Last-close marks include ${result.open_positions?.length ?? 0} open positions. ${result.terminal.reduce((n, end) => n + end.unfilled_exits, 0)} unexecutable exits.`
+      : `Engine ${manifest.engine_version} · Legacy fills and terminal assumptions. Rerun the saved strategy to compare.`,
     initialEquity: result.initial_equity_usd,
     expectedPayoff: metrics.expected_payoff_usd,
     liquidations: metrics.liquidation_count ?? (result.liquidations ?? []).length,
     netFunding: fundingTotal,
+    timeInMarket: metrics.time_in_market,
+    wins: metrics.winning_trades,
+    losses: metrics.losing_trades,
+    financing: metrics.financing_usd,
+    historyWindow: Object.values(manifest.validation.datasets ?? {}).length === 1 ? {
+      start: Object.values(manifest.validation.datasets!)[0]!.requested_start,
+      end: Object.values(manifest.validation.datasets!)[0]!.requested_end,
+    } : undefined,
     fees: metrics.fees_usd,
     slippage: metrics.slippage_usd,
     status:
@@ -494,6 +513,9 @@ export function buildRunView({
       value: point.equity_usd,
     })),
     tradesPreview: result.trades.slice(0, 120).map(toTradeView),
+    tradeReturns: result.trades.map((trade) =>
+      trade.entry_notional_usd === 0 ? 0 : trade.pnl_usd / trade.entry_notional_usd,
+    ),
     funding: (result.funding_accruals ?? []).map((accrual) => ({
       ts: accrual.ts,
       rate: accrual.rate,
@@ -597,9 +619,9 @@ export function tradeReturnBuckets(
 ): { label: string; value: number }[] {
   const counts = RETURN_BUCKETS.map((bucket) => ({ label: bucket.label, value: 0 }));
   for (const run of runs) {
-    for (const trade of run.tradesPreview) {
+    for (const returnFraction of run.tradeReturns) {
       const index = RETURN_BUCKETS.findIndex(
-        (bucket) => trade.returnFraction >= bucket.min && trade.returnFraction < bucket.max,
+        (bucket) => returnFraction >= bucket.min && returnFraction < bucket.max,
       );
       const bucket = counts[index === -1 ? counts.length - 1 : index];
       if (bucket) bucket.value += 1;

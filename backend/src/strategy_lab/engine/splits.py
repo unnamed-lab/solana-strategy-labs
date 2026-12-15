@@ -25,8 +25,9 @@ from strategy_lab.engine.loop import BacktestResult
 from strategy_lab.engine.metrics import LOW_CONFIDENCE_TRADES, max_drawdown
 from strategy_lab.engine.types import EquityPoint, ExitReason, Trade
 
-__all__ = ["SegmentReport", "SplitConfig", "split_report"]
+__all__ = ["SPLIT_REPORT_VERSION", "SegmentReport", "SplitConfig", "split_report"]
 
+SPLIT_REPORT_VERSION = 3
 _SEGMENT_NAMES = ("train", "validation", "outOfSample")
 
 
@@ -131,9 +132,17 @@ def _segment(
     trades: list[Trade],
     initial_equity_usd: float,
     entry_signals: int,
+    include_opening: bool = True,
 ) -> SegmentReport:
     points = equity[first_index : last_index + 1]
     start_equity = equity[first_index - 1].equity_usd if first_index > 0 else initial_equity_usd
+    if include_opening:
+        opening = EquityPoint(
+            ts=points[0].ts, cash_usd=start_equity, position_usd=0.0, equity_usd=start_equity
+        )
+        drawdown_points: tuple[EquityPoint, ...] = (opening, *points)
+    else:
+        drawdown_points = points
     final_equity = points[-1].equity_usd
     wins = [trade for trade in trades if trade.pnl_usd > 0]
     return SegmentReport(
@@ -146,7 +155,7 @@ def _segment(
         initial_equity_usd=start_equity,
         final_equity_usd=final_equity,
         total_return=(final_equity - start_equity) / start_equity if start_equity > 0 else 0.0,
-        max_drawdown_fraction=max_drawdown(points).fraction,
+        max_drawdown_fraction=max_drawdown(drawdown_points).fraction,
         trade_count=len(trades),
         win_rate=len(wins) / len(trades) if trades else None,
         profit_factor=_profit_factor(trades),
@@ -159,19 +168,31 @@ def _segment(
     )
 
 
-def split_report(result: BacktestResult, config: SplitConfig | None = None) -> dict[str, Any]:
-    """Every segment, plus the holdout entry count, as a JSON document."""
+def split_report(
+    result: BacktestResult,
+    config: SplitConfig | None = None,
+    *,
+    version: int = SPLIT_REPORT_VERSION,
+) -> dict[str, Any]:
+    """Every segment, plus the holdout entry count, as a JSON document.
+
+    Version 3 measures each segment's drawdown from its opening equity (the
+    previous close, or the initial equity for train). Version 2 starts at the
+    segment's first close, and is kept so stored version 2 reports reproduce.
+    """
+    if version not in (1, 2, SPLIT_REPORT_VERSION):
+        raise ValueError(f"Unsupported split report version {version}")
+    include_opening = version >= 3
     split = config or SplitConfig()
     cuts = split.cuts(len(result.equity))
     segments = []
     holdout = 0
     for name, (first_index, last_index) in zip(_SEGMENT_NAMES, cuts, strict=True):
-        segment_trades = [
-            trade for trade in result.trades if first_index <= trade.exit_index <= last_index
-        ]
-        signals = sum(
-            1 for decision in result.decisions if first_index <= decision.index <= last_index
-        )
+        start_ts = result.equity[first_index].ts
+        end_ts = result.equity[last_index].ts
+        # Pool-local indices cannot identify positions in the merged portfolio timeline.
+        segment_trades = [trade for trade in result.trades if start_ts <= trade.exit_ts <= end_ts]
+        signals = sum(1 for decision in result.decisions if start_ts <= decision.ts <= end_ts)
         if name == "outOfSample":
             holdout = signals
         segments.append(
@@ -183,8 +204,15 @@ def split_report(result: BacktestResult, config: SplitConfig | None = None) -> d
                 trades=segment_trades,
                 initial_equity_usd=result.initial_equity_usd,
                 entry_signals=signals,
+                include_opening=include_opening,
             ).document()
         )
+    # Closed round trips are attributed at exit. Unclosed legs are attributed
+    # at the window mark, with no synthetic trade or hypothetical exit fee.
+    for position in result.open_positions:
+        segments[-1]["fees_usd"] += position.entry_fees_usd
+        segments[-1]["slippage_usd"] += position.entry_slippage_usd
+        segments[-1]["financing_usd"] += position.financing_usd
     return {
         "config": split.document(),
         "segments": segments,

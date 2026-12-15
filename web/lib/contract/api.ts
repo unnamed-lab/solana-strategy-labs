@@ -58,6 +58,9 @@ export const SplitRequestSchema = z
   );
 export type SplitRequest = z.infer<typeof SplitRequestSchema>;
 
+// A compounded baseline can appear in stored evidence, never as a request override.
+const CostInputSchema = CostModelDocumentSchema.omit({ cpmm_impact_multiplier: true });
+
 export const CreateRunRequestSchema = z
   .strictObject({
     strategy: StrategySchema,
@@ -69,7 +72,7 @@ export const CreateRunRequestSchema = z
     pool_ids: z.array(z.string().min(1)).min(1).optional(),
     initial_equity_usd: PositiveNum.default(10_000),
     risk: RiskConfigDocumentSchema.optional(),
-    costs: CostModelDocumentSchema.optional(),
+    costs: CostInputSchema.optional(),
     split: SplitRequestSchema.optional(),
     label: z.string().max(120).optional(),
     dataset: DatasetWindowSchema.optional(),
@@ -163,7 +166,7 @@ export const PaperCreateRequestSchema = z.strictObject({
   pool_ids: z.array(z.string().min(1)).min(1).max(10).optional(),
   initial_equity_usd: PositiveNum.default(10_000),
   risk: RiskConfigDocumentSchema.optional(),
-  costs: CostModelDocumentSchema.optional(),
+  costs: CostInputSchema.optional(),
 });
 export type PaperCreateRequest = z.infer<typeof PaperCreateRequestSchema>;
 
@@ -223,6 +226,16 @@ export const SessionResponseSchema = z.strictObject({
   expires_at: EpochSecondsSchema.nullable(),
 });
 export type SessionResponse = z.infer<typeof SessionResponseSchema>;
+
+export const AccessSchema = z.strictObject({
+  tier: z.enum(["guest", "free", "judge"]),
+  address: z.string().min(32).max(44).nullable(),
+  daily: z.number().int().nonnegative(),
+  used: z.number().int().nonnegative(),
+  max_candles: z.number().int().positive(),
+  sample: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).nullable(),
+});
+export type Access = z.infer<typeof AccessSchema>;
 
 export const AnchorPrepareRequestSchema = z.strictObject({
   run_id: z.string().min(1),

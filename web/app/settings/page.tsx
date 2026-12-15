@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { SettingsScreen } from "@/components/settings/settings-screen";
-import { getRiskPresets } from "@/lib/api/client";
+import { ApiClientError, apiMode, getRiskPresets } from "@/lib/api/client";
 import { groupStrategies, loadRuns, loadUniverse } from "@/lib/view/load";
 
 export const metadata: Metadata = {
@@ -11,6 +11,15 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
+  try {
+    return await loadSettings();
+  } catch (error) {
+    if (!(error instanceof ApiClientError)) throw error;
+    return <SettingsScreen mode={apiMode()} counts={null} presets={[]} engineVersion={null} firstRunAt={null} timeframe={null} />;
+  }
+}
+
+async function loadSettings() {
   const [{ runs, mode }, { universe, series }, presetsDocument] = await Promise.all([
     loadRuns(),
     loadUniverse(),
@@ -44,12 +53,6 @@ export default async function SettingsPage() {
       timeframe={runs[0]?.timeframe ?? null}
       firstRunAt={firstRun}
       presets={presetsDocument.presets}
-      env={{
-        coingecko: Boolean(process.env.COINGECKO_API_KEY),
-        rpc: Boolean(process.env.SOLANA_RPC_URL),
-        network: process.env.SOLANA_NETWORK ?? null,
-        siws: Boolean(process.env.SIWS_DOMAIN),
-      }}
     />
   );
 }

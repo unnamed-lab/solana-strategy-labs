@@ -12,6 +12,7 @@ import gzip
 import hashlib
 import json
 import math
+import os
 import re
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -22,7 +23,7 @@ from pathlib import Path
 import httpx
 import structlog
 
-from strategy_lab.config import DEMO_BASE_URL, DEMO_HOST, PRO_HOST, Settings
+from strategy_lab.config import DEMO_BASE_URL, DEMO_HOST, PRO_BASE_URL, PRO_HOST, Settings
 from strategy_lab.ingest.cache import CandleCache
 from strategy_lab.ingest.ledger import ApiLedger, BudgetGuard
 from strategy_lab.ingest.limiter import RetryPolicy, TokenBucket, parse_retry_after
@@ -37,6 +38,15 @@ from strategy_lab.ingest.pools import (
     parse_pool_page,
 )
 from strategy_lab.ingest.provenance import record_candle_provenance
+from strategy_lab.ingest.universe_models import (
+    DETAIL_TTL,
+    DEX_TTL,
+    DISCOVERY_TTL,
+    DiscoveryPage,
+    PoolSnapshot,
+    canonical_address,
+    parse_discovery_page,
+)
 from strategy_lab.ingest.universes import UniverseCriteria
 from strategy_lab.ingest.validate import validate_candles
 
@@ -45,6 +55,12 @@ log = structlog.get_logger(__name__)
 DEFAULT_PAGE_LIMIT = 1000
 MAX_PAGES_PER_REQUEST = 200
 MAX_RANGE_SECONDS = 6 * 30 * 86_400  # the API caps a single range at six months
+MAX_RESPONSE_BYTES = 12 * 1024 * 1024
+_ROUTE = re.compile(
+    r"/coins/(?:markets|list|[a-z0-9-]{1,128}/ohlc/range)|/onchain/search/pools|"
+    r"/onchain/networks/solana/(?:dexes|trending_pools|new_pools|"
+    r"pools(?:/[A-Za-z0-9_-]{1,128}(?:/ohlcv/(?:day|hour|minute))?)?)"
+)
 CLOSE_GRACE_SECONDS = 15  # a bar is closed once its interval plus this is past
 
 QueryValue = str | int | float | bool | None
@@ -54,6 +70,13 @@ class CoinGeckoError(RuntimeError):
     def __init__(self, message: str, *, status: int | None = None) -> None:
         self.status = status
         super().__init__(message)
+
+
+class CandleOrderError(CoinGeckoError):
+    def __init__(self, *, duplicate: bool) -> None:
+        self.code = "duplicate" if duplicate else "out_of_order"
+        issue = "duplicate timestamps" if duplicate else "out-of-order candles"
+        super().__init__(f"CoinGecko returned {issue}. The page was rejected. Retry history.")
 
 
 class MissingFixture(CoinGeckoError):
@@ -100,13 +123,19 @@ class RawStore:
         )
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:32]
 
-    def save(self, key: str, payload: object) -> None:
+    def save(self, key: str, payload: object, *, observed_at: int | None = None) -> None:
         if not self._enabled:
             return
         self._directory.mkdir(parents=True, exist_ok=True)
         target = self._directory / f"{key}.json.gz"
         with gzip.open(target, "wt", encoding="utf-8") as handle:
             json.dump(payload, handle)
+        if observed_at is not None:
+            os.utime(target, (observed_at, observed_at))
+
+    def observed_at(self, key: str) -> int | None:
+        target = self._directory / f"{key}.json.gz"
+        return int(target.stat().st_mtime) if target.is_file() else None
 
     def load(self, key: str) -> object | None:
         target = self._directory / f"{key}.json.gz"
@@ -169,6 +198,13 @@ def _parse_ohlcv(payload: object, *, pool_id: str) -> list[list[float]]:
         if not all(math.isfinite(value) for value in values):
             raise CoinGeckoError(f"Non-finite candle row for pool {pool_id}")
         rows.append(values)
+    # Check each page before sorting. Pagination may repeat its inclusive boundary
+    # on the next page, which _fetch_interval removes before joining pages.
+    timestamps = [row[0] for row in rows]
+    if len(set(timestamps)) != len(timestamps):
+        raise CandleOrderError(duplicate=True)
+    if timestamps != sorted(timestamps) and timestamps != sorted(timestamps, reverse=True):
+        raise CandleOrderError(duplicate=False)
     return rows
 
 
@@ -185,8 +221,15 @@ class CoinGeckoClient:
         clock: Callable[[], float] = time.time,
         bucket: TokenBucket | None = None,
         retry: RetryPolicy | None = None,
+        max_total_attempts: int | None = None,
     ) -> None:
+        expected = PRO_BASE_URL if settings.coingecko_plan == "pro" else DEMO_BASE_URL
+        self._official = settings.coingecko_api_base == expected or isinstance(
+            transport, httpx.MockTransport
+        )
         self._settings = settings
+        self._max_total_attempts = max_total_attempts
+        self._dispatched_attempts = 0
         self._cache = cache
         self._ledger = ledger
         self._offline = offline
@@ -201,6 +244,7 @@ class CoinGeckoClient:
         self._retry = retry or RetryPolicy(max_attempts=settings.coingecko_max_attempts)
         self._semaphore = asyncio.Semaphore(settings.coingecko_max_concurrency)
         self._inflight: dict[str, asyncio.Task[list[list[float]]]] = {}
+        self._market_inflight: dict[str, asyncio.Task[object]] = {}
         self._raw = RawStore(settings.cache_path / "http", enabled=store_raw)
         self._fixtures = FixtureStore(settings.cache_path / "fixtures")
         self._client = httpx.AsyncClient(
@@ -210,7 +254,8 @@ class CoinGeckoClient:
                 connect=min(10.0, settings.coingecko_request_timeout_seconds),
             ),
             transport=transport,
-            headers={"Accept": "application/json"},
+            headers={"Accept": "application/json", "Accept-Encoding": "identity"},
+            follow_redirects=False,
         )
 
     async def __aenter__(self) -> CoinGeckoClient:
@@ -220,12 +265,124 @@ class CoinGeckoClient:
         await self.aclose()
 
     async def aclose(self) -> None:
+        # Shared requests survive an individual waiter, but never their owning client.
+        pending = (*self._market_inflight.values(), *self._inflight.values())
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
         await self._client.aclose()
 
     def _now(self) -> int:
         return int(self._clock())
 
+    @property
+    def dispatched_attempts(self) -> int:
+        return self._dispatched_attempts
+
     # Public API ------------------------------------------------------------
+
+    async def _market_payload(
+        self, path: str, params: dict[str, QueryValue], *, ttl: int
+    ) -> object:
+        key = RawStore.key_of(path, params)
+        task = self._market_inflight.get(key)
+        if task is None:
+            task = asyncio.create_task(
+                self._request_payload(
+                    path,
+                    params,
+                    key,
+                    label="Solana pool discovery",
+                    cache_max_age=ttl,
+                )
+            )
+            self._market_inflight[key] = task
+
+            def finished(completed: asyncio.Task[object]) -> None:
+                if self._market_inflight.get(key) is completed:
+                    self._market_inflight.pop(key, None)
+                if not completed.cancelled():
+                    completed.exception()
+
+            task.add_done_callback(finished)
+        return await asyncio.shield(task)
+
+    async def fetch_discovery_page(
+        self, kind: str, *, page: int = 1, query: str = ""
+    ) -> DiscoveryPage:
+        """One bounded page. Only search is exposed through private Lab discovery."""
+        if kind not in {"top", "trending", "new", "search"} or not 1 <= page <= 10:
+            raise ValueError("Choose top, trending, new or search and a page from 1 to 10")
+        if kind == "search" and not 1 <= len(query.strip()) <= 100:
+            raise ValueError("Pool search requires 1 to 100 characters")
+        paths = {
+            "top": "/onchain/networks/solana/pools",
+            "trending": "/onchain/networks/solana/trending_pools",
+            "new": "/onchain/networks/solana/new_pools",
+            "search": "/onchain/search/pools",
+        }
+        params: dict[str, QueryValue] = {"include": "base_token,quote_token,dex", "page": page}
+        if kind == "top":
+            params["sort"] = "h24_tx_count_desc"
+        elif kind == "trending":
+            params["duration"] = "24h"
+        elif kind == "search":
+            params.update(network="solana", query=query.strip())
+        payload = await self._market_payload(paths[kind], params, ttl=DISCOVERY_TTL)
+        try:
+            observed = self._raw.observed_at(RawStore.key_of(paths[kind], params))
+            return parse_discovery_page(payload, observed_at=observed or self._now())
+        except ValueError as exc:
+            raise CoinGeckoError("CoinGecko pool discovery returned an invalid data array") from exc
+
+    async def fetch_market_pool(self, pool_id: str) -> PoolSnapshot:
+        address = canonical_address(pool_id)
+        path = f"/onchain/networks/solana/pools/{address}"
+        params: dict[str, QueryValue] = {"include": "base_token,quote_token,dex"}
+        payload = await self._market_payload(
+            path,
+            params,
+            ttl=DETAIL_TTL,
+        )
+        if not isinstance(payload, dict):
+            raise CoinGeckoError("CoinGecko pool detail is unavailable")
+        try:
+            result = parse_discovery_page(
+                {"data": [payload.get("data")], "included": payload.get("included", [])},
+                observed_at=self._raw.observed_at(RawStore.key_of(path, params)) or self._now(),
+            )
+        except ValueError as exc:
+            raise CoinGeckoError("CoinGecko pool detail is invalid") from exc
+        if len(result.pools) != 1 or result.pools[0].pool_id != address:
+            raise CoinGeckoError("CoinGecko pool detail does not match the requested address")
+        return result.pools[0]
+
+    async def fetch_pool_dexes(self, *, page: int = 1) -> list[dict[str, str]]:
+        if not 1 <= page <= 10:
+            raise ValueError("DEX pages must be between 1 and 10")
+        payload = await self._market_payload(
+            "/onchain/networks/solana/dexes",
+            {"page": page},
+            ttl=DEX_TTL,
+        )
+        if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
+            raise CoinGeckoError("CoinGecko DEX metadata is unavailable")
+        rows: list[dict[str, str]] = []
+        for raw in payload["data"]:
+            if not isinstance(raw, dict) or raw.get("type") != "dex":
+                raise CoinGeckoError("Invalid DEX metadata")
+            identifier, attributes = raw.get("id"), raw.get("attributes")
+            if (
+                not isinstance(identifier, str)
+                or not re.fullmatch(r"[a-z0-9_-]{1,100}", identifier)
+                or not isinstance(attributes, dict)
+            ):
+                raise CoinGeckoError("Invalid DEX identity")
+            name = attributes.get("name")
+            if not isinstance(name, str) or not 1 <= len(name) <= 160:
+                raise CoinGeckoError("Invalid DEX name")
+            rows.append({"id": identifier, "name": "".join(c for c in name if c.isprintable())})
+        return rows
 
     async def fetch_top_crypto(self, *, keyless: bool = False) -> list[dict[str, object]]:
         """One operator-requested top-100 catalogue, not a pool or execution feed."""
@@ -374,7 +531,7 @@ class CoinGeckoClient:
         """Resolve a known address once, without requiring Analyst discovery.
 
         Cached metadata contains historical maxima, not a live liquidity quote.
-        This operation is for operator ingestion, never a public network proxy.
+        Only the fixed Solana pool endpoint is used for a missing identity.
         """
         bare = pool_id.removeprefix("solana_")
         if not bare or not bare.isalnum() or len(bare) > 128:
@@ -483,23 +640,16 @@ class CoinGeckoClient:
                 row for row in rows if int(row[0]) + timeframe.seconds + CLOSE_GRACE_SECONDS <= now
             ]
             validated = validate_candles(closed_rows, timeframe, pool_id=pool_id)
-            if validated.dropped:
-                notes.append(f"{validated.dropped} malformed rows dropped")
+            if validated.dropped or any(
+                bar.ts % timeframe.seconds
+                or not 0 < bar.l <= min(bar.o, bar.c) <= max(bar.o, bar.c) <= bar.h
+                or bar.v < 0
+                for bar in validated.candles
+            ):
+                raise CoinGeckoError("Invalid history batch; coverage has not been recorded")
             forming = len(rows) - len(closed_rows)
             if forming:
                 notes.append(f"{forming} forming bar(s) left for the next run")
-            new_rows += self._cache.upsert_candles(pool_id, timeframe, validated.candles)
-            # Evidence belongs to the exact validated response, not to every row
-            # in its time range. Offline raw-response replay is not a live origin.
-            record_candle_provenance(
-                self._cache._db,
-                pool_id,
-                timeframe,
-                validated.candles,
-                source="fixture" if self._offline else "coingecko",
-                observed_at=now,
-            )
-
             # Coverage is a claim about settled bars, not about the clock. Ending
             # it at wall-clock now would claim the forming bar that was just
             # dropped, and `subtract` would then never ask for it again.
@@ -510,7 +660,32 @@ class CoinGeckoClient:
             covered_parts.append(settled)
             # Coverage is recorded even when the range held no trades: a gap is a
             # fact about the pool, not a missing fetch, and refetching it wastes calls.
-            self._cache.record_fetch(pool_id, timeframe, settled, rows=len(validated.candles))
+            # Autocommit per row can take minutes and leave bars without evidence.
+            # Only the write phase is transactional, never the provider requests.
+            db = self._cache._db
+            db.execute("SAVEPOINT history_batch")
+            try:
+                new_rows += self._cache.upsert_candles(pool_id, timeframe, validated.candles)
+                record_candle_provenance(
+                    db,
+                    pool_id,
+                    timeframe,
+                    validated.candles,
+                    source="fixture" if self._offline else "coingecko",
+                    observed_at=now,
+                )
+                self._cache.record_fetch(
+                    pool_id,
+                    timeframe,
+                    settled,
+                    rows=len(validated.candles),
+                    source="fixture" if self._offline else "rest",
+                )
+            except BaseException:
+                db.execute("ROLLBACK TO history_batch")
+                raise
+            finally:
+                db.execute("RELEASE history_batch")
 
         covered: Interval | None = None
         if covered_parts:
@@ -703,10 +878,14 @@ class CoinGeckoClient:
             )
         )
         self._inflight[key] = task
-        try:
-            return await asyncio.shield(task)
-        finally:
+
+        def finished(completed: asyncio.Task[list[list[float]]]) -> None:
             self._inflight.pop(key, None)
+            if not completed.cancelled():
+                completed.exception()
+
+        task.add_done_callback(finished)
+        return await asyncio.shield(task)
 
     async def _request_ohlcv(
         self,
@@ -726,6 +905,17 @@ class CoinGeckoClient:
             essential=purpose is Purpose.REFRESH,
             allow_over_soft_budget=allow_over_soft_budget,
         )
+        meta = payload.get("meta") if isinstance(payload, dict) else None
+        if isinstance(meta, dict) and (pool := self._cache.get_pool(pool_id)):
+            for side, expected in (("base", pool.base_token), ("quote", pool.quote_token)):
+                token = meta.get(side)
+                if (
+                    isinstance(token, dict)
+                    and expected
+                    and token.get("address") is not None
+                    and token["address"] != expected.removeprefix("solana_")
+                ):
+                    raise CoinGeckoError("Candle token identity does not match the pool")
         return _parse_ohlcv(payload, pool_id=pool_id)
 
     async def _request_payload(
@@ -740,12 +930,16 @@ class CoinGeckoClient:
         keyless: bool = False,
         cache_max_age: int | None = None,
     ) -> object:
+        if path != MEGAFILTER_PATH and not _ROUTE.fullmatch(path):
+            raise ValueError("Unsupported CoinGecko endpoint")
         if keyless:
             if path not in {"/coins/list", "/coins/markets"}:
                 raise ValueError("Only public coin catalogues use keyless access")
             key = RawStore.key_of("keyless:" + path, params)
         if self._offline:
-            payload = self._raw.load(key) or self._fixtures.load(key)
+            payload = self._raw.load(key)
+            if payload is None:
+                payload = self._fixtures.load(key)
             if payload is None:
                 raise MissingFixture(
                     f"No recorded response for {path} with params {params}. "
@@ -760,6 +954,8 @@ class CoinGeckoClient:
                 self._ledger.record(endpoint=path, params_hash=key, status="cached", source="cache")
                 return cached
 
+        if not keyless and not self._official:
+            raise CoinGeckoError("Choose the official CoinGecko host for the configured plan")
         attempt = 0
         last_error: Exception | None = None
 
@@ -769,6 +965,13 @@ class CoinGeckoClient:
             await (self._keyless_bucket if keyless else self._bucket).acquire()
             async with self._semaphore:
                 headers = {} if keyless else self._auth_header()
+                if (
+                    self._max_total_attempts is not None
+                    and self._dispatched_attempts >= self._max_total_attempts
+                ):
+                    raise CoinGeckoError(
+                        "The operator import reached its whole-operation attempt ceiling"
+                    )
                 reservation = self._ledger.reserve(
                     endpoint=path,
                     params_hash=key,
@@ -778,13 +981,46 @@ class CoinGeckoClient:
                     allow_over_soft=allow_over_soft_budget,
                     source="keyless" if keyless else "rest",
                 )
+                self._dispatched_attempts += 1
+                received_status = None
                 try:
                     url = DEMO_BASE_URL + path if keyless else path
-                    response = await self._client.get(url, params=params, headers=headers)
+                    async with asyncio.timeout(self._settings.coingecko_request_timeout_seconds):
+                        async with self._client.stream(
+                            "GET", url, params=params, headers=headers
+                        ) as upstream:
+                            received_status = upstream.status_code
+                            length = upstream.headers.get("content-length")
+                            if length and (
+                                not length.isdecimal()
+                                or len(length) > 10
+                                or int(length) > MAX_RESPONSE_BYTES
+                            ):
+                                raise CoinGeckoError("CoinGecko response exceeded the size limit")
+                            content = bytearray()
+                            async for chunk in upstream.aiter_bytes(65536):
+                                if len(content) + len(chunk) > MAX_RESPONSE_BYTES:
+                                    raise CoinGeckoError(
+                                        "CoinGecko response exceeded the size limit"
+                                    )
+                                content.extend(chunk)
+                            response = httpx.Response(
+                                upstream.status_code,
+                                content=bytes(content),
+                                headers={"retry-after": upstream.headers.get("retry-after", "")},
+                            )
+                except CoinGeckoError:
+                    self._ledger.complete(reservation, status="response_too_large")
+                    raise
                 except asyncio.CancelledError:
                     self._ledger.complete(reservation, status="cancelled")
                     raise
-                except httpx.HTTPError as exc:
+                except (httpx.HTTPError, TimeoutError) as exc:
+                    if received_status and 400 <= received_status < 500 and received_status != 429:
+                        self._ledger.complete(reservation, status=str(received_status))
+                        raise CoinGeckoError(
+                            "CoinGecko refused the request", status=received_status
+                        ) from None
                     last_error = exc
                     self._ledger.complete(reservation, status="transport_error")
                     log.warning(
@@ -797,16 +1033,17 @@ class CoinGeckoClient:
                         await self._retry.wait(attempt)
                     continue
 
-            self._ledger.complete(reservation, status=str(response.status_code))
-
             if response.status_code == 200:
                 try:
                     payload = response.json()
-                except ValueError as exc:
+                except (ValueError, RecursionError) as exc:
+                    self._ledger.complete(reservation, status="invalid_json")
                     raise CoinGeckoError("CoinGecko returned invalid JSON", status=200) from exc
-                self._raw.save(key, payload)
+                self._ledger.complete(reservation, status="200")
+                self._raw.save(key, payload, observed_at=self._now())
                 return payload
 
+            self._ledger.complete(reservation, status=str(response.status_code))
             if self._retry.is_retryable(response.status_code):
                 retry_after = parse_retry_after(response.headers.get("retry-after"))
                 log.warning(

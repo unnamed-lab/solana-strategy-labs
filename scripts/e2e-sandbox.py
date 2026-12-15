@@ -52,10 +52,13 @@ def prepare(destination: Path, source: Path | None) -> None:
     print(json.dumps({"sandbox": "cache-only", "copied_rows": counts}))
 
 
-def serve(destination: Path, port: int) -> None:
+def serve(destination: Path, port: int, access_log: bool = False) -> None:
     import uvicorn
+
     from strategy_lab.config import Settings, get_settings
 
+    # An inherited PostgreSQL URL takes precedence over DB_PATH in the app.
+    os.environ.pop("DATABASE_URL", None)
     os.environ["DB_PATH"] = str(destination.resolve())
     Settings.model_config["env_file"] = None
     get_settings.cache_clear()
@@ -71,7 +74,7 @@ def serve(destination: Path, port: int) -> None:
 
     socket.socket.connect = loopback_only  # type: ignore[method-assign] # Deliberate sandbox-wide egress guard.
     uvicorn.run(
-        "strategy_lab.api.app:app", host="127.0.0.1", port=port, access_log=False
+        "strategy_lab.api.app:app", host="127.0.0.1", port=port, access_log=access_log
     )
 
 
@@ -81,11 +84,16 @@ def main() -> None:
     parser.add_argument("--db", required=True, type=Path)
     parser.add_argument("--source", type=Path)
     parser.add_argument("--port", type=int, default=8105)
+    parser.add_argument(
+        "--access-log",
+        action="store_true",
+        help="Count requests from the log. Used by the local load test only.",
+    )
     args = parser.parse_args()
     if args.action == "prepare":
         prepare(args.db, args.source)
     else:
-        serve(args.db, args.port)
+        serve(args.db, args.port, args.access_log)
 
 
 if __name__ == "__main__":

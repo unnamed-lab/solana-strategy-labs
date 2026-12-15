@@ -235,8 +235,8 @@ async def _read_transaction(
                 "Set SOLANA_NETWORK and SOLANA_RPC_URL for the cluster you want to anchor on."
             ),
         )
-    rpc = SolanaRpc(settings.solana_rpc_url, cluster=cluster)
     try:
+        rpc = SolanaRpc(settings.solana_rpc_url, cluster=cluster)
         return await rpc.get_memo(signature)
     except RpcNotFound as exc:
         raise ApiError(404, "not_found", str(exc)) from exc

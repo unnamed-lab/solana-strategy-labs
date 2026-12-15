@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Strategy Lab — README banner</title>
+<style>
+  @font-face { font-family: Onest; src: url('assets/fonts/onest-latin-variable.woff2') format('woff2'); font-weight: 100 900; }
+  @font-face { font-family: Geist; src: url('assets/fonts/geist-latin-variable.woff2') format('woff2'); font-weight: 100 900; }
+  @font-face { font-family: 'Geist Mono'; src: url('assets/fonts/geist-mono-latin-variable.woff2') format('woff2'); font-weight: 100 900; }
+  :root{
+    --bg:#04120d; --surface2:#0a2117; --border:#12301f; --border2:#1d4530;
+    --text:#eaf2ec; --muted:#93a89b; --faint:#6d8377; --accent:#a9ef4a; --pos:#45e08c;
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; padding:0; background:#020907; }
+  body { font-family:Geist, Arial, sans-serif; color:var(--text); -webkit-font-smoothing:antialiased; }
+  .banner{
+    position:relative; width:1600px; height:640px; overflow:hidden;
+    background:var(--bg); padding:56px 72px;
+    display:flex; align-items:center; gap:64px;
+  }
+  .banner::before{
+    content:''; position:absolute; inset:0; pointer-events:none;
+    background:
+      radial-gradient(900px 480px at 88% -10%, rgba(169,239,74,.08), transparent 65%),
+      radial-gradient(700px 420px at 0% 110%, rgba(18,201,139,.07), transparent 65%);
+  }
+  .gridlines{
+    position:absolute; inset:0; pointer-events:none; opacity:.5;
+    background:
+      repeating-linear-gradient(90deg, rgba(255,255,255,.022) 0 1px, transparent 1px 120px),
+      repeating-linear-gradient(0deg, rgba(255,255,255,.018) 0 1px, transparent 1px 120px);
+  }
+  .banner > * { position:relative; z-index:1; }
+  .brand { display:flex; align-items:center; gap:14px; margin-bottom:34px; }
+  .brand .word { font-family:Onest,sans-serif; font-size:27px; font-weight:620; letter-spacing:-.01em; line-height:1; }
+  .brand .sub { font-family:'Geist Mono',monospace; font-size:14px; color:var(--muted); margin-top:5px; }
+  h1 { font-family:Onest,sans-serif; font-weight:640; letter-spacing:-.025em; font-size:64px; line-height:1.08; margin:0; max-width:900px; }
+  h1 .acc { color:var(--accent); }
+  .lede { font-size:23px; line-height:1.45; color:var(--muted); margin:22px 0 0; max-width:800px; }
+  .pills { display:flex; gap:14px; flex-wrap:wrap; margin-top:32px; }
+  .pill{
+    display:inline-flex; align-items:center; gap:9px; padding:11px 20px; border-radius:999px;
+    border:1px solid var(--border2); background:var(--surface2); font-size:17px; color:var(--muted); white-space:nowrap;
+  }
+  .pill.live { color:var(--pos); border-color:rgba(69,224,140,.4); }
+  .pill .d { width:8px; height:8px; border-radius:50%; background:currentColor; flex:none; }
+  .pip { flex:none; text-align:center; }
+  .pip figcaption { font-family:'Geist Mono',monospace; font-size:15px; color:var(--faint); margin-top:10px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="pip-wave">
+      <rect x="112" y="4" width="27" height="62" rx="13.5" fill="#12c98b" transform="rotate(-27 125.5 64)"/>
+      <rect x="61" y="34" width="78" height="132" rx="39" fill="#a7f04b"/>
+      <rect x="136" y="14" width="19" height="54" rx="9.5" fill="#1ff07c" transform="rotate(-40 145.5 41)"/>
+      <rect x="72.8" y="103.8" width="12.4" height="16.4" rx="6.2" fill="#06130f"/>
+      <rect x="114.8" y="103.8" width="12.4" height="16.4" rx="6.2" fill="#06130f"/>
+      <path d="M100 124 q7 6 14 0" stroke="#06130f" stroke-width="3.4" fill="none" stroke-linecap="round"/>
+      <path d="M160 14 q12 12 14 28" stroke="#a9ef4a" stroke-width="4" fill="none" stroke-linecap="round" opacity=".85"/>
+      <path d="M178 22 q10 15 10 32" stroke="#a9ef4a" stroke-width="4" fill="none" stroke-linecap="round" opacity=".5"/>
+    </g>
+    <g id="mark">
+      <rect width="32" height="32" rx="8" fill="#06130F"/>
+      <rect x="5.4" y="5" width="8.2" height="22" rx="4.1" fill="#a7f04b" transform="rotate(45 9.5 16)"/>
+      <rect x="17.9" y="6" width="8.2" height="22" rx="4.1" fill="#12c98b" transform="rotate(45 22 17)"/>
+      <rect x="11.9" y="11.5" width="8.2" height="18" rx="4.1" fill="#1ff07c" transform="rotate(45 16 20.5)"/>
+    </g>
+  </defs>
+</svg>
+
+<section class="banner" data-name="readme-banner">
+  <div class="gridlines"></div>
+  <figure class="pip" style="margin:0">
+    <svg width="420" height="420" viewBox="0 0 200 200"><use href="#pip-wave"/></svg>
+    <figcaption>Pip · the Strategy Lab mark, standing up</figcaption>
+  </figure>
+  <div>
+    <div class="brand">
+      <svg width="46" height="46" viewBox="0 0 32 32"><use href="#mark"/></svg>
+      <div><div class="word">Strategy Lab</div><div class="sub">Solana research</div></div>
+    </div>
+    <h1>Test your strategy before you <span class="acc">risk capital.</span></h1>
+    <p class="lede">Rule-based backtests on cached Solana DEX history, including dead pools. Costs, risk and out-of-sample results shown before you trust a number.</p>
+    <div class="pills">
+      <span class="pill live"><span class="d"></span>Simulation only · No live orders</span>
+      <span class="pill">Market data by CoinGecko</span>
+    </div>
+  </div>
+</section>
+</body>
+</html>

@@ -151,11 +151,8 @@ class RiskMonitor:
             severity=Severity.HALT,
             observed=None,
             limit=None,
-            action="flattenedPositions",
-            detail=(
-                "the session was killed by the operator; every open position closed at "
-                "the first open after the stop and no entry is taken again"
-            ),
+            action="requestedFlatten",
+            detail="Operator stop: no entries; exits require executable capacity.",
             pool_id=pool_id,
             state_after=self._state,
         )
@@ -168,6 +165,7 @@ class RiskMonitor:
         equity_usd: float,
         maintenance_usd: float,
         gross_usd: float,
+        filled: bool = True,
     ) -> None:
         """A maintenance breach is the strongest evidence the log can carry."""
         self._emit(
@@ -176,7 +174,7 @@ class RiskMonitor:
             severity=Severity.LIQUIDATION,
             observed=equity_usd,
             limit=maintenance_usd,
-            action="closedPositions",
+            action="closedPositions" if filled else "liquidationPending",
             detail=(
                 f"equity {equity_usd:.2f} USD fell below maintenance "
                 f"{maintenance_usd:.2f} USD on gross {gross_usd:.2f} USD"

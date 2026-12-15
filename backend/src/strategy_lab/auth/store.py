@@ -109,6 +109,10 @@ class AuthStore:
     def create_session(self, *, address: str, now: int, expires_at: int) -> str:
         token = secrets.token_urlsafe(_COOKIE_TOKEN_BYTES)
         self._db.execute(
+            "INSERT INTO accounts(address,created_at) VALUES (?,?) ON CONFLICT DO NOTHING",
+            (address, now),
+        )
+        self._db.execute(
             "INSERT INTO auth_sessions (token_hash, address, created_at, expires_at) "
             "VALUES (?, ?, ?, ?)",
             (_hash_token(token), address, now, expires_at),

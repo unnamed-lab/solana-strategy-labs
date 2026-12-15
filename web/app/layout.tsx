@@ -1,20 +1,38 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 
-import { AppShell } from "@/components/shell/app-shell";
+import { SiteShell } from "@/components/shell/site-shell";
 
 import "./globals.css";
+import "./marketing.css";
 
-/*
- * Instrument Sans is self-hosted, so a build never needs the network and the
- * word shape of the product does not depend on a font CDN.
- */
-const instrument = localFont({
-  src: "./fonts/instrument-sans-latin.woff2",
-  weight: "400 700",
+const onest = localFont({
+  src: "./fonts/onest-latin-variable.woff2",
+  weight: "100 900",
   style: "normal",
   display: "swap",
-  variable: "--font-instrument",
+  variable: "--font-onest",
+});
+
+const geist = localFont({
+  src: "./fonts/geist-latin-variable.woff2",
+  weight: "100 900",
+  style: "normal",
+  display: "swap",
+  variable: "--font-geist",
+  // Canvas labels need face-level tabular figures. Turbopack 16.5 serialises
+  // double quotes inside this descriptor incorrectly.
+  declarations: [{ prop: "font-feature-settings", value: "'tnum' 1" }],
+});
+
+const geistMono = localFont({
+  src: "./fonts/geist-mono-latin-variable.woff2",
+  weight: "100 900",
+  style: "normal",
+  display: "swap",
+  variable: "--font-geist-mono",
+  adjustFontFallback: false,
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -33,7 +51,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-GB" className={instrument.variable}>
+    <html lang="en-GB" className={`${onest.variable} ${geist.variable} ${geistMono.variable}`}>
       <body>
         <a
           href="#content"
@@ -41,9 +59,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         >
           Skip to content
         </a>
-        <AppShell>
-          <main id="content">{children}</main>
-        </AppShell>
+        <SiteShell>{children}</SiteShell>
       </body>
     </html>
   );

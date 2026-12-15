@@ -1,0 +1,63 @@
+<template>
+  <style>
+    #root { position:absolute; inset:0; }
+    #setup-dataset .take { width:960px; }
+    #setup-dataset h2 { font-size:71px; }
+    #setup-dataset .explain { max-width:470px; }
+    #replay-window { width:1166px; height:360px; overflow:hidden; position:absolute; left:177px; top:162px; background:#0e1e18; }
+    #replay-sheet { display:block; width:5830px; height:1800px; max-width:none; }
+    #replay-focus .take { width:1070px; }
+    #replay-focus h2 { font-size:66px; }
+    #replay-focus .explain { max-width:385px; }
+    #pip-05-clip { left:1220px; top:0; width:400px; height:522px; }
+    #pip-05 { left:140px; top:439px; width:100px; height:100px; }
+    #pip-05b-clip { left:1190px; top:0; width:400px; height:80px; }
+    #pip-05b { left:140px; top:7px; width:88px; height:88px; }
+  </style>
+  <div data-hf-id="hf-swlu" id="root" data-composition-id="synthetic" data-width="1920" data-height="1080">
+    <div data-hf-id="hf-urv9" class="mast"><img data-hf-id="hf-iq9l" src="assets/strategy-lab-mark.svg" alt="">Strategy Lab<i data-hf-id="hf-wt6k"></i><span data-hf-id="hf-y5px"><b data-hf-id="hf-5p2k">Synthetic test data</b> · SYNTH-USD · 15m · Seed 42</span></div>
+    <section data-hf-id="hf-kgrw" id="setup-dataset" class="clip shot synth-shot" data-start="0" data-duration="2.6" data-track-index="0">
+      <div data-hf-id="hf-hgc8" class="split"><div data-hf-id="hf-yeow"><h2 data-hf-id="hf-66i8">Test the<br data-hf-id="hf-x5px"><em data-hf-id="hf-4drt">detector.</em></h2><p data-hf-id="hf-6t7q" class="explain">Generate a controlled resistance breakout.</p></div>
+        <img data-hf-id="hf-ox7x" class="take camera print" src="assets/details/scenario.png" alt="Focused scenario, clean, seed 42"></div>
+      <p data-hf-id="hf-izq1" class="note">256 synthetic candles generated for this test.</p>
+    </section>
+    <section data-hf-id="hf-r4kg" id="replay-board" class="clip shot synth-shot" data-start="2.6" data-duration="6.2" data-track-index="0">
+      <h2 data-hf-id="hf-is0t">Replay the market <em data-hf-id="hf-mb85">one candle at a time.</em></h2>
+      <div class="pip-clip" id="pip-05-clip"><div class="pip" id="pip-05"></div></div>
+      <div data-hf-id="hf-vg0s" id="replay-window" class="print" data-layout-allow-overflow>
+        <img data-hf-id="hf-7wya" id="replay-sheet" data-layout-allow-overflow src="assets/screens/playback.png" alt="Reached states of the synthetic market through candle 146">
+      </div>
+      <p data-hf-id="hf-y6td" class="note">The detector can only use evidence available at each close.</p>
+    </section>
+    <section data-hf-id="hf-9ste" id="replay-focus" class="clip shot synth-shot" data-start="8.8" data-duration="4.9" data-track-index="0">
+      <div data-hf-id="hf-wu6o" class="split"><div data-hf-id="hf-y7yw"><h2 data-hf-id="hf-ee7y">Inspect the<br data-hf-id="hf-rsrt"><em data-hf-id="hf-gm6s">evidence.</em></h2><p data-hf-id="hf-ms1p" class="explain">Structure confirmed at 10:30 UTC.</p><p data-hf-id="hf-xm9w" class="explain">Breakout available at the 12:30 UTC close.</p></div>
+        <img data-hf-id="hf-ot1o" class="camera take print" src="assets/details/event.png" alt="The pattern inspector shows the two timestamps and a close across resistance"></div>
+      <div class="pip-clip" id="pip-05b-clip"><div class="pip" id="pip-05b"></div></div>
+      <p data-hf-id="hf-jeps" class="note">Candle 146 · 2 June 2026 · A detected breakout does not establish profitability.</p>
+    </section>
+  </div>
+  <script>
+    const tl = gsap.timeline({paused:true});
+    window.frameShots(tl,'.synth-shot');
+    // Row-major Playwright tiles. The event appears at zero-based index 145.
+    // Stop at 145 - 122 rather than exposing the next candle (tile 24).
+    for (let i = 0; i <= 23; i++) {
+      tl.set('#replay-sheet',{x:-(i%5)*1166,y:-Math.floor(i/5)*360},3.35+i*.2);
+    }
+    const pip = window.Pip.mount('#pip-05');
+    window.Pip.rise(tl, pip, 2.9, { from: 90, duration: .7 });
+    window.Pip.idle(tl, pip, 3.65, 8.4);
+    window.Pip.look(tl, pip, 4.2, { dx: -2.6, lean: -3 });
+    window.Pip.blink(tl, pip, 5.1);
+    window.Pip.hop(tl, pip, 6.0, { toX: 0, arc: 12 });
+    window.Pip.look(tl, pip, 7.4, { dx: -2.4, lean: -3 });
+    window.Pip.duck(tl, pip, 8.35, { by: 100, duration: .45 });
+    const pipB = window.Pip.mount('#pip-05b');
+    window.Pip.rise(tl, pipB, 9.05, { from: 90, duration: .7 });
+    window.Pip.look(tl, pipB, 9.6, { dx: -2.6, lean: -3 });
+    window.Pip.idle(tl, pipB, 9.8, 12.0);
+    window.Pip.blink(tl, pipB, 11.3);
+    window.Pip.duck(tl, pipB, 13.25, { by: 100, duration: .45 });
+    window.__timelines["synthetic"] = tl;
+  </script>
+</template>

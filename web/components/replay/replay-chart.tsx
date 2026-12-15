@@ -12,13 +12,10 @@ import {
   LineType,
   createChart,
   createSeriesMarkers,
-  type CandlestickData,
-  type HistogramData,
   type IChartApi,
   type IPriceLine,
   type ISeriesApi,
   type ISeriesMarkersPluginApi,
-  type LineData,
   type MouseEventParams,
   type SeriesMarker,
   type Time,
@@ -43,13 +40,20 @@ import type { ReplayData } from "@/lib/contract/replay";
 import { IndicatorLegend } from "@/components/charts/indicator-legend";
 import { OhlcvLegend } from "@/components/lab/ohlcv-legend";
 import { oscillatorGuides, tooltipPosition } from "@/lib/charts/presentation";
+import { indicatorSeriesStyle, type SeriesTheme } from "@/lib/charts/series-style";
+import { useSeriesTheme } from "@/lib/charts/use-series-theme";
+import { bindChartTypography } from "@/lib/charts/typography";
 import { readCandle } from "@/lib/lab/ohlcv";
 import { SolanaMark } from "@/components/ui/token-icon";
 import { formatCompact, formatNumber, formatPrice, formatTimestamp } from "@/lib/format";
 import {
   buildReplayChartIndex,
   clampReplayChartCursor,
-  projectReplayMarkers,
+  DEFAULT_TRADE_VIEW,
+  projectTradeHistory,
+  reachedReplaySampleCount,
+  type TradeHistory,
+  type TradeView,
   projectReplaySeriesSegments,
   reachedReplayCandleCount,
   reachedReplayMarkerCounts,
@@ -67,7 +71,6 @@ import {
 } from "@/lib/replay/chart-data";
 import {
   buildReplayVisualStudy,
-  replayIndicatorPalette,
   replayIndicatorShortLabel,
   replayPricePoint,
   replayTimeframeSeconds,
@@ -99,7 +102,6 @@ interface ChartColours extends Record<ReplayChartTone, string> {
   muted: string;
   border: string;
   surface: string;
-  indicators: readonly string[];
 }
 
 type PriceSeries = ISeriesApi<"Candlestick" | "Line" | "Area">;
@@ -117,18 +119,16 @@ interface ChartRuntime {
   lines: Map<string, ISeriesApi<"Line">[]>;
   axisLabels: Map<string, { owner: PriceSeries; line: IPriceLine }>;
   paneIndexes: Map<string, number>;
-  suppressedIndicators: ReadonlySet<string>;
   colours: ChartColours;
-  indicatorPalette: ReadonlyMap<string, number>;
-  prices: CandlestickData<Time>[];
-  closes: LineData<Time>[];
-  volumes: HistogramData<Time>[];
+  seriesTheme: SeriesTheme;
   cursor: number;
   candleCount: number;
   following: boolean;
   visibleBars: number;
   intervalSeconds: number | undefined;
   annotationSources: AnnotationSource[];
+  history: TradeHistory;
+  shade: boolean;
   updateAnnotations: () => void;
   resize: () => void;
 }
@@ -161,12 +161,59 @@ interface ChartAnnotation extends AnnotationSource {
 
 interface Presentation {
   mode: ReplayChartMode;
+  history: TradeHistory;
+  tradeView: TradeView;
   hiddenMarkers: ReadonlySet<ReplayChartMarkerKind>;
   hiddenIndicators: ReadonlySet<string>;
   removedIndicators: ReadonlySet<string>;
   selectedEventId?: string | null;
   selectedPositionId?: string | null;
   timestamp: number | undefined;
+}
+
+const TRADE_CONTROLS = [["completed", "Completed trades"], ["active", "Active trades"], ["stop", "Stop losses"],
+  ["target", "Take profits"], ["trailing", "Trailing stops"], ["shade", "Shade completed trades"]] as const;
+
+interface TradePaths {
+  width: number; height: number; history: TradeHistory;
+  lines: { id: string; position: string; kind: string; colour: string; path: string }[];
+  regions: { id: string; x: number; width: number; colour: string }[];
+}
+
+// Only active positions need live chart series. Paint closed protection as keyed,
+// viewport-clipped paths so a long run never mounts thousands of chart series.
+function tradePaths(runtime: ChartRuntime, width: number, height: number): TradePaths {
+  const { chart, history, price, cursor } = runtime;
+  const x = (ts: number) => chart.timeScale().timeToCoordinate(ts as UTCTimestamp);
+  const paths: TradePaths = { history, width, height, lines: [], regions: [] };
+  for (const line of history.levels) {
+    if (!line.level || !line.positionId || !history.closed.has(line.positionId)) continue;
+    const first = line.samples[0];
+    const last = line.samples[reachedReplaySampleCount(line, cursor) - 1];
+    if (!first || !last || (x(last.time) ?? -1) < 0 || (x(first.time) ?? Infinity) > width) continue;
+    let path = "";
+    for (const segment of projectReplaySeriesSegments(line, cursor, runtime.intervalSeconds)) {
+      for (const [i, point] of segment.entries()) {
+        const left = x(point.time);
+        const top = price.priceToCoordinate(point.value);
+        if (left === null || top === null) continue;
+        path += i === 0 ? `M${left} ${top}` : `H${left}V${top}`;
+        if (segment.length === 1) path += "h2";
+      }
+    }
+    if (path) paths.lines.push({ id: line.id, position: line.positionId, kind: line.level, path, colour: lineColour(runtime, line) });
+  }
+  for (const { entry, exit } of history.links) {
+    if (entry.price === null || exit.price === null || entry.positionId === null) continue;
+    const a = x(entry.time), b = x(exit.time);
+    if (a === null || b === null || b < 0 || a > width) continue;
+    const start = price.priceToCoordinate(entry.price), end = price.priceToCoordinate(exit.price);
+    if (start === null || end === null) continue;
+    const colour = runtime.colours[exit.tone];
+    paths.lines.push({ id: exit.id, position: entry.positionId, kind: "fill", colour, path: `M${a} ${start}L${b} ${end}` });
+    if (runtime.shade) paths.regions.push({ id: exit.id, x: a, width: Math.max(1, b - a), colour });
+  }
+  return paths;
 }
 
 const MARKER_CATEGORIES: readonly { kind: ReplayChartMarkerKind; label: string }[] = [
@@ -176,8 +223,6 @@ const MARKER_CATEGORIES: readonly { kind: ReplayChartMarkerKind; label: string }
 ];
 const CONTROL = "min-h-11 rounded-input border border-line-strong bg-surface-2 px-3 text-xs text-ink hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50";
 const TOOL = "inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line px-2 text-[11px] font-medium text-ink hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 sm:h-8";
-const INDICATOR_COLOURS = ["var(--indicator-1, var(--info))", "var(--indicator-2, var(--warn))", "var(--info)", "var(--warn)", "var(--pos)", "var(--neg)"] as const;
-
 function readColours(element: HTMLElement): ChartColours {
   const style = getComputedStyle(element);
   const token = (name: string) => style.getPropertyValue(name).trim() || style.color;
@@ -185,7 +230,6 @@ function readColours(element: HTMLElement): ChartColours {
     text: token("--text"), muted: token("--muted"), border: token("--border"),
     surface: token("--surface-2"), pos: token("--pos"), neg: token("--neg"),
     warn: token("--warn"), accent: token("--accent"), liq: token("--liq"), info: token("--info"),
-    indicators: [style.getPropertyValue("--indicator-1").trim() || token("--info"), style.getPropertyValue("--indicator-2").trim() || token("--warn"), token("--info"), token("--warn"), token("--pos"), token("--neg")],
   };
 }
 
@@ -231,9 +275,9 @@ function chartMarker(marker: ReplayChartMarker, colours: ChartColours): SeriesMa
 }
 
 function lineColour(runtime: ChartRuntime, definition: ReplayChartSeries): string {
+  if (definition.indicator !== undefined) return indicatorSeriesStyle(definition.indicator, runtime.seriesTheme).color;
   return definition.level === "stop" ? runtime.colours.neg : definition.level === "target" ? runtime.colours.pos
-    : definition.level === "trailing" ? runtime.colours.warn : definition.id.startsWith("indicator:") ? runtime.colours.indicators[runtime.indicatorPalette.get(definition.id) ?? 0] ?? runtime.colours.info
-      : definition.id.startsWith("visual:") ? runtime.colours.info : runtime.colours.accent;
+    : definition.level === "trailing" ? runtime.colours.warn : definition.kind === "indicator" ? runtime.colours.info : runtime.colours.accent;
 }
 
 function ensureLine(runtime: ChartRuntime, definition: ReplayChartSeries, segmentIndex: number): ISeriesApi<"Line"> {
@@ -250,9 +294,12 @@ function ensureLine(runtime: ChartRuntime, definition: ReplayChartSeries, segmen
     }
   }
   const boundedOscillator = definition.label.startsWith("Relative strength index") || definition.label.startsWith("Stochastic oscillator");
+  const style = definition.indicator === undefined ? null : indicatorSeriesStyle(definition.indicator, runtime.seriesTheme);
   const line = runtime.chart.addSeries(LineSeries, {
-    color: lineColour(runtime, definition), lineWidth: 1,
-    lineStyle: definition.level === "entry" || definition.kind === "indicator" ? LineStyle.Solid : LineStyle.Dashed,
+    color: lineColour(runtime, definition), lineWidth: style?.width ?? 1,
+    lineStyle: style !== null ? style.dashed ? LineStyle.Dashed : LineStyle.Solid
+      : definition.level === "entry" || definition.kind === "indicator" ? LineStyle.Solid
+        : definition.level === "target" ? LineStyle.LargeDashed : definition.level === "trailing" ? LineStyle.Dotted : LineStyle.Dashed,
     lineType: definition.kind === "level" ? LineType.WithSteps : LineType.Simple,
     lineVisible: true, pointMarkersVisible: false,
     lastValueVisible: definition.pane === "oscillator", priceLineVisible: false, crosshairMarkerVisible: false,
@@ -270,7 +317,7 @@ function ensureLine(runtime: ChartRuntime, definition: ReplayChartSeries, segmen
     }
   }
   runtime.lines.set(definition.id, [...existing, line]);
-  runtime.resize();
+  if (definition.pane === "oscillator") runtime.resize();
   return line;
 }
 
@@ -289,7 +336,7 @@ function removeLine(runtime: ChartRuntime, id: string): void {
       }
     }
   }
-  runtime.resize();
+  if (paneIndexes.some(pane => pane > 0)) runtime.resize();
 }
 
 function paintLine(runtime: ChartRuntime, definition: ReplayChartSeries, cursor: number, forward: boolean): void {
@@ -321,32 +368,38 @@ function follow(runtime: ChartRuntime): void {
 function paint(runtime: ChartRuntime, index: ReplayChartIndex, cursor: number): void {
   if (runtime.cursor === cursor) return;
   const count = reachedReplayCandleCount(index, cursor);
-  const forward = runtime.cursor >= 0 && cursor > runtime.cursor;
+  // A seek replaces each series once. Only an adjacent tick can append a point.
+  const forward = runtime.cursor >= 0 && cursor === runtime.cursor + 1;
   const range = runtime.chart.timeScale().getVisibleLogicalRange();
+  // The chart stays mounted while the loader publishes longer verified prefixes.
+  // Always project the reached bars from this paint's index, never the mount index.
+  const bars = index.candles.slice(forward ? runtime.candleCount : 0, count);
+  const prices = bars.map((bar) => ({ ...replayPricePoint(bar, "candlestick"), time: bar.candle.ts as UTCTimestamp }));
+  const closes = prices.map(({ time, close }) => ({ time, value: close }));
+  const volumes = bars.map(({ candle }) => ({
+    time: candle.ts as UTCTimestamp, value: candle.v,
+    color: translucent(candle.c >= candle.o ? runtime.colours.pos : runtime.colours.neg, 0.28),
+  }));
   if (forward) {
-    for (let offset = runtime.candleCount; offset < count; offset += 1) {
-      const price = runtime.prices[offset];
-      const close = runtime.closes[offset];
-      const volume = runtime.volumes[offset];
-      if (price !== undefined) runtime.candles.update(price);
-      if (close !== undefined) { runtime.closeLine.update(close); runtime.closeArea.update(close); }
-      if (volume !== undefined) runtime.volume.update(volume);
+    if (prices[0] && closes[0] && volumes[0]) {
+      runtime.candles.update(prices[0]);
+      runtime.closeLine.update(closes[0]);
+      runtime.closeArea.update(closes[0]);
+      runtime.volume.update(volumes[0]);
     }
   } else {
     runtime.chart.clearCrosshairPosition();
-    runtime.candles.setData(runtime.prices.slice(0, count));
-    runtime.closeLine.setData(runtime.closes.slice(0, count));
-    runtime.closeArea.setData(runtime.closes.slice(0, count));
-    runtime.volume.setData(runtime.volumes.slice(0, count));
+    runtime.candles.setData(prices);
+    runtime.closeLine.setData(closes);
+    runtime.closeArea.setData(closes);
+    runtime.volume.setData(volumes);
   }
-  const changed = forward ? new Set<string>() : new Set(runtime.lines.keys());
-  const start = forward ? runtime.cursor + 1 : 0;
-  for (let frame = start; frame <= cursor; frame += 1) {
-    for (const id of index.seriesUpdates[frame] ?? []) changed.add(id);
-  }
+  // Each attached series makes the chart recalculate its panes. Refresh only
+  // mounted lines here; present() mounts newly visible ones at the destination.
+  const changed = forward ? index.seriesUpdates[cursor] ?? [] : runtime.lines.keys();
   for (const id of changed) {
     const definition = index.seriesById.get(id);
-    if (definition !== undefined && !runtime.suppressedIndicators.has(id)) paintLine(runtime, definition, cursor, forward);
+    if (definition !== undefined && runtime.lines.has(id)) paintLine(runtime, definition, cursor, forward);
   }
   runtime.cursor = cursor;
   runtime.candleCount = count;
@@ -377,32 +430,25 @@ function present(runtime: ChartRuntime, index: ReplayChartIndex, cursor: number,
     runtime.mode = settings.mode;
     runtime.markerKey = "";
   }
-  const counts = reachedReplayMarkerCounts(index, cursor);
+  const { markers, levels: reachedLevels } = settings.history;
+  runtime.history = settings.history;
+  runtime.shade = settings.tradeView.shade;
   const markerKey = JSON.stringify([
-    MARKER_CATEGORIES.filter(({ kind }) => !settings.hiddenMarkers.has(kind)).map(({ kind }) => counts[kind]),
-    [...settings.hiddenMarkers], settings.selectedEventId, replaySelectedEvent(index, cursor, settings.selectedEventId)?.frameIndex,
-    settings.selectedPositionId,
+    reachedReplayMarkerCounts(index, cursor).total, [...settings.hiddenMarkers], settings.tradeView, settings.selectedEventId,
   ]);
   if (runtime.markerKey !== markerKey) {
-    const markers = projectReplayMarkers(index, cursor, { ...settings, hidden: settings.hiddenMarkers, compact: true });
-    runtime.markers.setMarkers(markers.map((marker) => chartMarker(marker.price === null ? marker : { ...marker, text: "" }, runtime.colours)));
+    runtime.markers.setMarkers(markers.map(marker => chartMarker({ ...marker, text: marker.id === settings.selectedEventId && marker.price === null ? marker.text : "" }, runtime.colours)));
     runtime.markerKey = markerKey;
   }
-  const levels = settings.timestamp === undefined ? [] : replayLevelsAt(index, settings.timestamp, cursor, settings.selectedPositionId);
-  const relevantPositions = new Set(levels.map((level) => level.positionId));
-  runtime.suppressedIndicators = new Set([...settings.hiddenIndicators, ...settings.removedIndicators]);
+  const visibleIds = new Set(reachedLevels.map(level => level.id));
+  const levels = settings.timestamp === undefined ? [] : replayLevelsAt(index, settings.timestamp, cursor).filter(level => visibleIds.has(level.id));
+  const closed = settings.history.closed;
   for (const definition of index.series) {
-    if (definition.kind === "indicator" && (runtime.suppressedIndicators.has(definition.id) || definition.firstFrame > cursor)) {
-      removeLine(runtime, definition.id);
-      continue;
-    }
-    if (definition.kind === "indicator" && definition.firstFrame <= cursor && !runtime.lines.has(definition.id)) {
-      paintLine(runtime, definition, cursor, false);
-    }
     const visible = definition.kind === "level"
-      ? settings.selectedPositionId != null ? definition.positionId === settings.selectedPositionId : relevantPositions.has(definition.positionId)
+      ? visibleIds.has(definition.id) && definition.positionId !== null && !closed.has(definition.positionId)
       : !settings.hiddenIndicators.has(definition.id) && !settings.removedIndicators.has(definition.id);
-    for (const line of runtime.lines.get(definition.id) ?? []) line.applyOptions({ visible });
+    if (!visible || definition.firstFrame > cursor) removeLine(runtime, definition.id);
+    else if (!runtime.lines.has(definition.id)) paintLine(runtime, definition, cursor, false);
   }
   const wantedLabels = new Set(levels.map((level) => level.id));
   for (const [id, label] of runtime.axisLabels) {
@@ -419,20 +465,17 @@ function present(runtime: ChartRuntime, index: ReplayChartIndex, cursor: number,
     if (existing === undefined) runtime.axisLabels.set(level.id, { owner: runtime.price, line: runtime.price.createPriceLine(options) });
     else existing.line.applyOptions(options);
   }
-  runtime.annotationSources = projectReplayMarkers(index, cursor, { ...settings, hidden: settings.hiddenMarkers, compact: true })
+  runtime.annotationSources = markers
     .filter((marker) => marker.price !== null)
     .map((marker) => ({
       id: marker.id, time: marker.time, price: marker.price ?? 0, colour: runtime.colours[marker.tone],
-      label: marker.kind === "entry" ? marker.shape === "arrowDown" ? "SHORT" : "LONG" : marker.kind === "liquidation" ? "LIQUIDATED" : "EXIT",
+      label: marker.kind === "entry" ? marker.shape === "arrowDown" ? "SHORT" : "LONG" : marker.text.split(" $")[0]!.toUpperCase(),
       above: marker.position !== "atPriceTop", eventId: marker.id,
     }));
-  for (const definition of index.series) {
-    if (definition.kind !== "level" || definition.level === "entry") continue;
-    const visible = settings.selectedPositionId != null ? definition.positionId === settings.selectedPositionId : relevantPositions.has(definition.positionId);
-    if (!visible) continue;
-    const segments = projectReplaySeriesSegments(definition, cursor, runtime.intervalSeconds);
-    const sample = segments[segments.length - 1]?.at(-1);
-    if (sample === undefined) continue;
+  for (const definition of reachedLevels) {
+    if (definition.level === "entry") continue;
+    const sample = definition.samples[reachedReplaySampleCount(definition, cursor) - 1];
+    if (sample?.value == null) continue;
     runtime.annotationSources.push({
       id: definition.id, time: sample.time, price: sample.value, colour: lineColour(runtime, definition),
       label: definition.level === "stop" ? "STOP LOSS" : definition.level === "target" ? "TAKE PROFIT" : "TRAILING STOP", above: true,
@@ -454,6 +497,9 @@ type SurfaceProps = Omit<ReplayChartProps, "poolId" | "initialBars" | "reducedMo
 function ReplayChartSurface({ data, index, cursor: rawCursor, initialBars, reducedMotion, onInspect, onSelectEvent, onExpand, onPoolChange, onTogglePlayback, expanded = false, selectedEventId, selectedPositionId }: SurfaceProps): React.JSX.Element {
   const cursor = clampReplayChartCursor(rawCursor, index.frameCount);
   const host = useRef<HTMLDivElement>(null);
+  const seriesTheme = useSeriesTheme(host);
+  const indicatorColour = (series: ReplayChartSeries) => series.indicator === undefined ? "var(--info)"
+    : indicatorSeriesStyle(series.indicator, seriesTheme).color;
   const expandButton = useRef<HTMLButtonElement>(null);
   const wasExpanded = useRef(expanded);
   const runtime = useRef<ChartRuntime | null>(null);
@@ -462,7 +508,10 @@ function ReplayChartSurface({ data, index, cursor: rawCursor, initialBars, reduc
   const [window, setWindow] = useState<ReplayChartWindow>("auto");
   const [following, setFollowing] = useState(true);
   const [inspection, setInspection] = useState<Inspection | null>(null);
-  const [annotations, setAnnotations] = useState<readonly ChartAnnotation[]>([]);
+  const [labels, setLabels] = useState<{ history: TradeHistory; items: readonly ChartAnnotation[] } | null>(null);
+  const focused = useRef<string | null>(null);
+  const [tradeView, setTradeView] = useState(DEFAULT_TRADE_VIEW);
+  const [paths, setPaths] = useState<TradePaths | null>(null);
   const [paneLabels, setPaneLabels] = useState<readonly { key: string; top: number }[]>([]);
   const [hiddenMarkers, setHiddenMarkers] = useState<ReadonlySet<ReplayChartMarkerKind>>(() => new Set(["signal", "pending"]));
   const [hiddenIndicators, setHiddenIndicators] = useState<ReadonlySet<string>>(() => new Set());
@@ -476,7 +525,6 @@ function ReplayChartSurface({ data, index, cursor: rawCursor, initialBars, reduc
     if (cursor < previousCursor && inspection?.atCursor !== cursor) setInspection(null);
   }
   const visualSeries = useMemo(() => visual === null ? null : buildReplayVisualStudy(index, data.descriptor.base_timeframe, visual), [index, data.descriptor.base_timeframe, visual]);
-  const indicatorPalette = useMemo(() => replayIndicatorPalette(index.indicators.map((series) => series.id)), [index]);
   const hintId = useId();
   const count = reachedReplayCandleCount(index, cursor);
   const markerCounts = reachedReplayMarkerCounts(index, cursor);
@@ -484,11 +532,13 @@ function ReplayChartSurface({ data, index, cursor: rawCursor, initialBars, reduc
   const selected = inspection?.index === index && inspection.atCursor <= cursor && inspection.candleIndex < count ? inspection : null;
   const selectedIndex = selected?.candleIndex ?? selectedEvent?.candleIndex ?? count - 1;
   const shown = index.candles[selectedIndex];
-  const candleEvents = shown === undefined ? [] : projectReplayMarkers(index, cursor)
+  const history = useMemo(() => projectTradeHistory(index, cursor, hiddenMarkers, tradeView), [index, cursor, hiddenMarkers, tradeView]);
+  const annotations = labels?.history === history ? labels.items : [];
+  const candleEvents = shown === undefined ? [] : history.markers
     .filter((marker) => marker.time === shown.candle.ts);
   const label = replayChartLabel(data.descriptor.pools.find((pool) => pool.pool_id === index.poolId)?.label ?? index.poolId);
   const indicators = index.indicators.filter((series) => series.firstFrame <= cursor);
-  const levels = shown === undefined ? [] : replayLevelsAt(index, shown.candle.ts, cursor, selectedPositionId);
+  const levels = shown === undefined ? [] : history.levels.filter(level => replaySampleAt(level, shown.candle.ts, cursor)?.value != null);
   const visualValue = visualSeries === null || shown === undefined ? null : replaySampleAt(visualSeries, shown.candle.ts, cursor)?.value;
   const period = Number(studyPeriod);
   const validPeriod = studyPeriod !== "" && Number.isInteger(period) && period >= 1 && period <= 500;
@@ -513,7 +563,7 @@ function ReplayChartSurface({ data, index, cursor: rawCursor, initialBars, reduc
       width: element.clientWidth, height: element.clientHeight,
       layout: {
         background: { type: ColorType.Solid, color: "transparent" }, textColor: colours.muted,
-        fontFamily: getComputedStyle(element).fontFamily, fontSize: 11, attributionLogo: true,
+        fontSize: 11, attributionLogo: true,
         panes: { separatorColor: colours.border, separatorHoverColor: colours.muted },
       },
       grid: { vertLines: { color: colours.border }, horzLines: { color: colours.border } },
@@ -527,6 +577,7 @@ function ReplayChartSurface({ data, index, cursor: rawCursor, initialBars, reduc
       crosshair: { mode: CrosshairMode.Normal, vertLine: { labelBackgroundColor: colours.surface }, horzLine: { labelBackgroundColor: colours.surface } },
       localization: { timeFormatter: (time: Time) => formatTimestamp(Number(time)) },
     });
+    const releaseTypography = bindChartTypography(chart, element);
     const candles = chart.addSeries(CandlestickSeries, {
       upColor: colours.pos, downColor: colours.neg, wickUpColor: colours.pos, wickDownColor: colours.neg,
       borderUpColor: colours.pos, borderDownColor: colours.neg, priceLineVisible: true, priceLineStyle: LineStyle.Dotted,
@@ -541,43 +592,40 @@ function ReplayChartSurface({ data, index, cursor: rawCursor, initialBars, reduc
        priceScaleId: "volume",
      }, 0);
      chart.priceScale("volume").applyOptions({ scaleMargins: { top: 0.78, bottom: 0 } });
-    const initialIndex = input.current.index;
     let layoutFrame = 0;
     const instance: ChartRuntime = {
       chart, candles, closeLine, closeArea, price: candles, mode: "candlestick", volume,
       markers: createSeriesMarkers(candles, [], { autoScale: true }), markerKey: "",
-      colours, indicatorPalette: replayIndicatorPalette(initialIndex.indicators.map((series) => series.id)), lines: new Map(), axisLabels: new Map(), paneIndexes: new Map(),
-      suppressedIndicators: new Set(),
-      prices: initialIndex.candles.map((bar) => { const point = replayPricePoint(bar, "candlestick"); return { ...point, time: point.time as UTCTimestamp }; }),
-      closes: initialIndex.candles.map((bar) => { const point = replayPricePoint(bar, "line"); return { ...point, time: point.time as UTCTimestamp }; }),
-      volumes: initialIndex.candles.map(({ candle }) => ({ time: candle.ts as UTCTimestamp, value: candle.v, color: translucent(candle.c >= candle.o ? colours.pos : colours.neg, 0.28) })),
+      colours, seriesTheme: "dark", lines: new Map(), axisLabels: new Map(), paneIndexes: new Map(),
        cursor: -2, candleCount: 0, following: true, visibleBars: input.current.initialBars,
-       intervalSeconds: input.current.intervalSeconds, annotationSources: [],
+        intervalSeconds: input.current.intervalSeconds, annotationSources: [], history: { markers: [], links: [], levels: [], closed: new Set() }, shade: false,
        updateAnnotations: () => {
          const width = element.clientWidth - chart.priceScale("right").width();
-         const height = chart.panes()[0]?.getHeight() ?? element.clientHeight;
+          const height = chart.panes()[0]?.getHeight() ?? element.clientHeight;
+          if (instance.cursor === input.current.cursor) setPaths(tradePaths(instance, width, height));
          const placed: ChartAnnotation[] = [];
          const candidates = instance.annotationSources.map((source) => {
            const x = chart.timeScale().timeToCoordinate(source.time as UTCTimestamp);
            const y = instance.price.priceToCoordinate(source.price);
            return { source, x, y };
-         }).filter(({ x, y }) => x !== null && y !== null && x >= 0 && x <= width && y >= 0 && y <= height).slice(-12);
+           }).filter(({ x, y }) => x !== null && y !== null && x >= 0 && x <= width && y >= 0 && y <= height)
+             .sort((a, b) => Number(!!b.source.eventId) - Number(!!a.source.eventId) || b.source.time - a.source.time).slice(0, 24);
          for (const { source, x, y } of candidates) {
            if (x === null || y === null) continue;
            const left = Math.max(4, Math.min(width - 88, x - 42));
-           let top = Math.max(4, Math.min(height - 40, y + (source.above ? -46 : 10)));
-           for (let attempt = 0; attempt < 3 && placed.some((label) => Math.abs(label.left - left) < 86 && Math.abs(label.top - top) < 38); attempt += 1) {
-             top = Math.max(4, Math.min(height - 40, top + (source.above ? -40 : 40)));
-           }
-           if (placed.some((label) => Math.abs(label.left - left) < 86 && Math.abs(label.top - top) < 36)) continue;
+            const direction = source.above ? -1 : 1;
+            const top = [1, 2, -1, -2, 3, -3].map(step => y - 18 + direction * step * 41)
+              .find(t => t >= 2 && t <= height - 40 && placed.every(label => Math.abs(label.left - left) >= 86 || Math.abs(label.top - t) >= 40));
+            if (top === undefined) continue;
             placed.push({ ...source, left, top, anchorLeft: x, anchorTop: y });
          }
-          setAnnotations((previous) => previous.length === placed.length && previous.every((label, at) => {
+          const projected = instance.history;
+          setLabels(previous => previous?.history === projected && previous.items.length === placed.length && previous.items.every((label, at) => {
             const next = placed[at];
             return next !== undefined && label.id === next.id && label.label === next.label
               && label.colour === next.colour && label.left === next.left && label.top === next.top
-              && label.anchorLeft === next.anchorLeft && label.anchorTop === next.anchorTop;
-          }) ? previous : placed);
+              && label.price === next.price && label.time === next.time && label.anchorLeft === next.anchorLeft && label.anchorTop === next.anchorTop;
+          }) ? previous : { history: projected, items: placed });
        },
       resize: () => {
         const width = Math.max(1, element.clientWidth);
@@ -624,6 +672,15 @@ function ReplayChartSurface({ data, index, cursor: rawCursor, initialBars, reduc
     };
     const onClick = (event: MouseEventParams<Time>) => inspectPoint(event, true);
     const stopFollowing = () => { instance.following = false; setFollowing(false); };
+    let repaint = 0;
+    const refreshGeometry = (event: MouseEvent) => {
+      if (event.type === "pointermove" && !event.buttons) return;
+      cancelAnimationFrame(repaint);
+      repaint = requestAnimationFrame(instance.updateAnnotations);
+    };
+    element.addEventListener("pointermove", refreshGeometry);
+    element.addEventListener("pointerup", refreshGeometry);
+    element.addEventListener("dblclick", refreshGeometry);
     chart.subscribeCrosshairMove(onCrosshair);
     chart.subscribeClick(onClick);
     chart.timeScale().subscribeVisibleLogicalRangeChange(instance.updateAnnotations);
@@ -633,7 +690,12 @@ function ReplayChartSurface({ data, index, cursor: rawCursor, initialBars, reduc
     resize.observe(element);
     instance.resize();
     return () => {
+      releaseTypography();
       cancelAnimationFrame(layoutFrame);
+      cancelAnimationFrame(repaint);
+      element.removeEventListener("pointermove", refreshGeometry);
+      element.removeEventListener("pointerup", refreshGeometry);
+      element.removeEventListener("dblclick", refreshGeometry);
       resize.disconnect();
       element.removeEventListener("pointerdown", stopFollowing);
       element.removeEventListener("wheel", stopFollowing);
@@ -649,6 +711,18 @@ function ReplayChartSurface({ data, index, cursor: rawCursor, initialBars, reduc
   useEffect(() => {
     const instance = runtime.current;
     if (instance === null) return;
+    instance.seriesTheme = seriesTheme;
+    if (host.current !== null) instance.colours = readColours(host.current);
+    instance.chart.applyOptions({ layout: { textColor: instance.colours.muted } });
+    for (const definition of [...index.indicators, ...(visualSeries === null ? [] : [visualSeries])]) {
+      for (const line of instance.lines.get(definition.id) ?? []) line.applyOptions({ color: lineColour(instance, definition) });
+    }
+    instance.updateAnnotations();
+  }, [seriesTheme, index, visualSeries]);
+
+  useEffect(() => {
+    const instance = runtime.current;
+    if (instance === null) return;
     instance.visibleBars = replayVisibleBars(host.current?.clientWidth ?? 0, window, reachedReplayCandleCount(index, cursor), initialBars);
     paint(instance, index, cursor);
     if (instance.following) follow(instance);
@@ -656,19 +730,27 @@ function ReplayChartSurface({ data, index, cursor: rawCursor, initialBars, reduc
 
   useEffect(() => {
     const instance = runtime.current;
-    if (instance !== null) present(instance, index, cursor, {
-      mode, hiddenMarkers, hiddenIndicators, removedIndicators, selectedEventId, selectedPositionId, timestamp: shown?.candle.ts,
+    if (instance === null) return;
+    present(instance, index, cursor, {
+      mode, history, tradeView, hiddenMarkers, hiddenIndicators, removedIndicators, selectedEventId, selectedPositionId, timestamp: shown?.candle.ts,
     });
-  }, [index, cursor, mode, hiddenMarkers, hiddenIndicators, removedIndicators, selectedEventId, selectedPositionId, shown?.candle.ts]);
+    // Lightweight Charts resolves autoscale on its next paint, after setData/update.
+    const handle = requestAnimationFrame(instance.updateAnnotations);
+    return () => cancelAnimationFrame(handle);
+  }, [index, cursor, mode, history, tradeView, hiddenMarkers, hiddenIndicators, removedIndicators, selectedEventId, selectedPositionId, shown?.candle.ts, seriesTheme]);
 
   useEffect(() => {
     const instance = runtime.current;
-    if (instance === null || selectedEvent === null) return;
-    const range = replayFocusRange(count, selectedEvent.candleIndex, instance.visibleBars);
+    if (instance === null || selectedEvent === null) { focused.current = null; return; }
+    if (focused.current === selectedEventId) return;
+    focused.current = selectedEventId ?? null;
+    const entry = index.markers.find(marker => marker.positionId === selectedEvent.positionId && marker.kind === "entry" && marker.frameIndex <= cursor);
+    const start = entry ? index.timestampIndexes.get(entry.time) ?? selectedEvent.candleIndex : selectedEvent.candleIndex;
+    const range = replayFocusRange(count, (start + selectedEvent.candleIndex) / 2, Math.max(instance.visibleBars, selectedEvent.candleIndex - start + 12));
     const bar = index.candles[selectedEvent.candleIndex];
     if (range !== null) instance.chart.timeScale().setVisibleLogicalRange(range);
     if (bar !== undefined) instance.chart.setCrosshairPosition(bar.candle.c, bar.candle.ts as UTCTimestamp, instance.price);
-  }, [selectedEvent, count, index, mode]);
+  }, [selectedEvent, selectedEventId, count, index, mode, cursor]);
 
   useEffect(() => {
     const instance = runtime.current;
@@ -848,6 +930,9 @@ function ReplayChartSurface({ data, index, cursor: rawCursor, initialBars, reduc
               {MARKER_CATEGORIES.map(({ kind, label: category }) => <label key={kind} className="flex min-h-11 cursor-pointer items-center gap-2 text-xs text-muted">
                 <input type="checkbox" checked={!hiddenMarkers.has(kind)} onChange={() => setHiddenMarkers((previous) => toggleMember(previous, kind))} className="h-4 w-4 accent-accent focus-visible:ring-2 focus-visible:ring-accent" />{category}
               </label>)}
+              {TRADE_CONTROLS.map(([key, name]) => <label key={key} className="flex min-h-11 cursor-pointer items-center gap-2 text-xs text-muted">
+                <input type="checkbox" checked={tradeView[key]} onChange={() => setTradeView(view => ({ ...view, [key]: !view[key] }))} className="h-4 w-4 accent-accent focus-visible:ring-2 focus-visible:ring-accent" />{name}
+              </label>)}
             </div>
             <p className="mt-2 text-xs leading-5 text-muted">Arrows mark entry fills; circles mark exits or true signals. Squares mark pending, refused or liquidated events. Callouts use recorded fill prices, never candle closes. Select an event for its evidence.</p>
           </fieldset>
@@ -884,12 +969,18 @@ function ReplayChartSurface({ data, index, cursor: rawCursor, initialBars, reduc
       <div data-testid="replay-indicator-legend" className="tnum scroll-slim flex min-h-6 max-h-14 flex-wrap items-center gap-x-4 gap-y-0.5 overflow-y-auto px-3 pb-1 text-[10px] leading-4 text-muted">
         {shownIndicators.filter((series) => series.pane !== "oscillator").map((series) => {
           const sample = shown === undefined ? null : replaySampleAt(series, shown.candle.ts, cursor);
-          return <span key={series.id} className="inline-flex max-w-full items-center gap-1.5" title={series.label}>
-            <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: INDICATOR_COLOURS[indicatorPalette.get(series.id) ?? 0] }} />
-            <span className="truncate">{replayIndicatorShortLabel(series.label)}</span><span className="shrink-0 text-ink">{sample?.value == null ? "Unavailable" : formatNumber(sample.value, 2)}</span>
-          </span>;
+          const style = series.indicator === undefined ? undefined : indicatorSeriesStyle(series.indicator, seriesTheme);
+          return <IndicatorLegend key={series.id} label={replayIndicatorShortLabel(series.label)} values={[{
+            id: series.id, label: replayIndicatorShortLabel(series.label), colour: indicatorColour(series),
+            dashed: style?.dashed, width: style?.width,
+            value: sample?.value == null ? "Unavailable" : formatNumber(sample.value, 2),
+          }]} />;
         })}
-        {visualSeries === null || visualSeries.pane === "oscillator" ? null : <span className="inline-flex max-w-full items-center gap-1.5 text-info" title={visualSeries.label}><span aria-hidden className="size-2 shrink-0 rounded-full bg-info" />{replayIndicatorShortLabel(visualSeries.label)} <span className="text-ink">{visualValue == null ? "Unavailable" : formatNumber(visualValue, 2)}</span></span>}
+        {visualSeries === null || visualSeries.pane === "oscillator" ? null : <IndicatorLegend label={replayIndicatorShortLabel(visualSeries.label)} values={[{
+          id: visualSeries.id, label: replayIndicatorShortLabel(visualSeries.label), colour: indicatorColour(visualSeries),
+          dashed: visualSeries.indicator === undefined ? false : indicatorSeriesStyle(visualSeries.indicator, seriesTheme).dashed,
+          value: visualValue == null ? "Unavailable" : formatNumber(visualValue, 2),
+        }]} />}
         {shownIndicators.length === 0 && visualSeries === null ? <span>No recorded indicators at this close</span> : null}
       </div>
       <div className="relative" data-testid="replay-price-pane">
@@ -903,10 +994,16 @@ function ReplayChartSurface({ data, index, cursor: rawCursor, initialBars, reduc
           return <div key={pane.key} data-testid="replay-pane-legend" className="pointer-events-none absolute left-3 right-16 z-10 bg-surface/95 py-1" style={{ top: pane.top + 2 }}>
             <IndicatorLegend label={replayIndicatorShortLabel(members[0]?.label ?? "Indicator")} values={members.map((series) => {
               const sample = shown === undefined ? null : replaySampleAt(series, shown.candle.ts, cursor);
-              return { id: series.id, label: replayIndicatorShortLabel(series.label), value: sample?.value == null ? "Unavailable" : formatNumber(sample.value, 2), colour: series.id.startsWith("visual:") ? "var(--info)" : INDICATOR_COLOURS[indicatorPalette.get(series.id) ?? 0] };
+              return { id: series.id, label: replayIndicatorShortLabel(series.label), value: sample?.value == null ? "Unavailable" : formatNumber(sample.value, 2), colour: indicatorColour(series),
+                dashed: series.indicator === undefined ? false : indicatorSeriesStyle(series.indicator, seriesTheme).dashed };
             })} />
           </div>;
         })}
+        {paths && paths.history === history ? <svg aria-hidden className="pointer-events-none absolute left-0 top-0 z-[8] overflow-hidden" width={paths.width} height={paths.height}>
+          {paths.lines.map(line => <path key={line.id} data-testid="trade-path" data-kind={line.kind} data-position={line.position} d={line.path} stroke={line.colour} fill="none"
+            strokeWidth={line.kind === "fill" ? 2.5 : 1.5} strokeDasharray={line.kind === "target" ? "8 3" : line.kind === "stop" ? "4 2" : line.kind === "trailing" ? "2 2" : undefined} />)}
+          {paths.regions.map(r => <rect key={r.id} x={r.x} width={r.width} height={paths.height} fill={r.colour} opacity="0.08" />)}
+        </svg> : null}
         <svg aria-hidden="true" className="pointer-events-none absolute inset-0 z-[9] h-full w-full overflow-hidden">
           {annotations.map((annotation) => <g key={`${annotation.id}-leader`}>
             <line x1={annotation.anchorLeft} y1={annotation.anchorTop} x2={annotation.left + 42} y2={annotation.top + (annotation.above ? 40 : 0)} stroke={annotation.colour} strokeOpacity="0.55" />
@@ -917,7 +1014,7 @@ function ReplayChartSurface({ data, index, cursor: rawCursor, initialBars, reduc
           {annotations.map((annotation) => <div key={annotation.id} data-testid={annotation.eventId === undefined ? "replay-level-callout" : "replay-fill-callout"}
             className="tnum absolute z-10 w-[84px] rounded-md border bg-surface/95 px-1 py-0.5 text-center text-[10px] font-semibold leading-3"
             style={{ left: annotation.left, top: annotation.top, borderColor: annotation.colour, color: annotation.colour }}>
-            {annotation.eventId === undefined || onSelectEvent === undefined ? <><span className="block">{annotation.label}</span><span>${formatPrice(annotation.price)}</span></> : <button type="button" title="Select this recorded fill" aria-label={`${annotation.label} fill at $${formatPrice(annotation.price)}. Select event.`}
+            {annotation.eventId === undefined || onSelectEvent === undefined ? <><span className="block">{annotation.label}</span><span>${formatPrice(annotation.price)}</span></> : <button type="button" title={`${formatTimestamp(annotation.time)} · Select this recorded fill`} aria-label={`${annotation.label} fill at $${formatPrice(annotation.price)}. Select event.`}
               className="pointer-events-auto block min-h-10 w-full rounded-sm focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
               onClick={() => { if (annotation.eventId !== undefined) onSelectEvent(annotation.eventId); }}><span className="block">{annotation.label}</span><span>${formatPrice(annotation.price)}</span></button>}
           </div>)}

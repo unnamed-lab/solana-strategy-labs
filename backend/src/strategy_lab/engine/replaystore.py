@@ -26,7 +26,7 @@ from strategy_lab.engine.replay_inputs import (
     ReplayInputs,
     capture_inputs,
 )
-from strategy_lab.engine.types import EquityPoint, ExitReason, PositionSide, Trade
+from strategy_lab.engine.types import EquityPoint, ExitReason, OpenPosition, PositionSide, Trade
 
 # Heterogeneous recorder JSON is intentionally opaque beyond structural integrity.
 # All values pass strict finite-JSON validation before serialisation or hashing.
@@ -482,9 +482,11 @@ def _validate_parity(
             )
             for trade in result["trades"]
         ]
+        inventory = [OpenPosition(**p) for p in result.get("open_positions", [])]
         metrics = compute_metrics(
             trades,
             [EquityPoint(**point) for point in result["equity"]],
+            open_positions=inventory,
             initial_equity_usd=result["initial_equity_usd"],
             bars_in_market=result["bars_in_market"],
             total_bars=result["bars"],
@@ -540,6 +542,25 @@ def _validate_parity(
             )
             account, positions = frame["account"], frame["positions"]
             value = account["equity_usd"]
+            exposure = 0.0
+            for position in positions:
+                sign = PositionSide(position["side"]).sign
+                quantity = position["quantity"]
+                mark = position["mark_price"]
+                exposure += sign * quantity * mark
+                if (
+                    quantity <= 0
+                    or mark <= 0
+                    or (
+                        (mark - position["entry_price"]) * quantity * sign
+                        != position["unrealised_pnl_usd"]
+                    )
+                ):
+                    raise ReplayError("resultMismatch")
+            if not math.isclose(exposure, account["position_usd"], abs_tol=1e-9) or (
+                account["cash_usd"] + account["position_usd"] != value
+            ):
+                raise ReplayError("resultMismatch")
             peak = value if peak is None else max(peak, value)
             drawdown = (peak - value) / peak if peak > 0 else 0.0
             maximum_drawdown = max(maximum_drawdown, drawdown)
@@ -572,7 +593,20 @@ def _validate_parity(
         ):
             raise ReplayError("resultMismatch")
         final = trace["frames"][-1]
-        if final["positions"] or final["account"]["unrealised_pnl_usd"] != 0:
+        if len(final["positions"]) != len(inventory):
+            raise ReplayError("resultMismatch")
+        by_pool = {p["pool_id"]: p for p in final["positions"]}
+        for item in inventory:
+            recorded = by_pool.pop(item.pool_id)
+            if item.notional_usd != item.quantity * item.mark_price or any(
+                recorded[key] != value
+                for key, value in asdict(item).items()
+                if key not in {"notional_usd", "planned_notional_usd"}
+            ):
+                raise ReplayError("resultMismatch")
+        if "realised_pnl_usd" in result and (
+            result["realised_pnl_usd"] != final["account"]["realised_pnl_usd"]
+        ):
             raise ReplayError("resultMismatch")
         for account_key, metric_key in (
             ("equity_usd", "final_equity_usd"),

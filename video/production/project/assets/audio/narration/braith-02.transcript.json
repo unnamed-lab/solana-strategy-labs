@@ -1,0 +1,90 @@
+{
+  "audio": "assets/audio/narration/braith-02.wav",
+  "language": "en",
+  "words": [
+    {
+      "text": "Strategy",
+      "start": 0.36,
+      "end": 0.72,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "Lab",
+      "start": 0.8,
+      "end": 1,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "brings",
+      "start": 1.06,
+      "end": 1.32,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "market",
+      "start": 1.38,
+      "end": 1.64,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "research,",
+      "start": 1.7,
+      "end": 2.16,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "technical",
+      "start": 2.5,
+      "end": 2.8,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "analysis,",
+      "start": 2.86,
+      "end": 3.34,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "and",
+      "start": 3.64,
+      "end": 3.74,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "strategy",
+      "start": 3.82,
+      "end": 4.16,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "development",
+      "start": 4.2,
+      "end": 4.66,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "into",
+      "start": 4.72,
+      "end": 4.96,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "one",
+      "start": 5.08,
+      "end": 5.3,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "focused",
+      "start": 5.38,
+      "end": 5.7,
+      "speaker": "speaker_0"
+    },
+    {
+      "text": "workspace.",
+      "start": 5.76,
+      "end": 6.28,
+      "speaker": "speaker_0"
+    }
+  ]
+}
