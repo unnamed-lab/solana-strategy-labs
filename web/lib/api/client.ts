@@ -219,9 +219,10 @@ async function apiFetch<Schema extends z.ZodType>(
       message = parsed.error?.message ?? message;
       fieldErrors = parsed.error?.field_errors;
     } catch {
-      // A non-JSON error body is reported as-is, never swallowed.
+      // A non-JSON body is a platform error page (e.g. Render's HTML 502
+      // while an instance restarts), not API copy: never render it raw.
       if (body.trim()) {
-        message = body.slice(0, 300);
+        message = `The research service returned an error (${response.status}). Retry shortly.`;
       }
     }
     throw new ApiClientError(message, response.status, code, fieldErrors, response.headers.get("retry-after") ?? undefined);
