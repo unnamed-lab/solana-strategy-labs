@@ -71,7 +71,7 @@ export function StrategyBuilder({ pools, presets, catalogue, mode, savedId, init
   const [notice, setNotice] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [poolMatches, setPoolMatches] = useState(pools);
-  const [searchStatus, setSearchStatus] = useState<"ready" | "loading" | "error">("ready");
+  const [searchStatus, setSearchStatus] = useState<"ready" | "loading" | "error">(pools.length > 0 ? "ready" : "loading");
   const [poolIdentities, setPoolIdentities] = useState(pools);
   const [studySearch, setStudySearch] = useState("");
   const [category, setCategory] = useState("all");
@@ -182,8 +182,20 @@ export function StrategyBuilder({ pools, presets, catalogue, mode, savedId, init
     const controller = new AbortController();
     const timeout = setTimeout(() => {
       setSearchStatus("loading");
-      void fetch(`/api/pools?q=${encodeURIComponent(search)}`, { signal: controller.signal, cache: "no-store" })
-        .then(async (response) => { if (!response.ok) throw new Error("Search unavailable"); return PoolsDocumentSchema.parse(await response.json()); })
+      // Same capped research endpoint the Lab uses. The old /api/pools search
+      // returned up to 500 rows at the 15m default with a per-row lookup each,
+      // which timed out on the hosted pool; previous matches stay visible
+      // while this loads instead of blanking the picker.
+      const params = new URLSearchParams({
+        timeframe: isResearchTimeframe(state.timeframe) ? state.timeframe : "1h",
+        verified_only: "false", limit: "50",
+      });
+      const query = search.trim();
+      if (query) params.set("q", query);
+      void fetch(`/api/research/pools?${params.toString()}`, {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]), cache: "no-store",
+      })
+        .then(async (response) => { if (!response.ok) throw new Error("Search unavailable"); return ResearchPoolsSchema.parse(await response.json()); })
         .then((body) => {
           if (controller.signal.aborted) return;
           setPoolMatches(body.pools); setSearchStatus("ready");
@@ -191,12 +203,14 @@ export function StrategyBuilder({ pools, presets, catalogue, mode, savedId, init
         }).catch(() => { if (!controller.signal.aborted) setSearchStatus("error"); });
     }, 300);
     return () => { clearTimeout(timeout); controller.abort(); };
-  }, [search]);
+  }, [search, state.timeframe]);
 
   useEffect(() => {
     if (!state.pool_id || selected) return;
     const controller = new AbortController();
-    void fetch(`/api/pools?q=${encodeURIComponent(`solana_${state.pool_id.replace(/^solana_/, "")}`)}`, { signal: controller.signal, cache: "no-store" })
+    void fetch(`/api/pools?q=${encodeURIComponent(`solana_${state.pool_id.replace(/^solana_/, "")}`)}`, {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]), cache: "no-store",
+    })
       .then(async (response) => {
         if (!response.ok) throw new Error("Pool identity unavailable");
         return PoolsDocumentSchema.parse(await response.json());
@@ -332,7 +346,6 @@ export function StrategyBuilder({ pools, presets, catalogue, mode, savedId, init
           </div>
           <p role="status" className="max-w-prose text-sm leading-5 text-muted">{searchStatus === "loading" ? "Searching the cached catalogue…" : searchStatus === "error" ? "Pool search failed. Change the search or reload to retry." : `${poolMatches.length} matching cached pools. A match does not guarantee historical coverage.`}</p>
           {searchStatus === "ready" && poolMatches.length === 0 ? <p className="text-sm text-muted">No cached pools match this search. Clear it or try a token symbol, full pool address or DEX name.</p> : null}
-          {pools.length === 0 ? <p className="text-sm text-warn">No cached markets yet. Load a Solana pool by address in Lab or save a draft.</p> : null}
           {selected ? <div className="space-y-2 text-sm text-muted"><p>Network: Solana · DEX: {selected.dex ?? "Unknown"}. Cached catalogue, not live search.</p><details><summary className="min-h-11 cursor-pointer content-center text-ink">Inspect full pool identity</summary><div className="space-y-2 pb-2"><p className="break-all">Pool: {selected.address}</p><p className="break-all">Base: {selected.base_token ?? "Unknown"}</p><p className="break-all">Quote: {selected.quote_token ?? "Unknown"}</p></div></details></div> : null}
           {initialPool ? <Button type="button" variant="quiet" onClick={() => update({ pool_id: initialPool })}>Return to pool selected in Lab</Button> : null}
           <div className="grid items-end gap-3 border-t border-line pt-4 sm:grid-cols-2">
