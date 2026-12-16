@@ -18,13 +18,16 @@ import { utc } from "@/lib/lab/readiness";
 
 export type AssetTimeframe = "1h" | "1d";
 
-export function AssetMarketSelector({ timeframe, selectedInstrumentId, disabled, timeframeLocked = false, onSelect, onTimeframe }: {
+export function AssetMarketSelector({ timeframe, selectedInstrumentId, disabled, timeframeLocked = false, onSelect, onTimeframe, nestedInForm = false }: {
   timeframe: AssetTimeframe;
   selectedInstrumentId: string;
   disabled: boolean;
   timeframeLocked?: boolean;
   onSelect: (candidate: AssetCandidate) => void;
   onTimeframe: (timeframe: AssetTimeframe) => void;
+  /** Inside another form (strategy builder) the catalogue search must be a
+   * plain button click, not a submit targeting the outer form. */
+  nestedInForm?: boolean;
 }): ReactElement {
   const [query, setQuery] = useState("");
   const [catalogue, setCatalogue] = useState<MarketAsset[] | null>(null);
@@ -106,7 +109,7 @@ export function AssetMarketSelector({ timeframe, selectedInstrumentId, disabled,
           onChange={(event) => setQuery(event.target.value)} placeholder="Search Bitcoin, ETH, a symbol or coin id…"
           className="min-h-11 w-full min-w-0 bg-transparent text-sm text-ink placeholder:text-muted" />
       </label>
-      <Button type="submit" disabled={disabled || busy !== null}>{busy === "catalogue" ? "Searching catalogue…" : "Search catalogue"}</Button>
+      <Button type={nestedInForm ? "button" : "submit"} disabled={disabled || busy !== null} onClick={nestedInForm ? () => void runCatalogueSearch(query.trim()) : undefined}>{busy === "catalogue" ? "Searching catalogue…" : "Search catalogue"}</Button>
       <Button type="button" variant="secondary" disabled={disabled || busy !== null} onClick={() => void runLiveSearch()}>
         {busy === "live" ? "Searching CoinGecko…" : "Search CoinGecko live"}
       </Button>

@@ -9,7 +9,7 @@ import { utc } from "@/lib/lab/readiness";
 
 import type { AssetTimeframe } from "./asset-market-selector";
 
-export function AssetHistoryForm({ candidate, interval, openedAt, loading, locked, capital, onLoad, onEdit }: {
+export function AssetHistoryForm({ candidate, interval, openedAt, loading, locked, capital, onLoad, onEdit, nestedInForm = false }: {
   candidate: AssetCandidate;
   interval: AssetTimeframe;
   openedAt: number;
@@ -18,6 +18,9 @@ export function AssetHistoryForm({ candidate, interval, openedAt, loading, locke
   capital: number;
   onLoad: (choice: AssetHistoryChoice) => void;
   onEdit: () => void;
+  /** Inside another form (strategy builder) a submit button would target the
+   * outer form and this submit handler would never fire; use a plain button. */
+  nestedInForm?: boolean;
 }): ReactElement {
   const [timeframe, setTimeframe] = useState<AssetTimeframe>(interval);
   const [months, setMonths] = useState(interval === "1d" ? 6 : 1);
@@ -26,14 +29,17 @@ export function AssetHistoryForm({ candidate, interval, openedAt, loading, locke
   const cutoff = until ? Date.parse(`${until}Z`) / 1000 : null;
   const window = historyWindow(timeframe, months, cutoff === null ? openedAt : cutoff + 15);
   const aligned = window.end + 15 <= openedAt && window.start >= 0 && (cutoff === null || cutoff === window.end);
-  return <form className="workflow-panel space-y-3" aria-label="Load asset history" aria-busy={loading} onChange={onEdit} onSubmit={(event) => {
-    event.preventDefault();
+  const submit = (): void => {
     if (aligned && !loading) {
       onLoad({
         coinId: candidate.coinId, symbol: candidate.symbol, name: candidate.name,
         timeframe, start: window.start, end: window.end, capital: Number(amount),
       });
     }
+  };
+  return <form className="workflow-panel space-y-3" aria-label="Load asset history" aria-busy={loading} onChange={onEdit} onSubmit={(event) => {
+    event.preventDefault();
+    submit();
   }}>
     <h2 className="text-xl font-semibold">Load asset history</h2>
     <p className="max-w-prose text-sm leading-6 text-muted">
@@ -60,7 +66,7 @@ export function AssetHistoryForm({ candidate, interval, openedAt, loading, locke
       {timeframe === "1h" ? "Hourly history loads in chunks of at most 31 days." : "Daily history loads in chunks of at most 180 days."}
       {" "}The requested dates are never shortened automatically.
     </p>
-    <Button type="submit" variant="primary" disabled={!aligned || loading}>{loading ? "Loading candles…" : "Load and validate history"}</Button>
+    <Button type={nestedInForm ? "button" : "submit"} variant="primary" disabled={!aligned || loading} onClick={nestedInForm ? submit : undefined}>{loading ? "Loading candles…" : "Load and validate history"}</Button>
     {loading ? <p role="status" className="text-sm text-muted">Checking the cache, fetching missing intervals and verifying the selection…</p> : null}
   </form>;
 }

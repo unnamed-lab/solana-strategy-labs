@@ -417,11 +417,11 @@ export function StrategyBuilder({ pools, presets, catalogue, mode, savedId, init
             ))}
           </fieldset> : null}
           {marketKind === "asset" && mode === "live" ? <>
-            <AssetMarketSelector timeframe={assetTimeframe} selectedInstrumentId={state.pool_id} disabled={busy || assetLoading}
+            <AssetMarketSelector timeframe={assetTimeframe} selectedInstrumentId={state.pool_id} disabled={busy || assetLoading} nestedInForm
               onSelect={selectAsset}
               onTimeframe={(next) => update({ timeframe: next, history_window: null, indicators: retimeIndicators(next) })} />
             {isAsset && assetCandidate ? <AssetHistoryForm key={`${state.pool_id}:${assetTimeframe}`} candidate={assetCandidate}
-              interval={assetTimeframe} capital={state.initial_capital} openedAt={openedAt} loading={assetLoading} locked={false}
+              interval={assetTimeframe} capital={state.initial_capital} openedAt={openedAt} loading={assetLoading} locked={false} nestedInForm
               onEdit={() => setAssetError(null)} onLoad={(choice) => void loadAsset(choice)} /> : null}
             {assetError ? <p role="alert" className="text-sm text-warn">{assetError}</p> : null}
             {state.direction === "both" ? <p role="alert" className="text-sm text-warn">This setup trades shorts. Asset reference runs cannot short an aggregated reference series, so the run will be refused until a long-only strategy is chosen. Long margin on a reference series is synthetic modelled borrowing on reference closes, not a venue margin account.</p> : null}
