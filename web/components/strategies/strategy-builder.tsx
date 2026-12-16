@@ -256,7 +256,10 @@ export function StrategyBuilder({ pools, presets, catalogue, mode, savedId, init
   }, [state.pool_id, isAsset, assetCandidate]);
 
   function retimeIndicators(timeframe: AssetTimeframe): BuilderConfig["indicators"] {
-    return state.indicators.map((study) => ({ ...study, tf: timeframe }));
+    // Studies without an explicit timeframe already follow the execution
+    // interval; only explicit differing ones are rewritten, and rewriting
+    // every study trips the editor's preserved-expression guard.
+    return state.indicators.map((study) => study.tf && study.tf !== timeframe ? { ...study, tf: timeframe } : study);
   }
 
   function selectAsset(candidate: AssetCandidate): void {
