@@ -12,6 +12,12 @@ import { DraftReview } from "@/components/strategies/draft-review";
 import { Copilot } from "@/components/strategies/copilot";
 import { StrategyImport } from "@/components/strategies/strategy-import";
 import { AvailableHistory } from "@/components/strategies/available-history";
+import { AssetHistoryForm } from "@/components/lab/asset-history-form";
+import { AssetMarketSelector, type AssetTimeframe } from "@/components/lab/asset-market-selector";
+import {
+  assetCandidateFromCatalogue, coinIdOfInstrument, isAssetInstrument, loadAssetHistory,
+  searchCachedAssets, type AssetCandidate, type AssetHistoryChoice,
+} from "@/lib/lab/asset";
 import { ResearchPoolsSchema } from "@/lib/contract/research";
 import { useResearchResource } from "@/lib/lab/use-research-resource";
 import { PageHeader } from "@/components/shell/page-header";
@@ -72,6 +78,16 @@ export function StrategyBuilder({ pools, presets, catalogue, mode, savedId, init
   const [search, setSearch] = useState("");
   const [poolMatches, setPoolMatches] = useState(pools);
   const [searchStatus, setSearchStatus] = useState<"ready" | "loading" | "error">(pools.length > 0 ? "ready" : "loading");
+  const [marketKind, setMarketKind] = useState<"pool" | "asset">(isAssetInstrument(state.pool_id) ? "asset" : "pool");
+  const [assetCandidate, setAssetCandidate] = useState<AssetCandidate | null>(null);
+  const [assetLoading, setAssetLoading] = useState(false);
+  const [assetError, setAssetError] = useState<string | null>(null);
+  const [openedAt] = useState(() => Math.floor(Date.now() / 1000));
+  const [previousPoolId, setPreviousPoolId] = useState(state.pool_id);
+  if (state.pool_id !== previousPoolId) {
+    setPreviousPoolId(state.pool_id);
+    if (isAssetInstrument(state.pool_id)) setMarketKind("asset");
+  }
   const [poolIdentities, setPoolIdentities] = useState(pools);
   const [studySearch, setStudySearch] = useState("");
   const [category, setCategory] = useState("all");
@@ -103,13 +119,15 @@ export function StrategyBuilder({ pools, presets, catalogue, mode, savedId, init
     catch (failure) { proposalError = failure instanceof Error ? failure.message : "This draft cannot be applied."; }
   }
   const selected = poolIdentities.find((pool) => pool.pool_id === state.pool_id);
+  const isAsset = isAssetInstrument(state.pool_id);
+  const assetTimeframe: AssetTimeframe = state.timeframe === "1d" ? "1d" : "1h";
   const identity = state.pool_id.replace(/^solana_/, "");
-  const capabilities = useResearchResource(identity && mode === "live"
+  const capabilities = useResearchResource(identity && mode === "live" && !isAsset
     ? `/api/research/pools?${new URLSearchParams({ q: `solana_${identity}`, timeframe: "1h", verified_only: "false" })}`
     : null, ResearchPoolsSchema);
   const native = capabilities.resource.kind === "ready"
     ? capabilities.resource.data.pools.find(row => row.pool_id === identity)?.research.available_timeframes : undefined;
-  const intervals = identity && mode === "live" ? executionIntervals(native ?? []) : RESEARCH_TIMEFRAMES;
+  const intervals: readonly string[] = isAsset ? ["1h", "1d"] : identity && mode === "live" ? executionIntervals(native ?? []) : RESEARCH_TIMEFRAMES;
   const offered = isResearchTimeframe(state.timeframe) && intervals.includes(state.timeframe);
   const matchingIndicators = catalogue.filter((spec) => (category === "all" || spec.category === category) && `${spec.name} ${spec.display_name}`.toLowerCase().includes(studySearch.toLowerCase()));
   const data = currentPreview?.dataset;
@@ -121,7 +139,7 @@ export function StrategyBuilder({ pools, presets, catalogue, mode, savedId, init
   const dataReason = mode === "fixtures" ? "Example mode cannot validate historical market data. Open the cache-backed workspace to run a test."
     : !isResearchTimeframe(state.timeframe) ? "History validation supports 15m, 1h, 4h and 1d. Choose a supported execution interval explicitly."
     : !state.pool_id ? "Select a specific pool."
-    : !selected ? "Resolve the pool address before running."
+    : !(selected || assetCandidate) ? (isAsset ? "Select an asset reference market." : "Resolve the pool address before running.")
     : !offered ? "Choose a pool and interval with at least 60 verified CoinGecko candles."
     : dataLoading ? "Checking the selected period…"
     : !selection || dataError ? "Validate the selected historical period."
@@ -206,7 +224,7 @@ export function StrategyBuilder({ pools, presets, catalogue, mode, savedId, init
   }, [search, state.timeframe]);
 
   useEffect(() => {
-    if (!state.pool_id || selected) return;
+    if (!state.pool_id || selected || isAsset) return;
     const controller = new AbortController();
     void fetch(`/api/pools?q=${encodeURIComponent(`solana_${state.pool_id.replace(/^solana_/, "")}`)}`, {
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]), cache: "no-store",
@@ -221,7 +239,55 @@ export function StrategyBuilder({ pools, presets, catalogue, mode, savedId, init
       })
       .catch(() => { if (!controller.signal.aborted) setError("The selected pool identity could not be loaded. Search for its address or reload before running."); });
     return () => controller.abort();
-  }, [state.pool_id, selected]);
+  }, [state.pool_id, selected, isAsset]);
+
+  useEffect(() => {
+    if (!isAsset || assetCandidate) return;
+    const coinId = coinIdOfInstrument(state.pool_id);
+    if (!coinId) return;
+    const controller = new AbortController();
+    void searchCachedAssets(coinId, controller.signal)
+      .then((rows) => {
+        const found = rows.find((row) => row.provider_asset_id === coinId);
+        if (found && !controller.signal.aborted) setAssetCandidate(assetCandidateFromCatalogue(found));
+      })
+      .catch(() => { /* Unresolved until the user searches or loads history. */ });
+    return () => controller.abort();
+  }, [state.pool_id, isAsset, assetCandidate]);
+
+  function retimeIndicators(timeframe: AssetTimeframe): BuilderConfig["indicators"] {
+    return state.indicators.map((study) => ({ ...study, tf: timeframe }));
+  }
+
+  function selectAsset(candidate: AssetCandidate): void {
+    setAssetCandidate(candidate);
+    setAssetError(null);
+    update({
+      pool_id: candidate.instrumentId, timeframe: assetTimeframe, history_window: null,
+      indicators: retimeIndicators(assetTimeframe),
+    });
+  }
+
+  async function loadAsset(choice: AssetHistoryChoice): Promise<void> {
+    setAssetLoading(true); setAssetError(null);
+    try {
+      await loadAssetHistory(choice, new AbortController().signal);
+      setAssetCandidate((current) => ({
+        assetId: `coingecko:crypto:${choice.coinId}`, coinId: choice.coinId,
+        instrumentId: `coin:${choice.coinId}`, symbol: choice.symbol, name: choice.name,
+        rank: current?.coinId === choice.coinId ? current.rank : null,
+        history: current?.coinId === choice.coinId ? current.history : {},
+      }));
+      update({
+        pool_id: `coin:${choice.coinId}`, timeframe: choice.timeframe,
+        initial_capital: choice.capital, history_window: { start: choice.start, end: choice.end },
+        indicators: retimeIndicators(choice.timeframe),
+      });
+      setNotice("Asset history loaded. Validate historical data to confirm eligibility before saving as ready or running.");
+    } catch (failure) {
+      setAssetError(failure instanceof Error ? failure.message : "Could not verify the asset history. Retry or select another asset.");
+    } finally { setAssetLoading(false); }
+  }
 
   function update(patch: BuilderPatch): void {
     if (mutation.current) return;
@@ -340,6 +406,27 @@ export function StrategyBuilder({ pools, presets, catalogue, mode, savedId, init
           </div>
         </Section>
         <Section id="builder-market" title="Market and historical period" hidden={!expanded && stage !== 1}>
+          {mode === "live" ? <fieldset className="flex gap-1 rounded-input border border-line-strong p-1" aria-label="Strategy market type">
+            <legend className="sr-only">Strategy market type</legend>
+            {(["pool", "asset"] as const).map(kind => (
+              <button key={kind} type="button" aria-pressed={marketKind === kind} disabled={busy}
+                className={`min-h-11 flex-1 rounded-md px-4 text-sm font-medium ${marketKind === kind ? "bg-accent text-accent-ink" : "text-muted hover:text-ink"}`}
+                onClick={() => setMarketKind(kind)}>
+                {kind === "pool" ? "Solana pools" : "Asset reference prices"}
+              </button>
+            ))}
+          </fieldset> : null}
+          {marketKind === "asset" && mode === "live" ? <>
+            <AssetMarketSelector timeframe={assetTimeframe} selectedInstrumentId={state.pool_id} disabled={busy || assetLoading}
+              onSelect={selectAsset}
+              onTimeframe={(next) => update({ timeframe: next, history_window: null, indicators: retimeIndicators(next) })} />
+            {isAsset && assetCandidate ? <AssetHistoryForm key={`${state.pool_id}:${assetTimeframe}`} candidate={assetCandidate}
+              interval={assetTimeframe} capital={state.initial_capital} openedAt={openedAt} loading={assetLoading} locked={false}
+              onEdit={() => setAssetError(null)} onLoad={(choice) => void loadAsset(choice)} /> : null}
+            {assetError ? <p role="alert" className="text-sm text-warn">{assetError}</p> : null}
+            {state.direction === "both" ? <p role="alert" className="text-sm text-warn">This setup trades shorts. Asset reference runs cannot short an aggregated reference series, so the run will be refused until a long-only strategy is chosen. Long margin on a reference series is synthetic modelled borrowing on reference closes, not a venue margin account.</p> : null}
+            <p className="text-sm text-muted">Coin OHLC has no candle volume: volume-reading indicators are refused for asset runs, and fills are priced with fixed reference-price slippage plus the configured fee.</p>
+          </> : <>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Search cached Solana pairs, addresses or DEXes"><input className={CONTROL} type="search" autoComplete="off" maxLength={200} value={search} onChange={(event) => setSearch(event.target.value)} /></Field>
             <Field label="Specific Solana pool (required)"><select className={CONTROL} value={state.pool_id} onChange={(event) => update({ pool_id: event.target.value })}><option value="">Choose a pool, not just a token</option>{state.pool_id && !poolMatches.some((pool) => pool.pool_id === state.pool_id) ? <option value={state.pool_id}>{selected?.name ?? state.pool_id} · selected pool</option> : null}{poolMatches.map((pool) => <option key={pool.pool_id} value={pool.pool_id}>{pool.name ?? `${pool.base_symbol ?? "?"}/${pool.quote_symbol ?? "?"}`} · {pool.dex ?? "DEX unknown"} · {pool.address.slice(0, 8)}…{pool.address.slice(-4)}</option>)}</select></Field>
@@ -348,16 +435,17 @@ export function StrategyBuilder({ pools, presets, catalogue, mode, savedId, init
           {searchStatus === "ready" && poolMatches.length === 0 ? <p className="text-sm text-muted">No cached pools match this search. Clear it or try a token symbol, full pool address or DEX name.</p> : null}
           {selected ? <div className="space-y-2 text-sm text-muted"><p>Network: Solana · DEX: {selected.dex ?? "Unknown"}. Cached catalogue, not live search.</p><details><summary className="min-h-11 cursor-pointer content-center text-ink">Inspect full pool identity</summary><div className="space-y-2 pb-2"><p className="break-all">Pool: {selected.address}</p><p className="break-all">Base: {selected.base_token ?? "Unknown"}</p><p className="break-all">Quote: {selected.quote_token ?? "Unknown"}</p></div></details></div> : null}
           {initialPool ? <Button type="button" variant="quiet" onClick={() => update({ pool_id: initialPool })}>Return to pool selected in Lab</Button> : null}
+          </>}
           <div className="grid items-end gap-3 border-t border-line pt-4 sm:grid-cols-2">
             <Field label="Historical period"><select className={CONTROL} value={state.history_window ? "custom" : state.months} onChange={(event) => {
               if (event.target.value !== "custom") { update({ months: Number(event.target.value) as BuilderConfig["months"], history_window: null }); return; }
               const end = data?.requested_end ?? Math.floor((Date.now() / 1000 - 15) / SECONDS[state.timeframe]) * SECONDS[state.timeframe];
               update({ history_window: state.history_window ?? { start: data?.requested_start ?? end - 60 * 86400, end } });
             }}>{[2, 3, 4, 6, 12].map((months) => <option key={months} value={months}>{months} calendar months</option>)}<option value="custom">Exact UTC range</option></select></Field>
-              <Button type="button" variant="secondary" disabled={mode !== "live" || !selected || !offered || dataLoading || busy || issues.length > 0 || pendingJSON} onClick={() => void validateData()}>{dataLoading ? "Validating history…" : "Validate historical data"}</Button>
+              <Button type="button" variant="secondary" disabled={mode !== "live" || !(selected || assetCandidate) || !offered || dataLoading || busy || issues.length > 0 || pendingJSON} onClick={() => void validateData()}>{dataLoading ? "Validating history…" : "Validate historical data"}</Button>
           </div>
           <p className="max-w-prose text-sm leading-5 text-muted">This checks native {state.timeframe} candles cached by the service. No provider quota is spent. Availability depends on the market and interval; no period or pool is silently substituted.</p>
-          <AvailableHistory key={`${state.pool_id}:${state.timeframe}`} poolId={state.pool_id} timeframe={state.timeframe} seconds={SECONDS[state.timeframe]} disabled={busy || dataLoading} onChoose={(window) => { update({ history_window: window }); setNotice("Available range selected explicitly. Validate historical data before saving as ready or running."); }} />
+          {!isAsset ? <AvailableHistory key={`${state.pool_id}:${state.timeframe}`} poolId={state.pool_id} timeframe={state.timeframe} seconds={SECONDS[state.timeframe]} disabled={busy || dataLoading} onChoose={(window) => { update({ history_window: window }); setNotice("Available range selected explicitly. Validate historical data before saving as ready or running."); }} /> : null}
           {state.history_window ? <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             <Field label="History start (UTC, inclusive)"><input className={CONTROL} type="datetime-local" autoComplete="off" value={Number.isFinite(state.history_window.start) ? inputDate(state.history_window.start) : ""} onChange={(event) => update({ history_window: { ...state.history_window!, start: timestamp(event.target.value) } })} /></Field>
             <Field label="History end (UTC, exclusive)"><input className={CONTROL} type="datetime-local" autoComplete="off" value={Number.isFinite(state.history_window.end) ? inputDate(state.history_window.end) : ""} onChange={(event) => update({ history_window: { ...state.history_window!, end: timestamp(event.target.value) } })} /></Field>
@@ -365,11 +453,11 @@ export function StrategyBuilder({ pools, presets, catalogue, mode, savedId, init
           {dataLoading ? <div aria-label="Validating history" className="h-28 animate-pulse rounded-panel bg-surface-2 motion-reduce:animate-none" /> : null}
           {dataError ? <p role="alert" className="break-words text-sm text-neg">{dataError}</p> : null}
           {data ? <div className="space-y-3 border-t border-line pt-4" role="status"><h3 className="text-sm font-medium text-ink">{eligible ? "History eligible for backtesting" : "History is not eligible"}</h3>
-            <dl className="tnum grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[auto_minmax(0,1fr)]"><dt className="text-muted">Source</dt><dd>{data.provider === "coingecko" ? "Verified CoinGecko pool OHLCV" : "Unverified local cache"}</dd><dt className="text-muted">Requested UTC</dt><dd>{utc(data.requested_start)} to {utc(data.requested_end)} (exclusive)</dd><dt className="text-muted">Actual UTC</dt><dd>{utc(data.actual_start)} to {utc(data.actual_end)}</dd><dt className="text-muted">Candles / gaps</dt><dd>{data.candle_count} / {data.missing_intervals} omitted intervals</dd><dt className="text-muted">Retrieved UTC</dt><dd>{utc(data.retrieved_at)}</dd><dt className="text-muted">Fingerprint</dt><dd className="break-all font-mono text-xs">{data.fingerprint}</dd></dl>
+            <dl className="tnum grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[auto_minmax(0,1fr)]"><dt className="text-muted">Source</dt><dd>{data.provider === "coingecko" ? (isAsset ? "CoinGecko asset reference OHLC" : "Verified CoinGecko pool OHLCV") : "Unverified local cache"}</dd><dt className="text-muted">Requested UTC</dt><dd>{utc(data.requested_start)} to {utc(data.requested_end)} (exclusive)</dd><dt className="text-muted">Actual UTC</dt><dd>{utc(data.actual_start)} to {utc(data.actual_end)}</dd><dt className="text-muted">Candles / gaps</dt><dd>{data.candle_count} / {data.missing_intervals} omitted intervals</dd><dt className="text-muted">Retrieved UTC</dt><dd>{utc(data.retrieved_at)}</dd><dt className="text-muted">Fingerprint</dt><dd className="break-all font-mono text-xs">{data.fingerprint}</dd></dl>
             {data.warnings.map((warning) => <p key={warning} className="text-sm text-warn">{warning}</p>)}
             {!data.coverage_complete ? <p className="text-sm text-muted">This range is not fully available on the service. Use “View available history” to choose cached dates, or browse another market. Your original selection stays unchanged until you choose.</p> : null}
           </div> : null}
-          {currentPreview && currentPreview.candles.length > 0 ? <div className="min-w-0 space-y-3 border-t border-line pt-4"><h3 className="text-sm font-medium text-ink">Historical chart inspection</h3><PriceChart candles={currentPreview.candles} bucketSeconds={SECONDS[state.timeframe]} frameKey={`${selectionKey}:${data?.fingerprint}`} trades={result?.run.result.trades ?? []} liquidations={[]} showEvents={result !== null} precision={6} label={selected?.name ?? state.pool_id} timeframeLabel={state.timeframe} groups={previewGroups(currentPreview, state)} loadingOlder={false} hasMore={false} olderError={null} onLoadOlder={noop} initialBars={150} /></div> : null}
+          {currentPreview && currentPreview.candles.length > 0 ? <div className="min-w-0 space-y-3 border-t border-line pt-4"><h3 className="text-sm font-medium text-ink">Historical chart inspection</h3><PriceChart candles={currentPreview.candles} bucketSeconds={SECONDS[state.timeframe]} frameKey={`${selectionKey}:${data?.fingerprint}`} trades={result?.run.result.trades ?? []} liquidations={[]} showEvents={result !== null} precision={6} label={selected?.name ?? assetCandidate?.name ?? state.pool_id} timeframeLabel={state.timeframe} groups={previewGroups(currentPreview, state)} loadingOlder={false} hasMore={false} olderError={null} onLoadOlder={noop} initialBars={150} /></div> : null}
         </Section>
         <Section id="builder-indicators" title="Indicators" hidden={!expanded && stage !== 2 && stage !== 3}>
           <div className="flex flex-wrap gap-2">
@@ -467,7 +555,7 @@ export function StrategyBuilder({ pools, presets, catalogue, mode, savedId, init
             <p className="break-words text-base font-medium text-ink">{state.name || "Name required"}</p>
             <p className="tnum text-xs text-muted">v{state.version} · {unchanged ? `Saved revision ${saved?.revision ?? ""}` : "Unsaved editor changes"}</p>
           </div>
-          <p className="break-words text-sm text-ink">{selected?.name ?? "No pool selected"} · {selected?.dex ?? "No DEX"} · Solana</p>
+          <p className="break-words text-sm text-ink">{isAsset ? `${assetCandidate?.name ?? state.pool_id} · asset reference price` : `${selected?.name ?? "No pool selected"} · ${selected?.dex ?? "No DEX"} · Solana`}</p>
           <dl className="tnum space-y-2 border-y border-line py-3 text-sm">
             <div className="flex flex-wrap justify-between gap-x-3 gap-y-1"><dt className="text-muted">Execution</dt><dd className="text-ink">{state.timeframe} · {state.history_window ? "Exact UTC range" : `${state.months} months`}</dd></div>
             {state.history_window && Number.isFinite(state.history_window.start) && Number.isFinite(state.history_window.end) ? <div className="space-y-1"><dt className="text-muted">Historical dates</dt><dd className="tnum break-words text-sm text-ink">{utc(state.history_window.start)} to {utc(state.history_window.end)} (exclusive)</dd></div> : null}
