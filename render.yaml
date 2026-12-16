@@ -63,9 +63,9 @@ services:
       - key: BACKTEST_MAX_DAYS
         value: "90"
       - key: BACKTEST_MAX_CANDLES
-        value: "1000"
+        value: "6000"
       - key: BACKTEST_MAX_WORK
-        value: "50000"
+        value: "250000"
       - key: BACKTEST_TIMEOUT_SECONDS
         value: "50"
       - key: ENDPOINT_LIMITS

@@ -67,8 +67,10 @@ class Settings(BaseSettings):
     backtest_global_daily: int = Field(default=30, ge=0, le=500)
     backtest_max_concurrency: int = Field(default=1, ge=1, le=4)
     backtest_max_days: int = Field(default=90, ge=1, le=366)
-    backtest_max_candles: int = Field(default=1000, ge=60, le=3000)
-    backtest_max_work: int = Field(default=50000, ge=60, le=300000)
+    # 6,000 candles covers two calendar months even at 15m (about 5,900 bars);
+    # the 50s bounded-child timeout, not this cap, is the real CPU guard.
+    backtest_max_candles: int = Field(default=6000, ge=60, le=10000)
+    backtest_max_work: int = Field(default=250000, ge=60, le=300000)
     backtest_timeout_seconds: int = Field(default=50, ge=1, le=90)
     endpoint_limits: dict[str, int] = Field(default_factory=dict)
     trusted_proxies: tuple[str, ...] = ()
