@@ -106,6 +106,20 @@ class CandleCache:
             return None
         return self._pool_from_row(row)
 
+    def get_pools(self, pool_ids: list[str]) -> dict[str, PoolMeta]:
+        """Batch form of get_pool for one listing page: one query per chunk of 500."""
+        found: dict[str, PoolMeta] = {}
+        for start in range(0, len(pool_ids), 500):
+            chunk = pool_ids[start : start + 500]
+            placeholders = ", ".join("?" for _ in chunk)
+            # Placeholders are literal ? tokens only; ids stay bound parameters.
+            sql = f"SELECT * FROM pools WHERE pool_id IN ({placeholders})"  # noqa: S608
+            rows = self._db.execute(sql, chunk).fetchall()
+            for row in rows:
+                meta = self._pool_from_row(row)
+                found[meta.pool_id] = meta
+        return found
+
     def iter_pools(self) -> list[PoolMeta]:
         rows = self._db.execute("SELECT * FROM pools ORDER BY pool_id").fetchall()
         return [self._pool_from_row(row) for row in rows]

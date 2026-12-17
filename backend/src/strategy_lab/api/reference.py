@@ -513,7 +513,7 @@ def _bare_pool_id(pool_id: str) -> str:
 
 
 _POOL_SEARCH_SQL = """
-WITH matched AS (
+WITH matched AS MATERIALIZED (
     SELECT p.pool_id,
       CASE WHEN upper(COALESCE(json_extract(p.meta_json, '$.base_symbol'), ''))
         IN ('USDC','USDT','DAI','USDS','USD1','PYUSD','USDE','FDUSD','TUSD','FRAX','EURC')
@@ -590,11 +590,13 @@ def _pool_page(
     selected = connection.execute(_POOL_SEARCH_SQL, params).fetchall()
     total = int(selected[0]["total"])
     cache = CandleCache(connection)
+    page_ids = [str(row["pool_id"]) for row in selected if row["pool_id"] is not None]
+    metas = cache.get_pools(page_ids)
     rows = []
     for row in selected:
         if row["pool_id"] is None:
             continue
-        meta = cache.get_pool(str(row["pool_id"]))
+        meta = metas.get(str(row["pool_id"]))
         if meta is None:
             continue
         last = int(row["last_ts"]) if row["last_ts"] is not None else None

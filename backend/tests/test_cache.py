@@ -121,6 +121,25 @@ def test_unknown_pool_returns_none(cache: CandleCache) -> None:
     assert cache.get_pool("missing") is None
 
 
+def test_get_pools_batches_a_page_and_skips_missing(cache: CandleCache) -> None:
+    # given
+    cache.upsert_pool(
+        PoolMeta(pool_id="p1", network="solana", address="a1", dex="orca", base_token="SOL")
+    )
+    cache.upsert_pool(
+        PoolMeta(pool_id="p2", network="solana", address="a2", dex="raydium", base_token="BONK")
+    )
+
+    # when
+    found = cache.get_pools(["p2", "missing", "p1"])
+
+    # then
+    assert set(found) == {"p1", "p2"}
+    assert found["p1"] == cache.get_pool("p1")
+    assert found["p2"] == cache.get_pool("p2")
+    assert cache.get_pools([]) == {}
+
+
 # Pool catalogue and universes ---------------------------------------------
 
 

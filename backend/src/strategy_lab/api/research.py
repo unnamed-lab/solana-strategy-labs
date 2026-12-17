@@ -141,54 +141,58 @@ def _research_connection(settings: SettingsDep) -> Iterator[sqlite3.Connection]:
 ResearchConnectionDep = Annotated[sqlite3.Connection, Depends(_research_connection)]
 
 _COVERAGE_SQL = """
-SELECT c.pool_id,
+SELECT e.pool_id,
        COUNT(*) AS candle_count,
-       MIN(c.ts) AS first_ts,
-       MAX(c.ts) AS last_ts,
-       SUM(CASE WHEN c.flags != 0 THEN 1 ELSE 0 END) AS flagged_candles,
-       SUM(CASE WHEN research_evidence(
+       MIN(e.ts) AS first_ts,
+       MAX(e.ts) AS last_ts,
+       SUM(CASE WHEN e.flags != 0 THEN 1 ELSE 0 END) AS flagged_candles,
+       SUM(CASE WHEN e.evidence = 1 THEN 1 ELSE 0 END) AS verified_coingecko,
+       SUM(CASE WHEN e.evidence > 0 THEN 1 ELSE 0 END) AS verified_candles,
+       MAX(CASE WHEN e.evidence > 0 THEN e.observed_at END) AS retrieved_at
+FROM (
+    SELECT c.pool_id, c.ts, c.flags,
+           research_evidence(
              c.pool_id, c.tf, c.ts, c.o, c.h, c.l, c.c, c.v, c.flags,
-             p.source, p.candle_hash) = 1 THEN 1 ELSE 0 END) AS verified_coingecko,
-       SUM(CASE WHEN research_evidence(
-             c.pool_id, c.tf, c.ts, c.o, c.h, c.l, c.c, c.v, c.flags,
-             p.source, p.candle_hash) > 0 THEN 1 ELSE 0 END) AS verified_candles,
-       MAX(CASE WHEN research_evidence(
-             c.pool_id, c.tf, c.ts, c.o, c.h, c.l, c.c, c.v, c.flags,
-             p.source, p.candle_hash) > 0 THEN p.observed_at END) AS retrieved_at
-FROM candles c
-LEFT JOIN candle_provenance p
-  ON p.pool_id = c.pool_id AND p.tf = c.tf AND p.ts = c.ts
-WHERE c.tf = ?{pool_filter}
-  AND c.ts + CASE c.tf WHEN '1m' THEN 60 WHEN '5m' THEN 300
-      WHEN '15m' THEN 900 WHEN '1h' THEN 3600 WHEN '4h' THEN 14400
-      WHEN '12h' THEN 43200 WHEN '1d' THEN 86400 END + 15 <= unixepoch()
-GROUP BY c.pool_id
+             p.source, p.candle_hash) AS evidence,
+           p.observed_at
+    FROM candles c
+    LEFT JOIN candle_provenance p
+      ON p.pool_id = c.pool_id AND p.tf = c.tf AND p.ts = c.ts
+    WHERE c.tf = ?{pool_filter}
+      AND c.ts + CASE c.tf WHEN '1m' THEN 60 WHEN '5m' THEN 300
+          WHEN '15m' THEN 900 WHEN '1h' THEN 3600 WHEN '4h' THEN 14400
+          WHEN '12h' THEN 43200 WHEN '1d' THEN 86400 END + 15 <= unixepoch()
+    LIMIT -1
+) e
+GROUP BY e.pool_id
 """
 
 _AVAILABLE_SQL = """
-SELECT c.pool_id,
-       c.tf,
+SELECT e.pool_id,
+       e.tf,
        COUNT(*) AS candle_count,
-       MIN(c.ts) AS first_ts,
-       MAX(c.ts) AS last_ts,
-       SUM(CASE WHEN c.flags != 0 THEN 1 ELSE 0 END) AS flagged_candles,
-       SUM(CASE WHEN research_evidence(
+       MIN(e.ts) AS first_ts,
+       MAX(e.ts) AS last_ts,
+       SUM(CASE WHEN e.flags != 0 THEN 1 ELSE 0 END) AS flagged_candles,
+       SUM(CASE WHEN e.evidence = 1 THEN 1 ELSE 0 END) AS verified_coingecko,
+       SUM(CASE WHEN e.evidence > 0 THEN 1 ELSE 0 END) AS verified_candles,
+       MAX(CASE WHEN e.evidence > 0 THEN e.observed_at END) AS retrieved_at
+FROM (
+    SELECT c.pool_id, c.tf, c.ts, c.flags,
+           research_evidence(
              c.pool_id, c.tf, c.ts, c.o, c.h, c.l, c.c, c.v, c.flags,
-             p.source, p.candle_hash) = 1 THEN 1 ELSE 0 END) AS verified_coingecko,
-       SUM(CASE WHEN research_evidence(
-             c.pool_id, c.tf, c.ts, c.o, c.h, c.l, c.c, c.v, c.flags,
-             p.source, p.candle_hash) > 0 THEN 1 ELSE 0 END) AS verified_candles,
-       MAX(CASE WHEN research_evidence(
-             c.pool_id, c.tf, c.ts, c.o, c.h, c.l, c.c, c.v, c.flags,
-             p.source, p.candle_hash) > 0 THEN p.observed_at END) AS retrieved_at
-FROM candles c
-LEFT JOIN candle_provenance p
-  ON p.pool_id = c.pool_id AND p.tf = c.tf AND p.ts = c.ts
-WHERE c.tf IN ({placeholders}) AND c.pool_id IN ({pool_ids})
-  AND c.ts + CASE c.tf WHEN '1m' THEN 60 WHEN '5m' THEN 300
-      WHEN '15m' THEN 900 WHEN '1h' THEN 3600 WHEN '4h' THEN 14400
-      WHEN '12h' THEN 43200 WHEN '1d' THEN 86400 END + 15 <= unixepoch()
-GROUP BY c.pool_id, c.tf
+             p.source, p.candle_hash) AS evidence,
+           p.observed_at
+    FROM candles c
+    LEFT JOIN candle_provenance p
+      ON p.pool_id = c.pool_id AND p.tf = c.tf AND p.ts = c.ts
+    WHERE c.tf IN ({placeholders}) AND c.pool_id IN ({pool_ids})
+      AND c.ts + CASE c.tf WHEN '1m' THEN 60 WHEN '5m' THEN 300
+          WHEN '15m' THEN 900 WHEN '1h' THEN 3600 WHEN '4h' THEN 14400
+          WHEN '12h' THEN 43200 WHEN '1d' THEN 86400 END + 15 <= unixepoch()
+    LIMIT -1
+) e
+GROUP BY e.pool_id, e.tf
 """
 
 
@@ -355,6 +359,11 @@ def list_research_pools(
     clause, search_params = _search_clause(search)
     filters: dict[str, str] = {}
     params: list[object] = [tf.value]
+    if clause:
+        # The coverage CTE carries its own copy of the search predicate so
+        # evidence hashing only runs for pools the search can match. The
+        # main query below repeats the same predicate and parameters.
+        params.extend(search_params)
     if min_liquidity_usd_seen is not None:
         filters["liquidity"] = (
             "typeof(json_extract(p.meta_json, '$.reserve_usd')) IN ('integer', 'real') "
@@ -390,8 +399,16 @@ def list_research_pools(
         for key, condition in filters.items()
     )
     params.extend(search_params)
+    # The clause is built from fixed fragments by _search_clause; the search
+    # text itself only ever travels as a bound parameter.
+    pool_filter = (
+        f" AND c.pool_id IN (SELECT p.pool_id FROM pools p"  # noqa: S608
+        f" WHERE p.network = 'solana' AND {clause})"
+        if clause
+        else ""
+    )
     sql = f"""
-WITH cov AS ({_COVERAGE_SQL.format(pool_filter="")})
+WITH cov AS ({_COVERAGE_SQL.format(pool_filter=pool_filter)})
 SELECT p.pool_id, p.fetched_at, p.meta_json {checks}
 FROM pools p
 LEFT JOIN cov ON cov.pool_id = p.pool_id
