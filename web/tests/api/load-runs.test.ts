@@ -91,8 +91,11 @@ describe("stored run history", { timeout: 30_000 }, () => {
     // #when
     const { runs, truncated } = await loadRuns({ riskEvents: false });
     // #then
+    // List views cap envelopes at the newest 100 runs by design (b2be836);
+    // the summaries probe past 200 still decides the second page request,
+    // and truncation surfaces whenever the window hides summaries.
     expect([runs.length, truncated, paths.filter(path => path.startsWith("/api/runs?")).length])
-      .toEqual([Math.min(200, count), count > 200, count >= 200 ? 2 : 1]);
+      .toEqual([Math.min(count, 100), count > 100, count >= 200 ? 2 : 1]);
   });
 
   it("propagates a refusal and stops scheduling further envelopes", async () => {
@@ -103,6 +106,6 @@ describe("stored run history", { timeout: 30_000 }, () => {
     await expect(loadRuns({ riskEvents: false })).rejects.toMatchObject({ status: 429 });
     await new Promise<void>(resolve => setImmediate(resolve));
     // #then only the first in-flight batch can have started
-    expect(paths.filter(path => path.startsWith("/api/runs/"))).toHaveLength(8);
+    expect(paths.filter(path => path.startsWith("/api/runs/"))).toHaveLength(3);
   });
 });

@@ -196,7 +196,7 @@ test("an accepted JSON strategy respects history eligibility before running and 
   const imported = { ...JSON.parse(await field.inputValue()) as Record<string, unknown>, name: "Imported research E2E hypothesis" };
   await field.fill(JSON.stringify(imported));
   await page.getByRole("button", { name: "Apply JSON to visual builder", exact: true }).click();
-  const searchResponse = page.waitForResponse((candidate) => new URL(candidate.url()).pathname === "/api/pools" && new URL(candidate.url()).searchParams.get("q") === "SOL");
+  const searchResponse = page.waitForResponse((candidate) => new URL(candidate.url()).pathname === "/api/research/pools" && new URL(candidate.url()).searchParams.get("q") === "SOL");
   await page.getByLabel("Search cached Solana pairs, addresses or DEXes", { exact: true }).fill("SOL");
   expect((await searchResponse).ok()).toBe(true);
   const pool = page.getByLabel("Specific Solana pool (required)");
