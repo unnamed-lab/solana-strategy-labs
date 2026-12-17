@@ -4,8 +4,6 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { PublicKey } from "@solana/web3.js";
-
 import {
   AnchorConfirmResponseSchema,
   AnchorPrepareResponseSchema,
@@ -14,7 +12,7 @@ import {
 import { SolanaClusterSchema, type SolanaCluster } from "@/lib/contract/primitives";
 import { ApiErrorSchema } from "@/lib/contract/api";
 import { solanaProviders } from "@/lib/auth/wallet";
-import { sendAnchorMemo, type AnchorWallet } from "@/lib/wallet/anchor-tx";
+import type { AnchorWallet } from "@/lib/wallet/anchor-tx";
 
 async function postJson(path: string, body: unknown): Promise<unknown> {
   const response = await fetch(path, {
@@ -89,6 +87,12 @@ export function AnchorPanel({
     setBusy(true);
     setError("");
     try {
+      // web3.js is only needed at signing time; loading it here keeps the
+      // Reports page free of the transaction library until an anchor action.
+      const [{ PublicKey }, { sendAnchorMemo }] = await Promise.all([
+        import("@solana/web3.js"),
+        import("@/lib/wallet/anchor-tx"),
+      ]);
       const signature = await sendAnchorMemo({
         wallet: {
           publicKey: new PublicKey(wallet.publicKey.toString()),

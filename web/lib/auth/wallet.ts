@@ -34,8 +34,20 @@ export async function accountRequest(path: string, init?: RequestInit): Promise<
   return result.json();
 }
 
-export async function fetchAccess(): Promise<Access> {
-  return AccessSchema.parse(await accountRequest("/api/auth/access"));
+let inFlightAccess: Promise<Access> | null = null;
+
+/**
+ * Concurrent callers (shell wallet button, Lab) share one access check.
+ * The slot clears on settle, so focus, midnight and post-sign-in refreshes
+ * still re-read the service; nothing is cached beyond the in-flight window.
+ */
+export function fetchAccess(): Promise<Access> {
+  inFlightAccess ??= accountRequest("/api/auth/access")
+    .then((payload) => AccessSchema.parse(payload))
+    .finally(() => {
+      inFlightAccess = null;
+    });
+  return inFlightAccess;
 }
 
 export async function submitJudgeAccess(code: string): Promise<void> {
