@@ -75,3 +75,17 @@ Plan and audit: [MULTI_MARKET_PLAN.md](MULTI_MARKET_PLAN.md).
 - [x] QA-002: full 47-case browser audit passed in the isolated sandbox; remaining flakes passed on isolated reruns. 2026-12-15 audit reran the full suite in production mode: 47 passed clean (8.8m) after spec corrections for the Paper-trade status label and Universe chart auto-paging; see docs/qa/development-readiness-report.md.
 - [x] QA-001: repeat combined checks and reconcile results with the browser report.
 - [x] Record checks, reviews, commit IDs, outstanding failures and next action. M2-M5, wallet/anchoring and QA-002 committed and pushed (932f08c, f74f439, 761938f, d63ca16, 109bb9e); final-tree `pnpm check` passed (1,950 backend, 1,080 web, build). Next: M7 staging decisions (hosting, approved feed, operator market) gate any public paper release; ENG-002 clean-export recovery remains blocked.
+
+## Performance (2026-12-16, [audit](PERFORMANCE_AUDIT_2026-12-16.md))
+
+| ID and task | Priority / status | Evidence or remaining work |
+|---|---|---|
+| PERF-01 In-shell loading skeletons for Lab, Reports, Universe, Settings, Markets | P1 VERIFIED | Production build streams each skeleton first (document first byte 19 to 85ms); warm FCP 144 to 228ms per route; in-app navigation probe observed no full-screen splash. Root splash retained for initial documents. |
+| PERF-02 Single-flight access check | P1 VERIFIED | New unit test counts one network call for concurrent callers and a re-read after settle. No TTL caching of tier or quota (DECISIONS 251); staggered hydration can still duplicate once. |
+| PERF-03 Defer web3.js to the anchor action | P1 VERIFIED | Cold-context Reports script transfer 281KB with the 357KB raw web3 chunk absent; dynamic import inside the sign-and-send handler only. |
+| PERF-04 Pool page batch fetch and materialised CTE | P1 VERIFIED | Row-identical output on eight cases before the change; warm `/api/pools?limit=100` 22 to 47ms; stable response hash. Fully cold first-hit comparison not repeated (OS cache warm). |
+| PERF-05 Marketing home long tasks | P2 BACKLOG | Cold load showed six long tasks (max 274ms). GSAP already lazy; revisit only with a cold-context trace. |
+| PERF-06 Remove unused react-query dependency | P2 VERIFIED | Declared but imported nowhere; removed with lockfile update in its own commit. |
+| PERF-07 Research coverage evidence computed once per candle | P1 VERIFIED | Handler output hashes identical before and after on eight sandbox cases; `q=SOL` 4,503ms to 1,547ms, narrow search 1,701ms to 37ms. Provenance semantics unchanged. |
+
+Verification for the slice: production build green, web unit suite 1,106 passed and 8 skipped, web lint clean, backend cache/pools/research/history suites plus a broad keyword subset green, secret and boundary scans clean, e2e audit 46 passed in full runs plus the corrected ai-strategy spec 5/5 in isolation (47/47 combined; the full suite was not rerun end-to-end after the predicate correction). Full backend suite and full `pnpm check` not rerun this slice; see the audit report.
