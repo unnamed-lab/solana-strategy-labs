@@ -34,6 +34,9 @@ from strategy_lab.paper.sync import SyncSummary, sync_session
 from strategy_lab.paper.tick import TickReport, tick_session
 from strategy_lab.store import connect
 
+# Imported lazily in the loop below: the executor pulls the optional ml
+# extra only when a training job is actually claimed.
+
 __all__ = ["TICK_SECONDS", "WorkerTick", "main", "tick_all"]
 
 TICK_SECONDS = 10
@@ -147,6 +150,9 @@ async def _loop(*, once: bool, interval: int) -> int:
         ledger=ApiLedger(connection),
     )
     stopping = asyncio.Event()
+    from strategy_lab.modellab.store import initialise as initialise_modellab
+
+    initialise_modellab(connection)
 
     def _stop(*_: object) -> None:
         stopping.set()
@@ -164,6 +170,18 @@ async def _loop(*, once: bool, interval: int) -> int:
                 new_bars=batch.new_bars,
                 api_calls=batch.api_calls,
             )
+            try:
+                from strategy_lab.modellab.executor import run_next_training_job
+
+                outcome = run_next_training_job(
+                    connection,
+                    models_dir=settings.cache_dir / "models",
+                    now=int(time.time()),
+                )
+                if outcome.status != "idle":
+                    log.info("model lab job", status=outcome.status, job_id=outcome.job_id)
+            except Exception:
+                log.exception("model lab job pass failed")
             if once:
                 return 0
             try:

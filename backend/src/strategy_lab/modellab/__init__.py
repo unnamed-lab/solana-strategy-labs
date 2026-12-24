@@ -28,6 +28,7 @@ from strategy_lab.modellab.datasets import (
     build_snapshot,
     estimate_ingestion_calls,
 )
+from strategy_lab.modellab.executor import ExecutorOutcome, run_next_training_job
 from strategy_lab.modellab.features import (
     FEATURE_MATRIX_SCHEMA,
     FeatureMatrix,
@@ -121,6 +122,7 @@ __all__ = [
     "DatasetBuildError",
     "DatasetBuildResult",
     "DatasetSnapshot",
+    "ExecutorOutcome",
     "ExperimentRecord",
     "ExperimentState",
     "FeatureMatrix",
@@ -171,6 +173,7 @@ __all__ = [
     "optimise_trend",
     "plan_dataset_build",
     "register_model",
+    "run_next_training_job",
     "save_dataset",
     "train_signal_quality",
     "transition_model",
