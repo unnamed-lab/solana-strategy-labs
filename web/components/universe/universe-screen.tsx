@@ -19,7 +19,7 @@ import { PoolDetail, PoolToken, poolLabel } from "./pool-detail";
 const CONTROL = "workflow-field";
 const FILTERS = [["all", "All pools"], ["trending", "Trending"], ["liquidity", "Most liquid"], ["volume", "Highest volume"], ["newest", "Newest"], ["inactive", "Inactive pools"]] as const;
 
-export function UniverseScreen({ openedAt }: { openedAt: number }): ReactElement {
+export function UniverseScreen({ openedAt, embedded = false }: { openedAt: number; embedded?: boolean }): ReactElement {
   const params = useSearchParams();
   const [searchDraft, setSearchDraft] = useState(params.get("q") ?? "");
   const [watchlistRaw, setWatchlistRaw] = usePreference(WATCHLIST_KEY, "[]");
@@ -59,7 +59,10 @@ export function UniverseScreen({ openedAt }: { openedAt: number }): ReactElement
   function reset(): void { setSearchDraft(""); update({ q: null, dex: null, status: null, liquidity: null, volume: null, quick: null, page: null, pool: null, sort: null }); }
 
   return <div className="universe-workspace min-w-0 space-y-4">
-    <PageHeader title="Universe" subtitle="Compare cached Solana pool snapshots. Check historical candles separately before running." actions={<Link className="inline-flex min-h-11 items-center text-accent hover:underline" href="/lab">Find pools with history</Link>} />
+    {embedded ? <div className="pb-1">
+      <h2 className="text-xl font-semibold text-ink">Solana pool universe</h2>
+      <p className="mt-1 max-w-prose text-sm leading-5 text-muted">Compare cached Solana pool snapshots. Check historical candles separately before running. <Link className="inline-flex min-h-11 items-center text-accent hover:underline" href="/lab">Find pools with history</Link></p>
+    </div> : <PageHeader title="Universe" subtitle="Compare cached Solana pool snapshots. Check historical candles separately before running." actions={<Link className="inline-flex min-h-11 items-center text-accent hover:underline" href="/lab">Find pools with history</Link>} />}
     <div className="flex flex-wrap gap-2" role="group" aria-label="Universe views">{[["pools", "DEX pools"], ["markets", "Markets"], ["watchlist", "Watchlist"], ["screeners", "Screeners"]].map(([id, label]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => update({ tab: id!, page: null })} className={`min-h-11 rounded-input border px-4 text-sm font-medium ${tab === id ? "border-accent-line bg-accent-soft text-accent" : "border-line bg-surface text-muted hover:bg-surface-2"}`}>{label}</button>)}</div>
     <div className="grid min-w-0 grid-cols-1 gap-4 2xl:grid-cols-[minmax(0,1fr)_348px]">
       <div className="min-w-0 space-y-4">

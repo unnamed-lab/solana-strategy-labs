@@ -2,42 +2,60 @@
 
 import { InformationCircleIcon, Search01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { BrandMark } from "@/components/shell/brand-mark";
 import { SimulationBadge } from "@/components/shell/simulation-badge";
 import { TokenIcon } from "@/components/ui/token-icon";
+import { UniverseScreen } from "@/components/universe/universe-screen";
 import { MarketAssetsSchema, preferredBitcoin, type MarketAsset, type MarketKind } from "@/lib/markets/contracts";
 
 import { InstrumentChart } from "./market-history";
 
-const KINDS: { value: MarketKind; label: string; mobile: string }[] = [
-  { value: "crypto", label: "Top 100 crypto", mobile: "Top 100 crypto" },
+type MarketView = MarketKind | "pools";
+
+const VIEWS: { value: MarketView; label: string; mobile: string }[] = [
+  { value: "crypto", label: "Top 100 crypto", mobile: "Crypto" },
+  { value: "pools", label: "Solana pools", mobile: "Pools" },
   { value: "stock", label: "Global stocks", mobile: "Stocks" },
   { value: "forex", label: "Forex pairs", mobile: "Forex" },
 ];
 
+function initialView(param: string | null): MarketView {
+  return param === "pools" || param === "stock" || param === "forex" ? param : "crypto";
+}
+
 export function MarketBrowser(): React.JSX.Element {
-  const [kind, setKind] = useState<MarketKind>("crypto");
+  const params = useSearchParams();
+  const [view, setView] = useState<MarketView>(() => initialView(params.get("view")));
+  const [openedAt] = useState(() => Math.floor(Date.now() / 1000));
   return (
     <section aria-labelledby="market-browser-title" className="markets-browser min-w-0" data-testid="market-browser">
       <div className="mb-4 flex min-h-11 items-center justify-between gap-2 border-b border-line pb-3 sm:hidden">
-        <div className="flex min-w-0 items-center gap-2"><BrandMark className="h-6 w-6 shrink-0" /><span className="text-xs font-semibold text-ink">Solana Strategy Lab</span></div>
+        <div className="flex min-w-0 items-center gap-2"><BrandMark className="h-6 w-6 shrink-0" /><span className="text-xs font-semibold text-ink">Strategy Lab</span></div>
         <SimulationBadge />
       </div>
       <header className="mb-4 flex items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-3"><h1 id="market-browser-title" className="text-2xl font-semibold leading-tight text-ink">Markets</h1><span className="hidden sm:inline-flex"><SimulationBadge /></span></div>
-          <p className="mt-1 text-xs leading-5 text-muted sm:text-sm">Real price history. Chart only, no live orders.</p>
+          <p className="mt-1 text-xs leading-5 text-muted sm:text-sm">Discover assets and pools. Charts are for inspection; backtests run in the Lab on validated datasets.</p>
         </div>
         <span className="hidden min-h-11 items-center gap-2 text-xs text-muted md:inline-flex"><HugeiconsIcon icon={InformationCircleIcon} size={16} aria-hidden />Cache-only market data</span>
       </header>
-      <MarketSelection key={kind} kind={kind} onKindChange={setKind} />
+      <fieldset className="mb-3 flex min-w-0 rounded-input border border-line-strong bg-surface p-1">
+        <legend className="sr-only">Market category</legend>
+        {VIEWS.map((option) => <label key={option.value} className="relative flex min-h-11 flex-1 cursor-pointer items-center justify-center whitespace-nowrap rounded-md px-3 text-xs font-medium has-[:checked]:bg-accent has-[:checked]:text-accent-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent md:flex-none md:px-5">
+          <input type="radio" name="market-category" value={option.value} checked={view === option.value} onChange={() => setView(option.value)} className="sr-only" />
+          <span className="sm:hidden">{option.mobile}</span><span className="hidden sm:inline">{option.label}</span>
+        </label>)}
+      </fieldset>
+      {view === "pools" ? <UniverseScreen openedAt={openedAt} embedded /> : <MarketSelection key={view} kind={view} />}
     </section>
   );
 }
 
-function MarketSelection({ kind, onKindChange }: { kind: MarketKind; onKindChange: (kind: MarketKind) => void }): React.JSX.Element {
+function MarketSelection({ kind }: { kind: MarketKind }): React.JSX.Element {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [retry, setRetry] = useState(0);
@@ -80,15 +98,8 @@ function MarketSelection({ kind, onKindChange }: { kind: MarketKind; onKindChang
   const pickerAssets = selected !== null && !assets.some((asset) => asset.id === selected.id) ? [selected, ...assets] : assets;
 
   return <>
-    <div className="mb-3 flex flex-col justify-between gap-3 md:flex-row md:items-center">
-      <fieldset className="flex min-w-0 rounded-input border border-line-strong bg-surface p-1">
-        <legend className="sr-only">Market category</legend>
-        {KINDS.map((option) => <label key={option.value} className="relative flex min-h-11 flex-1 cursor-pointer items-center justify-center whitespace-nowrap rounded-md px-3 text-xs font-medium has-[:checked]:bg-accent has-[:checked]:text-accent-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent md:flex-none md:px-5">
-          <input type="radio" name="market-category" value={option.value} checked={kind === option.value} onChange={() => onKindChange(option.value)} className="sr-only" />
-          <span className="sm:hidden">{option.mobile}</span><span className="hidden sm:inline">{option.label}</span>
-        </label>)}
-      </fieldset>
-      <label className="flex min-h-11 items-center gap-2 rounded-input border border-line-strong bg-surface px-3 focus-within:outline-2 focus-within:outline-accent md:w-80">
+    <div className="mb-3 flex justify-end">
+      <label className="flex min-h-11 w-full items-center gap-2 rounded-input border border-line-strong bg-surface px-3 focus-within:outline-2 focus-within:outline-accent md:w-80">
         <HugeiconsIcon icon={Search01Icon} size={17} className="shrink-0 text-muted" aria-hidden />
         <span className="sr-only">Search symbol or pair</span>
         <input type="search" name="market-search" autoComplete="off" spellCheck={false} maxLength={100} value={query} onChange={(event) => search(event.target.value)} placeholder="Search symbol or pair…" className="market-search min-h-11 w-full min-w-0 bg-transparent text-sm text-ink placeholder:text-muted" />
@@ -113,7 +124,12 @@ function MarketSelection({ kind, onKindChange }: { kind: MarketKind; onKindChang
               {assets.map((asset) => <button type="button" key={asset.id} aria-pressed={selected?.id === asset.id} onClick={() => select(asset)} className={`mb-1 flex min-h-16 w-full items-center gap-3 rounded-input border px-3 py-2 text-left ${selected?.id === asset.id ? "border-accent-line bg-accent-soft" : "border-transparent hover:bg-surface-2"}`}>
                 {asset.rank !== null ? <span className="w-5 shrink-0 text-right text-xs tabular-nums text-muted">{asset.rank}</span> : null}
                 <MarketSymbol asset={asset} />
-                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-ink">{asset.symbol.toUpperCase()}</span><span className="block truncate text-xs text-muted" title={asset.name}>{asset.name}</span>{asset.exchange ? <span className="block truncate text-xs text-muted">{asset.exchange}{asset.country ? ` · ${asset.country}` : ""}</span> : null}</span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-ink">{asset.symbol.toUpperCase()}</span><span className="block truncate text-xs text-muted" title={asset.name}>{asset.name}</span>{asset.exchange ? <span className="block truncate text-xs text-muted">{asset.exchange}{asset.country ? ` · ${asset.country}` : ""}</span> : null}{asset.capabilities ? <span className="mt-1 flex flex-wrap gap-1">
+                  {asset.kind === "crypto" ? <>
+                    <span className="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] text-muted">{asset.capabilities.candlestick_intervals.length ? `Candles stored: ${asset.capabilities.candlestick_intervals.join(", ")}` : "No stored candles"}</span>
+                    <span className="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] text-muted">{asset.capabilities.volume_available ? "Volume available" : "No candle volume"}</span>
+                  </> : <span className="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] text-muted">Chart only</span>}
+                </span> : null}</span>
                 {selected?.id === asset.id ? <span className="sr-only">Selected</span> : null}
               </button>)}
             </div> : null}

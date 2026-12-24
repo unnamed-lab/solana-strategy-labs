@@ -3,11 +3,12 @@
 Source: project AGENTS.md, existing implementation and the owner's product
 positioning clarification, 12 Dec 2026.
 
-Strategy Labs helps rule-based Solana spot traders decide whether to revise
-a setup after checking costs, drawdown and unfilled exits. The Strategy Lab
-workspace uses indexed CoinGecko pool history. Inactive records can remain in
-the cache, but missing and delisted pools may be absent. This is survivorship-aware
-research. Engine 0.9.0 uses prior volume for participation and reports unsold
+Strategy Labs helps rule-based traders across crypto assets and Solana
+pools decide whether to revise a setup after checking costs, drawdown and
+unfilled exits. The Strategy Lab workspace uses indexed CoinGecko history:
+coin OHLC reference series and Solana pool OHLCV, each validated before use.
+Inactive pool records can remain in the cache, but missing and delisted
+pools may be absent. This is survivorship-aware research. Engine 0.9.0 uses prior volume for participation and reports unsold
 inventory at its last close separately from cash. Synthetic margin is an engine
 model. No live orders are placed. See [feature status](..\README.md#feature-status).
 

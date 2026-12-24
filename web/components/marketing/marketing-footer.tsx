@@ -5,7 +5,7 @@ import { BrandMark } from "@/components/shell/brand-mark";
 const GROUPS = [
   { title: "Product", links: [["Overview", "/product"], ["Features", "/features"], ["Roadmap", "/roadmap"], ["Historical replay", "/historical-replay"], ["Access this build", "/access"]] },
   { title: "Research", links: [["How it works", "/how-it-works"], ["Methodology", "/research-methodology"], ["Learning guide", "/learn"], ["FAQ", "/faq"]] },
-  { title: "Workspace", links: [["Strategy Lab workspace", "/lab"], ["Strategies", "/strategies"], ["Run history", "/runs"], ["Market universe", "/universe"]] },
+  { title: "Workspace", links: [["Strategy Lab workspace", "/lab"], ["Strategies", "/strategies"], ["Run history", "/runs"], ["Markets", "/markets"]] },
 ] as const;
 
 export function MarketingFooter(): React.JSX.Element {

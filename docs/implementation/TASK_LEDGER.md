@@ -61,6 +61,12 @@ Plan and audit: [MULTI_MARKET_PLAN.md](MULTI_MARKET_PLAN.md).
 | M1 Canonical dataset v2 and capabilities | P1 IMPLEMENTED | Stage 0 full check rerun on a quiet tree; hosted PG marker-3 upgrade run by operator | `ingest/{capabilities,datasets,client}.py`, `api/markets.py`, dataset/contracts in web. Instrument identity and derived capabilities additive outside hashed v1 identity; coin revision-window cache TTL | `test_capabilities` (9) plus datasets/client/asset/markets suites green; web contract validators green; browser guest Lab/markets smoke on production build |
 | BASIC-CLAIM Basic-tier claim gate and Lab door | P1 IMPLEMENTED | Hosted rollout needs marker-3 upgrade; X oEmbed availability in production egress | `api/{auth,access}.py`, `ingest/x_post.py`, `store.py` (`basic_claims`), `web/lib/auth/wallet.ts` (`labGateState`), `components/{shell/lab-gate,marketing/research-access}.tsx`. Verified owner post + follow attestation + wallet session, CSRF-guarded; Pip Lab gate on restricted deployments | `test_basic_claim` (11 inc. CSRF, precedence, malformed oEmbed) and wallet/lab-gate web tests green; browser guest paths verified; closed-gate and live-X paths unit/backend tested, not browser-driven |
 
+## Market-first UI revamp (24 Dec 2026)
+
+| ID and task | Priority / status | Dependencies or blockers | Paths and acceptance check | Evidence or remaining work |
+|---|---|---|---|---|
+| UI-REVAMP Markets-first navigation, Lab and discovery | P1 IMPLEMENTED | E2E audit suite full rerun pending on a quiet tree | `components/shell/sidebar.tsx` (Universe item replaced by Markets), `components/markets/market-browser.tsx` (pools view, capability chips), `app/universe/page.tsx` (redirect), `app/markets/page.tsx`, Lab market toggle order and copy, `docs/PRODUCT.md`. Deep links to `/universe` redirect into `Markets > Solana pools`; UniverseScreen reused embedded | Web typecheck/lint/build green; wallet/markets/contract/lab/marketing unit subsets green after LabGate SSR fix (43 tests in affected files on rerun); browser on production build + sandbox: Markets tabs, pools view, /universe redirect, Lab toggle order, zero console errors on Markets |
+
 ## Experimental and later work
 
 | ID and task | Priority / status | Dependencies or blockers | Paths and acceptance check | Evidence or remaining work |

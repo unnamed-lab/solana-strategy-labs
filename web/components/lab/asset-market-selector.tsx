@@ -79,7 +79,7 @@ export function AssetMarketSelector({ timeframe, selectedInstrumentId, disabled,
   return <section className="workflow-panel space-y-4" aria-label="Asset reference markets">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <h2 className="text-xl font-medium">Asset reference prices</h2>
+        <h2 className="text-xl font-medium">Crypto assets</h2>
         <p className="mt-1 max-w-prose text-sm leading-6 text-muted">
           Aggregated CoinGecko USD prices for BTC, ETH and other catalogue assets. This is a
           reference series, not a venue quote: no volume, spread or order book is implied.

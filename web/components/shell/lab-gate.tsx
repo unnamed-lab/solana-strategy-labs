@@ -14,7 +14,9 @@ import { fetchAccess, labGateState, type LabGateState } from "@/lib/auth/wallet"
  * guest degradation pattern elsewhere in the shell.
  */
 export function LabGate({ children }: { children: ReactNode }): ReactElement {
-  const [state, setState] = useState<LabGateState>("loading");
+  // Start open so server rendering and first paint show the workspace;
+  // the access check below closes the door when this deployment requires it.
+  const [state, setState] = useState<LabGateState>("open");
   const [handle, setHandle] = useState("unnamedcodes");
 
   useEffect(() => {

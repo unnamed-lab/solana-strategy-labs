@@ -325,7 +325,7 @@ export function ResearchLab({ presets, mode, initialStrategyId, initialPoolId, o
   if (result) return <CompletedRun data={result} onNew={() => { setResult(null); window.history.replaceState(null, "", "/lab"); }} />;
 
   return <div className="min-w-0 space-y-5">
-    <PageHeader title="Strategy Lab" subtitle="Test a strategy on historical Solana pool or asset reference prices before risking capital."
+    <PageHeader title="Strategy Lab" subtitle="Test a strategy on historical crypto asset or Solana pool prices before risking capital."
       actions={<Link className={linkStyle} href={builderUrl}><HugeiconsIcon icon={FunctionIcon} size={17} aria-hidden />Create strategy</Link>} />
     <QuickGuide onStage={move} />
     <WorkflowSteps label="Research stages" current={stage} disabled={running} onChange={move} steps={[
@@ -337,13 +337,13 @@ export function ResearchLab({ presets, mode, initialStrategyId, initialPoolId, o
     <div className="workflow-layout">
       <div ref={workspace} className="min-w-0 space-y-4">
         <div data-stage hidden={stage !== 0} className="space-y-4">
-          {mode === "live" ? <fieldset className="flex gap-1 rounded-input border border-line-strong p-1" aria-label="Research market type">
-            <legend className="sr-only">Research market type</legend>
-            {(["pool", "asset"] as const).map(kind => (
+          {mode === "live" ? <fieldset className="flex gap-1 rounded-input border border-line-strong p-1" aria-label="Market type">
+            <legend className="sr-only">Market type</legend>
+            {(["asset", "pool"] as const).map(kind => (
               <button key={kind} type="button" aria-pressed={instrumentKind === kind} disabled={running}
                 className={`min-h-11 flex-1 rounded-md px-4 text-sm font-medium ${instrumentKind === kind ? "bg-accent text-accent-ink" : "text-muted hover:text-ink"}`}
                 onClick={() => changeKind(kind)}>
-                {kind === "pool" ? "Solana pools" : "Asset reference prices"}
+                {kind === "pool" ? "Solana pools" : "Crypto assets"}
               </button>
             ))}
           </fieldset> : null}

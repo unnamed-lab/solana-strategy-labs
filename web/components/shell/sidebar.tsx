@@ -38,7 +38,7 @@ const ITEMS: readonly Item[] = [
   { label: "Lab", icon: ChartCandlestickIcon, href: "/lab" },
   { label: "Runs", icon: ChartLineIcon, href: "/runs" },
   { label: "Strategies", icon: FunctionIcon, href: "/strategies" },
-  { label: "Universe", icon: Coins01Icon, href: "/universe" },
+  { label: "Markets", icon: Coins01Icon, href: "/markets" },
   { label: "Model Lab", icon: TestTube01Icon, href: "/model-lab" },
   { label: "Reports", icon: FileChartLineIcon, href: "/reports" },
   { label: "Settings", icon: Settings01Icon, href: "/settings" },
