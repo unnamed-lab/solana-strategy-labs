@@ -26,21 +26,29 @@ from enum import StrEnum
 from strategy_lab.modellab.datasets import DatasetSnapshot
 
 __all__ = [
+    "MODEL_ACTIONS",
     "ExperimentRecord",
     "ExperimentState",
     "JobState",
     "ModelLabStoreError",
+    "ModelRecord",
+    "ModelState",
     "TrainingJob",
     "claim_next_job",
     "complete_job",
     "create_experiment",
+    "current_champion",
     "enqueue_job",
     "fail_job",
     "get_dataset",
     "get_experiment",
     "initialise",
+    "list_models",
     "make_experiment_id",
+    "model_events",
+    "register_model",
     "save_dataset",
+    "transition_model",
 ]
 
 
@@ -139,6 +147,32 @@ CREATE TABLE IF NOT EXISTS ml_jobs (
 """,
         "CREATE INDEX IF NOT EXISTS ml_jobs_state_created ON ml_jobs(state, created_at)",
         "CREATE INDEX IF NOT EXISTS ml_jobs_owner_digest ON ml_jobs(owner, digest)",
+        f"""
+CREATE TABLE IF NOT EXISTS ml_models (
+    model_id TEXT PRIMARY KEY,
+    owner TEXT NOT NULL,
+    experiment_id TEXT NOT NULL,
+    family TEXT NOT NULL,
+    artifact_hash TEXT NOT NULL,
+    artifact_ref TEXT NOT NULL,
+    state TEXT NOT NULL,
+    evaluation TEXT NOT NULL,
+    created_at {big} NOT NULL,
+    updated_at {big} NOT NULL
+)
+""",
+        "CREATE INDEX IF NOT EXISTS ml_models_owner_family ON ml_models(owner, family, state)",
+        f"""
+CREATE TABLE IF NOT EXISTS ml_model_events (
+    event_id TEXT PRIMARY KEY,
+    model_id TEXT NOT NULL,
+    owner TEXT NOT NULL,
+    action TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at {big} NOT NULL
+)
+""",
+        "CREATE INDEX IF NOT EXISTS ml_model_events_model ON ml_model_events(model_id, created_at)",
     )
 
 
@@ -550,4 +584,260 @@ def get_experiment(
         failure_reason=None if row[6] is None else str(row[6]),
         created_at=int(row[7]),
         updated_at=int(row[8]),
+    )
+
+
+# --- Model registry (ML-05) -------------------------------------------------
+#
+# Promotion is an appended event, never an edit to history. At most one
+# champion exists per (owner, family); promoting a challenger archives the
+# incumbent with its own superseded event, and rollback is a fresh
+# promotion of an archived model recorded as such. Running sessions keep
+# the snapshot they froze at start, so a promotion here cannot mutate them.
+
+
+class ModelState(StrEnum):
+    CANDIDATE = "candidate"
+    CHAMPION = "champion"
+    REJECTED = "rejected"
+    ARCHIVED = "archived"
+    DEPRECATED = "deprecated"
+
+
+MODEL_ACTIONS = ("promote", "rollback", "reject", "archive", "deprecate")
+
+_TRANSITIONS: dict[str, tuple[ModelState, ...]] = {
+    "promote": (ModelState.CANDIDATE, ModelState.ARCHIVED, ModelState.DEPRECATED),
+    "rollback": (ModelState.ARCHIVED, ModelState.DEPRECATED),
+    "reject": (ModelState.CANDIDATE,),
+    "archive": (ModelState.CANDIDATE, ModelState.CHAMPION, ModelState.DEPRECATED),
+    "deprecate": (ModelState.CANDIDATE, ModelState.CHAMPION, ModelState.ARCHIVED),
+}
+
+_TARGET_STATE: dict[str, ModelState] = {
+    "promote": ModelState.CHAMPION,
+    "rollback": ModelState.CHAMPION,
+    "reject": ModelState.REJECTED,
+    "archive": ModelState.ARCHIVED,
+    "deprecate": ModelState.DEPRECATED,
+}
+
+
+@dataclass(frozen=True, slots=True)
+class ModelRecord:
+    model_id: str
+    owner: str
+    experiment_id: str
+    family: str
+    artifact_hash: str
+    artifact_ref: str
+    state: ModelState
+    evaluation: dict[str, object]
+    created_at: int
+    updated_at: int
+
+
+def register_model(
+    connection: sqlite3.Connection,
+    *,
+    owner: str,
+    experiment_id: str,
+    family: str,
+    artifact_hash: str,
+    artifact_ref: str,
+    evaluation: dict[str, object],
+    nonce: str,
+    now: int,
+) -> str:
+    """Register a trained artifact as a candidate model with its evaluation."""
+    if not nonce:
+        raise ModelLabStoreError("A model registration needs a nonce")
+    if not family or not artifact_hash:
+        raise ModelLabStoreError("A model needs a family and an artifact hash")
+    model_id = f"model_{_digest([experiment_id, artifact_hash, nonce])[:32]}"
+    with _transaction(connection):
+        experiment = connection.execute(
+            "SELECT owner FROM ml_experiments WHERE experiment_id=?", (experiment_id,)
+        ).fetchone()
+        if experiment is None:
+            raise ModelLabStoreError(
+                "Unknown experiment_id: register models from stored experiments"
+            )
+        if str(experiment[0]) != owner:
+            raise ModelLabStoreError("Experiment belongs to a different owner")
+        existing = connection.execute(
+            "SELECT model_id FROM ml_models WHERE model_id=?", (model_id,)
+        ).fetchone()
+        if existing is not None:
+            raise ModelLabStoreError("This model registration already exists (same nonce)")
+        connection.execute(
+            "INSERT INTO ml_models(model_id, owner, experiment_id, family, artifact_hash,"
+            " artifact_ref, state, evaluation, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                model_id,
+                owner,
+                experiment_id,
+                family,
+                artifact_hash,
+                artifact_ref,
+                ModelState.CANDIDATE.value,
+                _canonical(evaluation),
+                now,
+                now,
+            ),
+        )
+        _append_event(
+            connection,
+            model_id=model_id,
+            owner=owner,
+            action="registered",
+            reason="candidate registered from experiment evaluation",
+            now=now,
+        )
+    return model_id
+
+
+def _append_event(
+    connection: sqlite3.Connection,
+    *,
+    model_id: str,
+    owner: str,
+    action: str,
+    reason: str,
+    now: int,
+) -> None:
+    event_id = f"evt_{_digest([model_id, action, reason, now])[:32]}"
+    existing = connection.execute(
+        "SELECT event_id FROM ml_model_events WHERE event_id=?", (event_id,)
+    ).fetchone()
+    if existing is not None:  # same second, same words: keep ids unique per append
+        event_id = f"{event_id}_{model_id[:6]}"
+    connection.execute(
+        "INSERT INTO ml_model_events(event_id, model_id, owner, action, reason, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        (event_id, model_id, owner, action, reason, now),
+    )
+
+
+def transition_model(
+    connection: sqlite3.Connection,
+    *,
+    owner: str,
+    model_id: str,
+    action: str,
+    reason: str,
+    now: int,
+) -> ModelState:
+    """Apply one registry transition and append its event. Returns new state."""
+    if action not in MODEL_ACTIONS:
+        raise ModelLabStoreError(f"Unsupported model action {action!r}")
+    if not reason.strip():
+        raise ModelLabStoreError("A registry transition needs a written reason")
+    with _transaction(connection):
+        row = connection.execute(
+            "SELECT owner, family, state FROM ml_models WHERE model_id=?", (model_id,)
+        ).fetchone()
+        if row is None:
+            raise ModelLabStoreError("Unknown model")
+        if str(row[0]) != owner:
+            raise ModelLabStoreError("Model belongs to a different owner")
+        family = str(row[1])
+        current = ModelState(str(row[2]))
+        if current not in _TRANSITIONS[action]:
+            raise ModelLabStoreError(
+                f"Cannot {action} a model in state {current.value}; "
+                f"allowed from: {', '.join(s.value for s in _TRANSITIONS[action])}"
+            )
+        if action in ("promote", "rollback"):
+            incumbent = connection.execute(
+                "SELECT model_id FROM ml_models WHERE owner=? AND family=? AND state=?"
+                " AND model_id<>?",
+                (owner, family, ModelState.CHAMPION.value, model_id),
+            ).fetchone()
+            if incumbent is not None:
+                old_id = str(incumbent[0])
+                connection.execute(
+                    "UPDATE ml_models SET state=?, updated_at=? WHERE model_id=?",
+                    (ModelState.ARCHIVED.value, now, old_id),
+                )
+                _append_event(
+                    connection,
+                    model_id=old_id,
+                    owner=owner,
+                    action="superseded",
+                    reason=f"superseded by {model_id}",
+                    now=now,
+                )
+        target = _TARGET_STATE[action]
+        connection.execute(
+            "UPDATE ml_models SET state=?, updated_at=? WHERE model_id=?",
+            (target.value, now, model_id),
+        )
+        _append_event(
+            connection,
+            model_id=model_id,
+            owner=owner,
+            action=action,
+            reason=reason,
+            now=now,
+        )
+        return target
+    raise ModelLabStoreError("unreachable")  # pragma: no cover
+
+
+def _model_from_row(row: Sequence[object]) -> ModelRecord:
+    return ModelRecord(
+        model_id=str(row[0]),
+        owner=str(row[1]),
+        experiment_id=str(row[2]),
+        family=str(row[3]),
+        artifact_hash=str(row[4]),
+        artifact_ref=str(row[5]),
+        state=ModelState(str(row[6])),
+        evaluation=_document(str(row[7])),
+        created_at=int(str(row[8])),
+        updated_at=int(str(row[9])),
+    )
+
+
+_MODEL_SELECT = (
+    "SELECT model_id, owner, experiment_id, family, artifact_hash, artifact_ref, state,"
+    " evaluation, created_at, updated_at FROM ml_models"
+)
+
+
+def current_champion(connection: sqlite3.Connection, owner: str, family: str) -> ModelRecord | None:
+    row = connection.execute(
+        _MODEL_SELECT + " WHERE owner=? AND family=? AND state=?",
+        (owner, family, ModelState.CHAMPION.value),
+    ).fetchone()
+    return None if row is None else _model_from_row(row)
+
+
+def list_models(connection: sqlite3.Connection, owner: str, family: str) -> tuple[ModelRecord, ...]:
+    rows = connection.execute(
+        _MODEL_SELECT + " WHERE owner=? AND family=? ORDER BY created_at, model_id",
+        (owner, family),
+    ).fetchall()
+    return tuple(_model_from_row(row) for row in rows)
+
+
+def model_events(
+    connection: sqlite3.Connection, owner: str, model_id: str
+) -> tuple[dict[str, object], ...]:
+    """The appended promotion history for one model, oldest first."""
+    rows = connection.execute(
+        "SELECT event_id, action, reason, created_at FROM ml_model_events"
+        " WHERE model_id=? AND owner=? ORDER BY created_at, event_id",
+        (model_id, owner),
+    ).fetchall()
+    return tuple(
+        {
+            "eventId": str(row[0]),
+            "action": str(row[1]),
+            "reason": str(row[2]),
+            "createdAt": int(str(row[3])),
+        }
+        for row in rows
     )
