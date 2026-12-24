@@ -43,6 +43,9 @@ __all__ = [
     "get_dataset",
     "get_experiment",
     "initialise",
+    "list_datasets",
+    "list_experiments",
+    "list_jobs",
     "list_models",
     "make_experiment_id",
     "model_events",
@@ -562,18 +565,7 @@ def cancel_job(connection: sqlite3.Connection, job_id: str, *, now: int) -> None
         )
 
 
-def get_experiment(
-    connection: sqlite3.Connection, owner: str, experiment_id: str
-) -> ExperimentRecord | None:
-    """Read one experiment for its owner; other owners see nothing."""
-    row = connection.execute(
-        "SELECT experiment_id, owner, dataset_hash, state, document, metrics,"
-        " failure_reason, created_at, updated_at FROM ml_experiments"
-        " WHERE experiment_id=? AND owner=?",
-        (experiment_id, owner),
-    ).fetchone()
-    if row is None:
-        return None
+def _experiment_from_row(row: Sequence[object]) -> ExperimentRecord:
     return ExperimentRecord(
         experiment_id=str(row[0]),
         owner=str(row[1]),
@@ -582,9 +574,62 @@ def get_experiment(
         document=_document(str(row[4])),
         metrics=None if row[5] is None else _document(str(row[5])),
         failure_reason=None if row[6] is None else str(row[6]),
-        created_at=int(row[7]),
-        updated_at=int(row[8]),
+        created_at=int(str(row[7])),
+        updated_at=int(str(row[8])),
     )
+
+
+_EXPERIMENT_SELECT = (
+    "SELECT experiment_id, owner, dataset_hash, state, document, metrics,"
+    " failure_reason, created_at, updated_at FROM ml_experiments"
+)
+
+
+def get_experiment(
+    connection: sqlite3.Connection, owner: str, experiment_id: str
+) -> ExperimentRecord | None:
+    """Read one experiment for its owner; other owners see nothing."""
+    row = connection.execute(
+        _EXPERIMENT_SELECT + " WHERE experiment_id=? AND owner=?",
+        (experiment_id, owner),
+    ).fetchone()
+    return None if row is None else _experiment_from_row(row)
+
+
+def list_experiments(
+    connection: sqlite3.Connection, owner: str, *, limit: int = 50
+) -> tuple[ExperimentRecord, ...]:
+    """Recent experiments for one owner, newest first."""
+    rows = connection.execute(
+        _EXPERIMENT_SELECT
+        + " WHERE owner=? ORDER BY created_at DESC, experiment_id DESC LIMIT ?",
+        (owner, max(1, min(limit, 200))),
+    ).fetchall()
+    return tuple(_experiment_from_row(row) for row in rows)
+
+
+def list_datasets(
+    connection: sqlite3.Connection, *, limit: int = 50
+) -> tuple[dict[str, object], ...]:
+    """Recent dataset snapshot documents, newest first."""
+    rows = connection.execute(
+        "SELECT document FROM ml_datasets ORDER BY created_at DESC, dataset_hash DESC LIMIT ?",
+        (max(1, min(limit, 200)),),
+    ).fetchall()
+    return tuple(_document(str(row[0])) for row in rows)
+
+
+def list_jobs(
+    connection: sqlite3.Connection, owner: str, *, limit: int = 50
+) -> tuple[TrainingJob, ...]:
+    """Recent training jobs for one owner, newest first."""
+    rows = connection.execute(
+        "SELECT job_id, owner, experiment_id, digest, work, state, created_at, deadline,"
+        " failure_reason FROM ml_jobs WHERE owner=? ORDER BY created_at DESC, job_id DESC"
+        " LIMIT ?",
+        (owner, max(1, min(limit, 200))),
+    ).fetchall()
+    return tuple(_job_from_row(row) for row in rows)
 
 
 # --- Model registry (ML-05) -------------------------------------------------

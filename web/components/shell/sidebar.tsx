@@ -12,6 +12,7 @@ import {
   FileChartLineIcon,
   FunctionIcon,
   Settings01Icon,
+  TestTube01Icon,
 } from "@hugeicons/core-free-icons";
 
 import { BrandMark } from "./brand-mark";
@@ -38,6 +39,7 @@ const ITEMS: readonly Item[] = [
   { label: "Runs", icon: ChartLineIcon, href: "/runs" },
   { label: "Strategies", icon: FunctionIcon, href: "/strategies" },
   { label: "Universe", icon: Coins01Icon, href: "/universe" },
+  { label: "Model Lab", icon: TestTube01Icon, href: "/model-lab" },
   { label: "Reports", icon: FileChartLineIcon, href: "/reports" },
   { label: "Settings", icon: Settings01Icon, href: "/settings" },
 ];
