@@ -1,10 +1,14 @@
 # Strategy Lab: current state
 
-**Last verified update:** 2026-12-16 · [Ledger](TASK_LEDGER.md) · [Session log](SESSION_LOG.md) · [Performance audit](PERFORMANCE_AUDIT_2026-12-16.md)
+**Last verified update:** 2026-12-24 · [Ledger](TASK_LEDGER.md) · [Session log](SESSION_LOG.md) · [Performance audit](PERFORMANCE_AUDIT_2026-12-16.md) · [Model Lab audit](MODEL_LAB_AUDIT.md)
 
 ## Status and branch
 
-Simulation-only historical research. **Release on hold.** Local branch `feat/coingecko-universe` started at `970116c` (154-pattern specification library). The working tree is materially ahead of that commit: 187 tracked modifications and 405 untracked files at intake, none staged. This includes engine 0.9.0, history, replay, web, deployment, migration, paper, tests, audit and media work. A clean checkout of the starting commit uses 0.8.0. Preserve the local files. Do not bulk-stage them or assume another worktree contains them.
+Simulation-only historical research. **Release on hold.**
+
+Addendum 24 Dec 2026: the paragraph that stood here described branch `feat/coingecko-universe` at `970116c` with 187 tracked modifications at intake. That is stale. Current Git state on 24 Dec: branch `main`, HEAD `0728710` (17 Dec), no tracked modifications and nothing staged. Untracked material remains and must be preserved: prior `docs/audit/` work, `video/` thumbnails, `.opencode/skills/strategy-lab-ux-redesign/`. Earlier intake text follows for history: the working tree was materially ahead of `970116c` including engine 0.9.0, history, replay, web, deployment, migration, paper, tests, audit and media work, and a clean checkout of that starting commit uses 0.8.0. Do not bulk-stage untracked files.
+
+Latest direction (24 Dec): market-agnostic reassessment complete, audit pack in `docs/audit/2026-12-24-market-agnostic-reassessment/`. Highest-value next milestone is M1 (canonical instrument and capability dataset), gated by a full `pnpm check` rerun. See DECISIONS 256 to 259.
 
 ## Milestone and tasks
 
@@ -15,6 +19,7 @@ Simulation-only historical research. **Release on hold.** Local branch `feat/coi
 - **Latest completed slice:** PAPER-001 forward journal (M1), verified locally and committed on this branch. Frozen saved-strategy snapshots, owner-scoped idempotent starts and controls, append-only keyed events, guarded SQLite/PostgreSQL rollback, v4 import including older nullable-column layouts, and a populated forward-session restore rehearsed on disposable PostgreSQL 17. No supported public paper session: processing, API and UI remain M2 to M7.
 - **Latest QA slice:** the rollback lock and recursive-trigger fixes, Universe-to-Lab handoff without the duplicate hard block, Access status refresh on focus and UTC midnight, the 820px hidden-header overflow fix, and the imported-strategy browser journey now pass on the production build. The full 47-case browser suite was rerun clean on 2026-12-15 (47 passed); see docs/qa/development-readiness-report.md. A later same-day slice makes the access page and shell wallet button degrade honestly while the account service is unavailable, with in-place retry and guest access instead of a reload dead-end; the hosted backend itself remains blocked on DEPLOY-001 provisioning (DECISIONS 242).
 - **Performance slice (2026-12-16):** full-route audit with production-build baselines (see [PERFORMANCE_AUDIT_2026-12-16.md](PERFORMANCE_AUDIT_2026-12-16.md)). Implemented: in-shell loading skeletons for Lab, Reports, Universe, Settings and Markets (PERF-01); single-flight access checks with no TTL caching (PERF-02, DECISIONS 251); web3.js deferred to the anchor action so Reports no longer loads it on page view (PERF-03); pool page batched metadata fetch and materialised search CTE (PERF-04, DECISIONS 252); research pool coverage hashes each candle once and pushes search into the CTE, output-hash identical (PERF-07, DECISIONS 253); unused react-query dependency removed (PERF-06). Two stale test expectations from 15 to 16 Dec behaviour changes were aligned (DECISIONS 254). Verified: production build, web unit suite 1,106 passed, lint clean, backend cache/pools/research suites and secret and boundary scans clean, browser e2e audit 46 passed in the full runs plus the corrected spec file 5/5 in isolation, 390px Lab check clean. The full backend suite and full `pnpm check` were not rerun this slice (the backend run was interrupted by the harness); hosted timings remain owner-verified under DEPLOY-001.
+- **Model Lab slice (2026-12-24):** Phase 0 audit complete ([MODEL_LAB_AUDIT.md](MODEL_LAB_AUDIT.md)): the backend has no ML stack installed, the indicator registry and engine evaluation are the reusable foundation, local asset coverage is BTC 1h/1d and ETH 1d only, and remaining CoinGecko credits plus Twelve Data key validity are recorded as unverified with named owner checks. ML-01 implemented and scoped-verified: `strategy_lab/modellab/splits.py` purge/embargo/tail-drop sample splits and walk-forward folds (11 tests, strict mypy, Ruff, boundary and secret scans clean; 65-test baseline suites passed before the slice). No dependency, schema, API or UI change, no model trained, full `pnpm check` not rerun. Ledger rows ML-00 to ML-08 carry the roadmap; ML-02 waits on credit verification.
 
 ## Blockers and known checks
 
@@ -29,7 +34,7 @@ Open: forward feed and worker lifetime on immutable hosted history, legacy owner
 
 ## Exact next action
 
-Start PAPER-002 (M2 forward processing) only behind its admission and feed gates; keep the public paper router off. QA-002 full suite reran clean on 2026-12-15; hosted DEPLOY-001 gates (deploy with seeded cache, mainnet anchor, video) remain blocked and are next.
+Start PAPER-002 (M2 forward processing) only behind its admission and feed gates; keep the public paper router off. QA-002 full suite reran clean on 2026-12-15; hosted DEPLOY-001 gates (deploy with seeded cache, mainnet anchor, video) remain blocked and are next. Model Lab proceeds at ML-02 only after the owner verifies remaining CoinGecko credits; ML-01 splits are implemented and verified scoped (see the Model Lab slice below), with no model trained and no dependency installed.
 
 ## References
 

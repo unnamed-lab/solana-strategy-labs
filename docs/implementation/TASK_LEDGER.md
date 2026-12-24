@@ -89,3 +89,17 @@ Plan and audit: [MULTI_MARKET_PLAN.md](MULTI_MARKET_PLAN.md).
 | PERF-07 Research coverage evidence computed once per candle | P1 VERIFIED | Handler output hashes identical before and after on eight sandbox cases; `q=SOL` 4,503ms to 1,547ms, narrow search 1,701ms to 37ms. Provenance semantics unchanged. |
 
 Verification for the slice: production build green, web unit suite 1,106 passed and 8 skipped, web lint clean, backend cache/pools/research/history suites plus a broad keyword subset green, secret and boundary scans clean, e2e audit 46 passed in full runs plus the corrected ai-strategy spec 5/5 in isolation (47/47 combined; the full suite was not rerun end-to-end after the predicate correction). Full backend suite and full `pnpm check` not rerun this slice; see the audit report.
+
+## Model Lab (2026-12-24, [audit](MODEL_LAB_AUDIT.md))
+
+| ID and task | Priority / status | Dependencies or blockers | Paths and acceptance check | Evidence or remaining work |
+|---|---|---|---|---|
+| ML-00 Phase 0 audit and design | P1 VERIFIED | None | `docs/implementation/MODEL_LAB_AUDIT.md`. Ten required sections, confirmed/assumption/verify labelled, no live spend. | 2026-12-24: inspected tracked tree at `0728710`, local ledger aggregates, Docs MCP endpoint verification. Remaining credits and Twelve Data validity recorded unverified. |
+| ML-01 Leakage-resistant sample splits | P0 VERIFIED | ML-00 | `modellab/splits.py`, `test_modellab_splits.py`. Chronological purge/embargo/tail-drop splits and expanding walk-forward folds; hand-built leaking splits refused. | 2026-12-24: 11 new tests passed, strict mypy and Ruff clean, boundary and secret scans clean. Engine splits unchanged by design. |
+| ML-02 Dataset snapshots, bounded ingestion, training jobs | P1 BACKLOG | ML-01; owner verifies remaining CoinGecko credits | New `ml_datasets`/`ml_jobs` stores, dry-run estimate. Second dataset build makes zero provider calls; cancel and retry proven. | Estimate only: top-10 two-year hourly history is roughly 240 calls at verified 31-day caps. Hosted CPU capacity unverified. |
+| ML-03 Baselines, regime and signal-quality models | P1 BACKLOG | ML-02; sklearn extra with DECISIONS entry | Registry features, calibrated estimators, per-asset dispersion. Must beat or honestly report baselines out of sample. | No ML dependency installed yet; local asset coverage (BTC 720h, ETH 183d) is below training needs. |
+| ML-04 Bounded strategy optimisation | P2 BACKLOG | ML-03 | Parameter search over validated `strategy/v1` only; attempts counter; holdout untouched by search. | Risk limits stay outside the search by construction. |
+| ML-05 Model registry and promotion | P1 BACKLOG | ML-03 | `ml_models`/`ml_model_events`; promotion and rollback as appended events; running sessions keep frozen snapshots. | Design in audit section 7; no tables yet. |
+| ML-06 Model Lab UI | P1 BACKLOG | ML-02 to ML-05 APIs | `/model-lab` in the existing shell; Playwright journeys at 1440 and 390 widths; no placeholder data. | Follows the global UI workflow when built; route does not exist yet. |
+| ML-07 Drift and scheduled retraining | P2 BACKLOG | ML-05, ML-06 | Minimum-sample retrain triggers, dry-run estimates, champion/challenger gate before promotion. | Single trades never retrain a model; thresholds in audit section 9. |
+| ML-08 Paper-outcome calibration feed | P2 BLOCKED | PAPER-003 public release gates, ML-07 | Replay parity exact before paper outcomes may move calibration. | Forward paper processing exists locally; public release remains gated. |
