@@ -13,6 +13,12 @@ from strategy_lab.modellab.baselines import (
     baseline_strategies,
     evaluate_baselines,
 )
+from strategy_lab.modellab.build import (
+    DatasetBuildError,
+    DatasetBuildResult,
+    build_dataset_from_cache,
+    plan_dataset_build,
+)
 from strategy_lab.modellab.datasets import (
     COIN_OHLC_MAX_DAYS_PER_CALL,
     DATASET_SCHEMA,
@@ -66,6 +72,8 @@ __all__ = [
     "SEGMENT_NAMES",
     "BaselineSummary",
     "ChronologicalSplit",
+    "DatasetBuildError",
+    "DatasetBuildResult",
     "DatasetSnapshot",
     "ExperimentRecord",
     "ExperimentState",
@@ -79,6 +87,7 @@ __all__ = [
     "WalkForwardFold",
     "assert_leakage_free",
     "baseline_strategies",
+    "build_dataset_from_cache",
     "build_snapshot",
     "chronological_split",
     "claim_next_job",
@@ -95,6 +104,7 @@ __all__ = [
     "list_models",
     "make_experiment_id",
     "model_events",
+    "plan_dataset_build",
     "register_model",
     "save_dataset",
     "transition_model",
