@@ -7,6 +7,15 @@ reviewed slices. Nothing here places an order, changes a risk limit, or
 promotes a model by itself.
 """
 
+from strategy_lab.modellab.datasets import (
+    COIN_OHLC_MAX_DAYS_PER_CALL,
+    DATASET_SCHEMA,
+    POOL_OHLCV_ROWS_PER_CALL,
+    DatasetSnapshot,
+    IngestionEstimate,
+    build_snapshot,
+    estimate_ingestion_calls,
+)
 from strategy_lab.modellab.splits import (
     SEGMENT_NAMES,
     ChronologicalSplit,
@@ -18,11 +27,18 @@ from strategy_lab.modellab.splits import (
 )
 
 __all__ = [
+    "COIN_OHLC_MAX_DAYS_PER_CALL",
+    "DATASET_SCHEMA",
+    "POOL_OHLCV_ROWS_PER_CALL",
     "SEGMENT_NAMES",
     "ChronologicalSplit",
+    "DatasetSnapshot",
+    "IngestionEstimate",
     "Segment",
     "WalkForwardFold",
     "assert_leakage_free",
+    "build_snapshot",
     "chronological_split",
+    "estimate_ingestion_calls",
     "walk_forward",
 ]
