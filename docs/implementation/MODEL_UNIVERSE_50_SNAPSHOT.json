@@ -1,0 +1,2240 @@
+{
+  "assets": [
+    {
+      "coinId": "zcash",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 12923555779,
+      "name": "Zcash",
+      "rank": 11,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 1.6559446309014454,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 1.3116492490619807,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 1.2579197531394386,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "ZEC",
+      "ticker": "ZEC",
+      "volume24hUsd": 933771132
+    },
+    {
+      "coinId": "algorand",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 1005073585,
+      "name": "Algorand",
+      "rank": 64,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 1.497853414069411,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.8325432395966422,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 1.0700567264124492,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "ALGO",
+      "ticker": "ALGO",
+      "volume24hUsd": 57578880
+    },
+    {
+      "coinId": "ethena",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 1747859809,
+      "name": "Ethena",
+      "rank": 43,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 1.346417188112818,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 1.1014581992556527,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 1.2445351584100466,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "ENA",
+      "ticker": "ENA",
+      "volume24hUsd": 350961966
+    },
+    {
+      "coinId": "ondo-finance",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 785264130,
+      "name": "Ondo",
+      "rank": 71,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 1.2586942300609656,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.9545246348941874,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 1.0169404468486647,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "ONDO",
+      "ticker": "ONDO",
+      "volume24hUsd": 100648662
+    },
+    {
+      "coinId": "celestia",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": null,
+      "name": "Celestia",
+      "rank": null,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 1.1714018365718812,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 1.0302467386129068,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 1.183903839755445,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "TIA",
+      "ticker": "TIA",
+      "volume24hUsd": null
+    },
+    {
+      "coinId": "worldcoin-wld",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 998422437,
+      "name": "Worldcoin",
+      "rank": 65,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 1.162234956580733,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 1.2278607930074452,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 1.1633413103236157,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "WLD",
+      "ticker": "WLD",
+      "volume24hUsd": 147888466
+    },
+    {
+      "coinId": null,
+      "coverage": {},
+      "eligibility": "unresolved",
+      "marketCapUsd": null,
+      "name": null,
+      "rank": null,
+      "realisedVolatility": null,
+      "reasons": [
+        "ticker not present in the live top-100 catalogue snapshot; resolve by search probe before any download"
+      ],
+      "symbol": null,
+      "ticker": "STX",
+      "volume24hUsd": null
+    },
+    {
+      "coinId": null,
+      "coverage": {},
+      "eligibility": "unresolved",
+      "marketCapUsd": null,
+      "name": null,
+      "rank": null,
+      "realisedVolatility": null,
+      "reasons": [
+        "ticker not present in the live top-100 catalogue snapshot; resolve by search probe before any download"
+      ],
+      "symbol": null,
+      "ticker": "RUNE",
+      "volume24hUsd": null
+    },
+    {
+      "coinId": "gala",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": null,
+      "name": "GALA",
+      "rank": null,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 1.0787298721945717,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.9059103742648991,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.9664548027712553,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "GALA",
+      "ticker": "GALA",
+      "volume24hUsd": null
+    },
+    {
+      "coinId": "jupiter-exchange-solana",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 659702329,
+      "name": "Jupiter",
+      "rank": 79,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 1.061759550816762,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.9661994322945799,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 1.0425343619214256,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "JUP",
+      "ticker": "JUP",
+      "volume24hUsd": 34780869
+    },
+    {
+      "coinId": null,
+      "coverage": {},
+      "eligibility": "unresolved",
+      "marketCapUsd": null,
+      "name": null,
+      "rank": null,
+      "realisedVolatility": null,
+      "reasons": [
+        "ticker not present in the live top-100 catalogue snapshot; resolve by search probe before any download"
+      ],
+      "symbol": null,
+      "ticker": "FIL",
+      "volume24hUsd": null
+    },
+    {
+      "coinId": "fetch-ai",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": null,
+      "name": "Artificial Superintelligence Alliance",
+      "rank": null,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 1.0394237669419846,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.9757669373992357,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.9795523168731417,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "FET",
+      "ticker": "FET",
+      "volume24hUsd": null
+    },
+    {
+      "coinId": "lido-dao",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": null,
+      "name": "Lido DAO",
+      "rank": null,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 1.029150595316452,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.8918706513690239,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.9689077251190172,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "LDO",
+      "ticker": "LDO",
+      "volume24hUsd": null
+    },
+    {
+      "coinId": "pepe",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 1637063182,
+      "name": "Pepe",
+      "rank": 48,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 1.0061707747858564,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.9645030912223073,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.9427670693324273,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "PEPE",
+      "ticker": "PEPE",
+      "volume24hUsd": 198511920
+    },
+    {
+      "coinId": "injective-protocol",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 514122538,
+      "name": "Injective",
+      "rank": 97,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.9956491174735803,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.9579391907044845,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 1.0120927977295122,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "INJ",
+      "ticker": "INJ",
+      "volume24hUsd": 90025769
+    },
+    {
+      "coinId": "near",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 2876174344,
+      "name": "NEAR Protocol",
+      "rank": 27,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.9779307481370884,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 1.0368406588462669,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 1.164721013365841,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "NEAR",
+      "ticker": "NEAR",
+      "volume24hUsd": 277880853
+    },
+    {
+      "coinId": null,
+      "coverage": {},
+      "eligibility": "unresolved",
+      "marketCapUsd": null,
+      "name": null,
+      "rank": null,
+      "realisedVolatility": null,
+      "reasons": [
+        "ticker not present in the live top-100 catalogue snapshot; resolve by search probe before any download"
+      ],
+      "symbol": null,
+      "ticker": "CRV",
+      "volume24hUsd": null
+    },
+    {
+      "coinId": "hedera-hashgraph",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 2081796314,
+      "name": "Hedera",
+      "rank": 38,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.982836715809239,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.7209897942702813,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.9557990701644186,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "HBAR",
+      "ticker": "HBAR",
+      "volume24hUsd": 49032919
+    },
+    {
+      "coinId": null,
+      "coverage": {},
+      "eligibility": "unresolved",
+      "marketCapUsd": null,
+      "name": null,
+      "rank": null,
+      "realisedVolatility": null,
+      "reasons": [
+        "ticker not present in the live top-100 catalogue snapshot; resolve by search probe before any download"
+      ],
+      "symbol": null,
+      "ticker": "WIF",
+      "volume24hUsd": null
+    },
+    {
+      "coinId": null,
+      "coverage": {},
+      "eligibility": "unresolved",
+      "marketCapUsd": null,
+      "name": null,
+      "rank": null,
+      "realisedVolatility": null,
+      "reasons": [
+        "ticker not present in the live top-100 catalogue snapshot; resolve by search probe before any download"
+      ],
+      "symbol": null,
+      "ticker": "SEI",
+      "volume24hUsd": null
+    },
+    {
+      "coinId": "internet-computer",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 802893029,
+      "name": "Internet Computer",
+      "rank": 69,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.9561133680906415,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.8718628722270335,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.9492341253618333,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "ICP",
+      "ticker": "ICP",
+      "volume24hUsd": 25147081
+    },
+    {
+      "coinId": "bitcoin-cash",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 3666821661,
+      "name": "Bitcoin Cash",
+      "rank": 22,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.9589391973754609,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.7599272816813863,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.7566639090163556,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "BCH",
+      "ticker": "BCH",
+      "volume24hUsd": 84020603
+    },
+    {
+      "coinId": "polkadot",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 947222837,
+      "name": "Polkadot",
+      "rank": 67,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.9489279683508454,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.8113634407915055,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.8333009661094337,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "DOT",
+      "ticker": "DOT",
+      "volume24hUsd": 51806772
+    },
+    {
+      "coinId": "uniswap",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 2665798380,
+      "name": "Uniswap",
+      "rank": 28,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.9467773883773335,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.8967762269160109,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.9814383682737056,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "UNI",
+      "ticker": "UNI",
+      "volume24hUsd": 196620819
+    },
+    {
+      "coinId": "aptos",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": null,
+      "name": "Aptos",
+      "rank": null,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.9427914493452657,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.8707150506022052,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.9651124732323227,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "APT",
+      "ticker": "APT",
+      "volume24hUsd": null
+    },
+    {
+      "coinId": null,
+      "coverage": {},
+      "eligibility": "unresolved",
+      "marketCapUsd": null,
+      "name": null,
+      "rank": null,
+      "realisedVolatility": null,
+      "reasons": [
+        "ticker not present in the live top-100 catalogue snapshot; resolve by search probe before any download"
+      ],
+      "symbol": null,
+      "ticker": "SAND",
+      "volume24hUsd": null
+    },
+    {
+      "coinId": "dogecoin",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 7771985832,
+      "name": "Dogecoin",
+      "rank": 13,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.9228912962408609,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.67072337587576,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.7004655006044167,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "DOGE",
+      "ticker": "DOGE",
+      "volume24hUsd": 503100000
+    },
+    {
+      "coinId": "aave",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 1446826212,
+      "name": "Aave",
+      "rank": 53,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.9189668899531777,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.8403525355240021,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.8512994185302879,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "AAVE",
+      "ticker": "AAVE",
+      "volume24hUsd": 117612258
+    },
+    {
+      "coinId": "vechain",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": null,
+      "name": "VeChain",
+      "rank": null,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.9191783172913653,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.7364855738636172,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.782549175655198,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "VET",
+      "ticker": "VET",
+      "volume24hUsd": null
+    },
+    {
+      "coinId": "ethereum-classic",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 785780577,
+      "name": "Ethereum Classic",
+      "rank": 70,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.8996384055105149,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.6580268054373098,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.6932326579544599,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "ETC",
+      "ticker": "ETC",
+      "volume24hUsd": 17387730
+    },
+    {
+      "coinId": "axie-infinity",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": null,
+      "name": "Axie Infinity",
+      "rank": null,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.8771555751441794,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 1.097802605915763,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.8319841667188345,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "AXS",
+      "ticker": "AXS",
+      "volume24hUsd": null
+    },
+    {
+      "coinId": "bitcoin",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 17532,
+          "first": 1735023600,
+          "gapsInSpan": 0,
+          "last": 1798135200
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 975494993214,
+      "name": "Bitcoin",
+      "rank": 1,
+      "realisedVolatility": {
+        "asOf": 1798135200,
+        "source": "1h",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.7823919052906042,
+            "expectedObservations": 720,
+            "observations": 720,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.4695303003869577,
+            "expectedObservations": 8760,
+            "observations": 8760,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.5782814628435539,
+            "expectedObservations": 2160,
+            "observations": 2160,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "BTC",
+      "ticker": "BTC",
+      "volume24hUsd": 33710797064
+    },
+    {
+      "coinId": "theta-token",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": null,
+      "name": "Theta Network",
+      "rank": null,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.8704098719405166,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.7984353571755021,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.8016244524813737,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "THETA",
+      "ticker": "THETA",
+      "volume24hUsd": null
+    },
+    {
+      "coinId": null,
+      "coverage": {},
+      "eligibility": "unresolved",
+      "marketCapUsd": null,
+      "name": null,
+      "rank": null,
+      "realisedVolatility": null,
+      "reasons": [
+        "ticker not present in the live top-100 catalogue snapshot; resolve by search probe before any download"
+      ],
+      "symbol": null,
+      "ticker": "BONK",
+      "volume24hUsd": null
+    },
+    {
+      "coinId": "render-token",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 579639064,
+      "name": "Render",
+      "rank": 88,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.8723685525580838,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.8451861238811802,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.8275811896965847,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "RENDER",
+      "ticker": "RENDER",
+      "volume24hUsd": 18840013
+    },
+    {
+      "coinId": "litecoin",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 3262482565,
+      "name": "Litecoin",
+      "rank": 24,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.8612497461695805,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.5699062878155593,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.6782019211660578,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "LTC",
+      "ticker": "LTC",
+      "volume24hUsd": 172370307
+    },
+    {
+      "coinId": "optimism",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": null,
+      "name": "Optimism",
+      "rank": null,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.8444702342730647,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.9354293143183562,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 1.0690564227300583,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "OP",
+      "ticker": "OP",
+      "volume24hUsd": null
+    },
+    {
+      "coinId": "solana",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 35737108385,
+      "name": "Solana",
+      "rank": 7,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.8444936802898463,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.6418286855693512,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.6513479482593578,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "SOL",
+      "ticker": "SOL",
+      "volume24hUsd": 2996546855
+    },
+    {
+      "coinId": "chiliz",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": null,
+      "name": "Chiliz",
+      "rank": null,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.8421820393374003,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.8437644226478783,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.6856129602945144,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "CHZ",
+      "ticker": "CHZ",
+      "volume24hUsd": null
+    },
+    {
+      "coinId": "binancecoin",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 60290644114,
+      "name": "BNB",
+      "rank": 5,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.828307801005332,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.49353248514745435,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.5991158942176656,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "BNB",
+      "ticker": "BNB",
+      "volume24hUsd": 496113404
+    },
+    {
+      "coinId": "immutable-x",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": null,
+      "name": "Immutable",
+      "rank": null,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.8083856563064944,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.8146271181313764,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.8430097041591227,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "IMX",
+      "ticker": "IMX",
+      "volume24hUsd": null
+    },
+    {
+      "coinId": "stellar",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 4203809736,
+      "name": "Stellar",
+      "rank": 21,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.8155821784362511,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.7728962500675838,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.6764918318495007,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "XLM",
+      "ticker": "XLM",
+      "volume24hUsd": 91345459
+    },
+    {
+      "coinId": "arbitrum",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 765618277,
+      "name": "Arbitrum",
+      "rank": 72,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.8017969616904442,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.9491417241866634,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.8752902643833801,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "ARB",
+      "ticker": "ARB",
+      "volume24hUsd": 136597319
+    },
+    {
+      "coinId": "sui",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 2379542038,
+      "name": "Sui",
+      "rank": 34,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.7890663852183274,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.8127383715352517,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.8459978260568064,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "SUI",
+      "ticker": "SUI",
+      "volume24hUsd": 198348317
+    },
+    {
+      "coinId": "floki",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": null,
+      "name": "FLOKI",
+      "rank": null,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.7855921613435789,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.7857589482156951,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.7194333695274573,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "FLOKI",
+      "ticker": "FLOKI",
+      "volume24hUsd": null
+    },
+    {
+      "coinId": "shiba-inu",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 1875352016,
+      "name": "Shiba Inu",
+      "rank": 41,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.7668135989473823,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.665375087135079,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.6113854390987141,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "SHIB",
+      "ticker": "SHIB",
+      "volume24hUsd": 42372269
+    },
+    {
+      "coinId": "the-graph",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": null,
+      "name": "The Graph",
+      "rank": null,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.7865653708068858,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.7700981625859571,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.961658390852658,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "GRT",
+      "ticker": "GRT",
+      "volume24hUsd": null
+    },
+    {
+      "coinId": "cosmos",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 0,
+          "first": null,
+          "gapsInSpan": 0,
+          "last": null
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 517725047,
+      "name": "Cosmos Hub",
+      "rank": 95,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.7884797929192046,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.6787888201179197,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.7985160998392283,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "ATOM",
+      "ticker": "ATOM",
+      "volume24hUsd": 17840112
+    },
+    {
+      "coinId": null,
+      "coverage": {},
+      "eligibility": "unresolved",
+      "marketCapUsd": null,
+      "name": null,
+      "rank": null,
+      "realisedVolatility": null,
+      "reasons": [
+        "ticker not present in the live top-100 catalogue snapshot; resolve by search probe before any download"
+      ],
+      "symbol": null,
+      "ticker": "FLOW",
+      "volume24hUsd": null
+    },
+    {
+      "coinId": "ethereum",
+      "coverage": {
+        "1d": {
+          "bars": 400,
+          "first": 1763510400,
+          "gapsInSpan": 0,
+          "last": 1797984000
+        },
+        "1h": {
+          "bars": 817,
+          "first": 1735023600,
+          "gapsInSpan": 0,
+          "last": 1737961200
+        }
+      },
+      "eligibility": "ready",
+      "marketCapUsd": 188190486425,
+      "name": "Ethereum",
+      "rank": 2,
+      "realisedVolatility": {
+        "asOf": 1797984000,
+        "source": "1d",
+        "windows": {
+          "30d": {
+            "annualizedVolatility": 0.7699133378733011,
+            "expectedObservations": 30,
+            "observations": 30,
+            "sufficient": true
+          },
+          "365d": {
+            "annualizedVolatility": 0.6190330237124286,
+            "expectedObservations": 365,
+            "observations": 365,
+            "sufficient": true
+          },
+          "90d": {
+            "annualizedVolatility": 0.6128423001023162,
+            "expectedObservations": 90,
+            "observations": 90,
+            "sufficient": true
+          }
+        }
+      },
+      "reasons": [
+        "stored coverage spans at least 90 days"
+      ],
+      "symbol": "ETH",
+      "ticker": "ETH",
+      "volume24hUsd": 11298080102
+    }
+  ],
+  "generatedAt": 1798142546,
+  "schema": "ml-universe50/v1",
+  "source": {
+    "endpoint": "/coins/markets",
+    "ledgerDeltaThisCall": 0,
+    "order": "market_cap_desc",
+    "perPage": 100,
+    "rawCacheKey": "df4e0df0a9eac567d22eb7cfd7c24e3e"
+  },
+  "volatilityMethod": "sample stdev of log returns over consecutive stored bars in the trailing window ending at the latest stored bar, annualised by sqrt(periods per year); sufficient requires at least 90% of expected observations; gaps never filled"
+}
