@@ -7,6 +7,12 @@ reviewed slices. Nothing here places an order, changes a risk limit, or
 promotes a model by itself.
 """
 
+from strategy_lab.modellab.baselines import (
+    BASELINE_NAMES,
+    BaselineSummary,
+    baseline_strategies,
+    evaluate_baselines,
+)
 from strategy_lab.modellab.datasets import (
     COIN_OHLC_MAX_DAYS_PER_CALL,
     DATASET_SCHEMA,
@@ -44,10 +50,12 @@ from strategy_lab.modellab.store import (
 )
 
 __all__ = [
+    "BASELINE_NAMES",
     "COIN_OHLC_MAX_DAYS_PER_CALL",
     "DATASET_SCHEMA",
     "POOL_OHLCV_ROWS_PER_CALL",
     "SEGMENT_NAMES",
+    "BaselineSummary",
     "ChronologicalSplit",
     "DatasetSnapshot",
     "ExperimentRecord",
@@ -59,6 +67,7 @@ __all__ = [
     "TrainingJob",
     "WalkForwardFold",
     "assert_leakage_free",
+    "baseline_strategies",
     "build_snapshot",
     "chronological_split",
     "claim_next_job",
@@ -66,6 +75,7 @@ __all__ = [
     "create_experiment",
     "enqueue_job",
     "estimate_ingestion_calls",
+    "evaluate_baselines",
     "fail_job",
     "get_dataset",
     "get_experiment",
