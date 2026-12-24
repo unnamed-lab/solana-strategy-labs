@@ -94,6 +94,14 @@ from strategy_lab.modellab.store import (
     save_dataset,
     transition_model,
 )
+from strategy_lab.modellab.triggers import (
+    TRIGGER_NAMES,
+    TriggerConfig,
+    TriggerDecision,
+    TriggerState,
+    evaluate_triggers,
+    mean_shift_z,
+)
 
 __all__ = [
     "BASELINE_NAMES",
@@ -105,6 +113,7 @@ __all__ = [
     "POOL_OHLCV_ROWS_PER_CALL",
     "REGIME_FEATURE_SPECS",
     "SEGMENT_NAMES",
+    "TRIGGER_NAMES",
     "AlignedSamples",
     "BaselineSummary",
     "CandidateEvaluation",
@@ -128,6 +137,9 @@ __all__ = [
     "SearchConfig",
     "Segment",
     "TrainingJob",
+    "TriggerConfig",
+    "TriggerDecision",
+    "TriggerState",
     "WalkForwardFold",
     "align_samples",
     "assert_leakage_free",
@@ -146,6 +158,7 @@ __all__ = [
     "enqueue_job",
     "estimate_ingestion_calls",
     "evaluate_baselines",
+    "evaluate_triggers",
     "fail_job",
     "forward_labels",
     "get_dataset",
@@ -153,6 +166,7 @@ __all__ = [
     "initialise",
     "list_models",
     "make_experiment_id",
+    "mean_shift_z",
     "model_events",
     "optimise_trend",
     "plan_dataset_build",
