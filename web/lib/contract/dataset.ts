@@ -23,6 +23,14 @@ export const DatasetDescriptionSchema = z.strictObject({
   candle_count: z.number().int().nonnegative(), missing_intervals: z.number().int().nonnegative(),
   flagged_candles: z.number().int().nonnegative(), retrieved_at: z.number().int().nullable(),
   coverage_complete: z.boolean(),
+  dataset_schema: z.literal("dataset/v2").optional(), instrument_id: z.string().optional(),
+  revision_horizon_seconds: z.number().int().nonnegative().optional(),
+  capabilities: z.object({
+    discoverable: z.boolean(), reference_chartable: z.boolean(),
+    candlestick_intervals: z.array(z.string()), backtestable_intervals: z.array(z.string()),
+    volume_available: z.boolean(), short_model: z.string(), short_executable: z.boolean(),
+    paper_capable: z.boolean(), live_eligible: z.boolean(),
+  }).optional(),
   unfetched_ranges: z.array(z.strictObject({ start: z.number().int(), end: z.number().int() })),
   warnings: z.array(z.string()),
 }).superRefine((data, ctx) => {

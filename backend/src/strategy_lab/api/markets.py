@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from strategy_lab.api.deps import ConnectionDep, SettingsDep
 from strategy_lab.api.errors import ApiError
 from strategy_lab.ingest.cache import CandleCache
+from strategy_lab.ingest.capabilities import capabilities_for
 from strategy_lab.ingest.client import CoinGeckoClient, CoinGeckoError
 from strategy_lab.ingest.datasets import coin_instrument_id
 from strategy_lab.ingest.ledger import ApiLedger, BudgetRefused
@@ -86,12 +87,20 @@ def assets(
     rows, total = store.search(kind=kind, query=q, exchange=exchange, limit=limit, offset=offset)
     kinds: tuple[AssetKind, ...] = (kind,) if kind is not None else ("crypto", "stock", "forex")
     catalogue_count = sum(store.counts(asset_kind)[0] for asset_kind in kinds)
-    coverage = store.coverage([asset.id for asset in rows if asset.kind == "crypto"])
+    coverage = store.coverage([asset.id for asset in rows])
     assets = []
     for asset in rows:
         document = asset.public_document()
         if asset.kind == "crypto":
             document["history"] = coverage.get(asset.id, {})
+        # Catalogue coverage proves presence, not completeness of any window:
+        # backtestable intervals stay empty until dataset validation proves them.
+        document["capabilities"] = capabilities_for(
+            intervals_present=sorted(coverage.get(asset.id, {})),
+            intervals_complete=[],
+            volume_available=False,
+            short_model="hypothetical_reference" if asset.kind == "crypto" else "none",
+        )
         assets.append(document)
     return {
         "assets": assets,

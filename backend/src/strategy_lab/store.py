@@ -22,6 +22,13 @@ CREATE TABLE IF NOT EXISTS accounts (address TEXT PRIMARY KEY, created_at BIGINT
 CREATE TABLE IF NOT EXISTS judge_grants (
     address TEXT PRIMARY KEY REFERENCES accounts(address), expires_at BIGINT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS basic_claims (
+    address TEXT PRIMARY KEY REFERENCES accounts(address),
+    post_url TEXT NOT NULL,
+    x_handle TEXT NOT NULL,
+    created_at BIGINT NOT NULL,
+    expires_at BIGINT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS request_usage (
     bucket TEXT PRIMARY KEY, window_start BIGINT NOT NULL, hits BIGINT NOT NULL
 );

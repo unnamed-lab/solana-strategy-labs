@@ -1,4 +1,11 @@
-import { AccessSchema, JudgeAccessResponseSchema, NonceResponseSchema, type Access } from "@/lib/contract/api";
+import {
+  AccessSchema,
+  BasicClaimCheckResponseSchema,
+  BasicClaimResponseSchema,
+  JudgeAccessResponseSchema,
+  NonceResponseSchema,
+  type Access,
+} from "@/lib/contract/api";
 import { StrategySessionSchema } from "@/lib/contract/saved-strategies";
 
 /** Sign In With Solana against the injected wallet (`window.solana`). */
@@ -50,12 +57,62 @@ export function fetchAccess(): Promise<Access> {
   return inFlightAccess;
 }
 
+export type LabGateState = "loading" | "open" | "connect" | "claim";
+
+/**
+ * Whether the Lab door opens for this access state. The server still
+ * enforces every mutation; this only decides what the door shows first.
+ * Guests on open deployments pass; restricted deployments need a wallet,
+ * and a signed-in free account claims basic access before entry.
+ */
+export function labGateState(access: Access | null): LabGateState {
+  if (!access) return "loading";
+  if (access.sign_in_required) return "connect";
+  if (access.judge_active || access.tier === "judge" || access.basic_active) return "open";
+  if (access.address && access.restricted) return "claim";
+  return "open";
+}
+
 export async function submitJudgeAccess(code: string): Promise<void> {
   JudgeAccessResponseSchema.parse(await accountRequest("/api/auth/judge-access", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ code }),
   }));
+}
+
+/**
+ * Claim writes carry the strategy-session CSRF token like every other
+ * cookie-authenticated mutation, and surface the server's own refusal
+ * message instead of a generic failure.
+ */
+async function claimRequest(path: string, body: object): Promise<unknown> {
+  const session = StrategySessionSchema.parse(await accountRequest("/api/strategies/session"));
+  const result = await fetch(path, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-strategy-csrf": session.csrf_token },
+    body: JSON.stringify(body),
+    cache: "no-store",
+    signal: AbortSignal.timeout(40000),
+  }).catch(() => {
+    throw new WalletServiceError();
+  });
+  if (!result.ok) {
+    const payload = (await result.json().catch(() => null)) as { error?: { message?: unknown } } | null;
+    const message = payload?.error?.message;
+    throw new Error(typeof message === "string" && message ? message : "The account service refused that request. Retry shortly.");
+  }
+  return result.json();
+}
+
+/** Step 1 of the basic claim: the server proves the pasted post is ours. */
+export async function checkBasicPost(postUrl: string): Promise<void> {
+  BasicClaimCheckResponseSchema.parse(await claimRequest("/api/auth/basic-claim/check", { post_url: postUrl }));
+}
+
+/** Steps 2 and 3: follow attestation in, basic-tier grant out. */
+export async function claimBasicAccess(postUrl: string, followed: boolean): Promise<void> {
+  BasicClaimResponseSchema.parse(await claimRequest("/api/auth/basic-claim", { post_url: postUrl, followed }));
 }
 
 interface PhantomNamespace {

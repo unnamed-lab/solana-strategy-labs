@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactElement } from "react";
 
 import { ResearchLab } from "@/components/lab/research-lab";
+import { LabGate } from "@/components/shell/lab-gate";
 import { CompletedRun } from "@/components/lab/completed-run";
 import { ApiClientError, apiMode, getRiskPresets, getRun, getRunRiskEvents, getUniversePool } from "@/lib/api/client";
 import { LabMarketPreview } from "@/components/universe/lab-market-preview";
@@ -41,8 +42,8 @@ export default async function LabPage({ searchParams }: {
       <details><summary className="min-h-11 cursor-pointer text-sm text-ink">Local setup and recovery</summary><p className="text-sm text-muted">Start <code>pnpm api</code> alongside the web app. Check the server-only backend address. Retrying reads the local cache, not CoinGecko.</p></details>
     </section>;
   }
-  return content.kind === "run" ? <CompletedRun data={{ run: content.run, risk_events: content.risk.events, mode: apiMode(), notice: null }} />
-    : <><ResearchLab key={`${params.strategy ?? ""}:${params.pool ?? ""}:${params.timeframe ?? ""}`} presets={content.presets.presets} mode={apiMode()} initialInterval={params.timeframe} initialStrategyId={params.strategy ?? ""} initialPoolId={handoffBlocked ? "" : params.pool ?? ""} openedAt={content.openedAt} />{params.source ? <LabMarketPreview key={`${params.pool}:${params.timeframe}`} hints={params} /> : null}</>;
+  return <LabGate>{content.kind === "run" ? <CompletedRun data={{ run: content.run, risk_events: content.risk.events, mode: apiMode(), notice: null }} />
+    : <><ResearchLab key={`${params.strategy ?? ""}:${params.pool ?? ""}:${params.timeframe ?? ""}`} presets={content.presets.presets} mode={apiMode()} initialInterval={params.timeframe} initialStrategyId={params.strategy ?? ""} initialPoolId={handoffBlocked ? "" : params.pool ?? ""} openedAt={content.openedAt} />{params.source ? <LabMarketPreview key={`${params.pool}:${params.timeframe}`} hints={params} /> : null}</>}</LabGate>;
 }
 
 async function loadLab(runId?: string) {

@@ -228,7 +228,7 @@ export const SessionResponseSchema = z.strictObject({
 export type SessionResponse = z.infer<typeof SessionResponseSchema>;
 
 export const AccessSchema = z.strictObject({
-  tier: z.enum(["guest", "free", "judge"]),
+  tier: z.enum(["guest", "free", "basic", "judge"]),
   address: z.string().min(32).max(44).nullable(),
   daily: z.number().int().nonnegative(),
   used: z.number().int().nonnegative(),
@@ -236,6 +236,9 @@ export const AccessSchema = z.strictObject({
   sample: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).nullable(),
   judge_gate: z.boolean().default(false),
   judge_active: z.boolean().default(false),
+  basic_active: z.boolean().default(false),
+  x_handle: z.string().default("unnamedcodes"),
+  restricted: z.boolean().default(false),
   sign_in_required: z.boolean().default(false),
 });
 export type Access = z.infer<typeof AccessSchema>;
@@ -246,6 +249,16 @@ export const JudgeAccessRequestSchema = z.strictObject({
 export const JudgeAccessResponseSchema = z.strictObject({
   judge_active: z.literal(true),
   expires_at: EpochSecondsSchema,
+});
+export const BasicClaimCheckResponseSchema = z.strictObject({
+  verified: z.literal(true),
+  author: z.string().min(1),
+});
+export const BasicClaimResponseSchema = z.strictObject({
+  tier: z.literal("basic"),
+  daily: z.number().int().nonnegative(),
+  expires_at: EpochSecondsSchema,
+  x_handle: z.string().min(1),
 });
 
 export const AnchorPrepareRequestSchema = z.strictObject({

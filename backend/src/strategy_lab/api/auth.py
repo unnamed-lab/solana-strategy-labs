@@ -30,6 +30,14 @@ from strategy_lab.auth import (
 )
 from strategy_lab.auth.service import verify_sign_in
 from strategy_lab.config import Settings
+from strategy_lab.ingest.x_post import (
+    InvalidPostUrl,
+    PostAuthorMismatch,
+    PostVerificationUnavailable,
+)
+from strategy_lab.ingest.x_post import (
+    verify_owner_post as _verify_x_post,
+)
 
 __all__ = [
     "COOKIE_NAME",
@@ -47,6 +55,7 @@ COOKIE_NAME = "sslab_session"
 JUDGE_COOKIE_NAME = "sslab_judge"
 JUDGE_OWNER = "judge:shared"
 JUDGE_TTL_SECONDS = 7 * 86_400
+BASIC_TTL_SECONDS = 365 * 86_400
 
 
 def _judge_key(settings: Settings) -> bytes | None:
@@ -112,6 +121,19 @@ class JudgeAccessRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     code: str = Field(min_length=1, max_length=200)
+
+
+class BasicClaimCheckRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    post_url: str = Field(min_length=1, max_length=300)
+
+
+class BasicClaimRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    post_url: str = Field(min_length=1, max_length=300)
+    followed: bool
 
 
 @router.post("/nonce")
@@ -216,18 +238,136 @@ def judge_access(
     return {"judge_active": True, "expires_at": now + JUDGE_TTL_SECONDS}
 
 
+def _basic_account(request: Request, connection: Any) -> Account:
+    account = _account(request, connection)
+    if account is None:
+        raise ApiError(
+            401,
+            "sign_in_required",
+            "Sign in with your wallet first, then paste the post.",
+        )
+    return account
+
+
+def _verify_owner_post(post_url: str, settings: Settings) -> None:
+    """Prove a pasted X post belongs to the configured owner account.
+
+    The HTTP call lives in `ingest/x_post.py` (one-door rule); this wrapper
+    only maps outcomes to the API error shapes claimants see.
+    """
+    try:
+        _verify_x_post(post_url, settings.x_handle)
+    except InvalidPostUrl as exc:
+        raise ApiError(
+            422,
+            "invalid_post_url",
+            "Paste a full post link like https://x.com/<account>/status/<id>.",
+            [{"path": "post_url", "message": "not an X post link"}],
+        ) from exc
+    except PostAuthorMismatch as exc:
+        raise ApiError(
+            422,
+            "post_not_by_owner",
+            f"That post is not by @{settings.x_handle}. Paste a post by @{settings.x_handle}.",
+            [{"path": "post_url", "message": f"post author is not @{settings.x_handle}"}],
+        ) from exc
+    except PostVerificationUnavailable as exc:
+        raise ApiError(
+            503,
+            "post_verification_unavailable",
+            "Could not verify that post right now. Retry shortly.",
+        ) from exc
+
+
+def _claim_guard(request: Request, connection: Any, settings: Settings) -> None:
+    """Same Origin plus strategy-session CSRF guard as other cookie writes."""
+    from strategy_lab.api.strategies import _mutation_guard
+
+    _mutation_guard(request, connection, settings, request.headers.get("x-strategy-csrf"))
+
+
+@router.post("/basic-claim/check")
+def basic_claim_check(
+    body: BasicClaimCheckRequest,
+    request: Request,
+    settings: SettingsDep,
+    connection: ConnectionDep,
+) -> dict[str, Any]:
+    """Step 1 of the basic claim: verify the pasted post. Grants nothing."""
+    _basic_account(request, connection)
+    _claim_guard(request, connection, settings)
+    _verify_owner_post(body.post_url, settings)
+    return {"verified": True, "author": settings.x_handle}
+
+
+@router.post("/basic-claim")
+def basic_claim(
+    body: BasicClaimRequest,
+    request: Request,
+    settings: SettingsDep,
+    connection: ConnectionDep,
+) -> dict[str, Any]:
+    """Steps 2 and 3: follow attestation in, basic-tier grant out."""
+    account = _basic_account(request, connection)
+    _claim_guard(request, connection, settings)
+    if not body.followed:
+        raise ApiError(
+            422,
+            "follow_attestation_required",
+            f"Follow @{settings.x_handle} on X first, then tick the box.",
+            [{"path": "followed", "message": "follow attestation is required"}],
+        )
+    _verify_owner_post(body.post_url, settings)
+    now = _now()
+    expires_at = now + BASIC_TTL_SECONDS
+    connection.execute(
+        "INSERT INTO basic_claims(address, post_url, x_handle, created_at, expires_at) "
+        "VALUES (?,?,?,?,?) "
+        "ON CONFLICT(address) DO UPDATE SET post_url=excluded.post_url, "
+        "x_handle=excluded.x_handle, expires_at=excluded.expires_at",
+        (account.address, body.post_url, settings.x_handle, now, expires_at),
+    )
+    connection.commit()
+    # Claiming basic must never lower a judge holder's effective limit.
+    grant = connection.execute(
+        "SELECT 1 FROM judge_grants WHERE address=? AND expires_at>?", (account.address, now)
+    ).fetchone()
+    effective_daily = settings.backtest_basic_daily
+    if grant:
+        effective_daily = max(effective_daily, settings.backtest_judge_daily)
+    return {
+        "tier": "basic",
+        "daily": effective_daily,
+        "expires_at": expires_at,
+        "x_handle": settings.x_handle,
+    }
+
+
 @router.get("/access")
 def access(request: Request, connection: ConnectionDep, settings: SettingsDep) -> dict[str, Any]:
     account = _account(request, connection)
     now = _now()
     tier, daily, used = "guest", 0, 0
+    basic_active = False
     judge_expiry = judge_identity(request, settings) if account is None else None
     if account:
         grant = connection.execute(
             "SELECT 1 FROM judge_grants WHERE address=? AND expires_at>?", (account.address, now)
         ).fetchone()
-        tier = "judge" if grant else "free"
-        daily = settings.backtest_judge_daily if grant else settings.backtest_free_daily
+        basic = connection.execute(
+            "SELECT 1 FROM basic_claims WHERE address=? AND expires_at>?",
+            (account.address, now),
+        ).fetchone()
+        basic_active = basic is not None
+        options: list[tuple[int, str]] = []
+        if basic:
+            options.append((settings.backtest_basic_daily, "basic"))
+        if grant:
+            options.append((settings.backtest_judge_daily, "judge"))
+        if options:
+            daily, tier = max(options, key=lambda item: item[0])
+        else:
+            tier, daily = "free", settings.backtest_free_daily
         used = connection.execute(
             "SELECT COUNT(*) FROM backtest_jobs WHERE owner=? AND started_at>=?",
             (account.address, now - now % 86400),
@@ -265,6 +405,9 @@ def access(request: Request, connection: ConnectionDep, settings: SettingsDep) -
         "max_candles": settings.backtest_max_candles,
         "judge_gate": settings.judge_gate_enabled,
         "judge_active": judge_expiry is not None,
+        "basic_active": basic_active,
+        "x_handle": settings.x_handle,
+        "restricted": settings.restricted,
         "sign_in_required": sign_in_required,
     }
 

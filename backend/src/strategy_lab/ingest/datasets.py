@@ -18,6 +18,12 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from strategy_lab.ingest.cache import CandleCache
+from strategy_lab.ingest.capabilities import (
+    REVISION_HORIZON_SECONDS,
+    capabilities_for,
+    coin_instrument_id_v2,
+    pool_instrument_id,
+)
 from strategy_lab.ingest.models import Candle, Interval
 from strategy_lab.ingest.provenance import combined_source, verified_candle_source
 from strategy_lab.markets.models import MarketAsset
@@ -169,6 +175,15 @@ def describe_dataset(
     return {
         **identity,
         "fingerprint": fingerprint,
+        "dataset_schema": "dataset/v2",
+        "instrument_id": pool_instrument_id(pool_id),
+        "capabilities": capabilities_for(
+            intervals_present=[timeframe.value] if bars else [],
+            intervals_complete=[timeframe.value] if bars and not missing else [],
+            volume_available=True,
+            short_model="margin_borrow",
+        ),
+        "revision_horizon_seconds": 0,
         "endpoint": f"/onchain/networks/solana/pools/{pool_id}/ohlcv/{timeframe.api_path}",
         "pair": meta.name if meta else None,
         "dex": meta.dex if meta else None,
@@ -321,9 +336,23 @@ def describe_asset_dataset(
         )
     if gaps:
         warnings.append("No forward fill: signals execute at the next available native candle")
+    if bars and window.end - (bars[-1].ts + step) <= REVISION_HORIZON_SECONDS:
+        warnings.append(
+            "Newest bars sit inside the provider revision window (2 days). "
+            "Revalidate the dataset before trusting the trailing edge."
+        )
     return {
         **identity,
         "fingerprint": fingerprint,
+        "dataset_schema": "dataset/v2",
+        "instrument_id": coin_instrument_id_v2(asset.provider_asset_id),
+        "capabilities": capabilities_for(
+            intervals_present=[timeframe.value] if bars else [],
+            intervals_complete=[timeframe.value] if bars and gaps == 0 else [],
+            volume_available=False,
+            short_model="hypothetical_reference",
+        ),
+        "revision_horizon_seconds": REVISION_HORIZON_SECONDS,
         "endpoint": f"/coins/{asset.provider_asset_id}/ohlc/range",
         "pair": f"{asset.symbol} / USD",
         "dex": None,

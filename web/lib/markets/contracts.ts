@@ -17,6 +17,12 @@ export const MarketAssetSchema = z.object({
   rank: z.number().int().positive().nullable(), provider,
   updated_at: z.number().int().positive(), chart_only: z.literal(true),
   history: z.record(z.string(), AssetHistoryEntrySchema).optional(),
+  capabilities: z.object({
+    discoverable: z.boolean(), reference_chartable: z.boolean(),
+    candlestick_intervals: z.array(z.string()), backtestable_intervals: z.array(z.string()),
+    volume_available: z.boolean(), short_model: z.string(), short_executable: z.boolean(),
+    paper_capable: z.boolean(), live_eligible: z.boolean(),
+  }).optional(),
 });
 export const AssetSearchCoinSchema = z.object({
   id: z.string().min(1), coin_id: z.string().min(1), asset_id: z.string().min(1),

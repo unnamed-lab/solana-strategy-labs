@@ -29,6 +29,7 @@ from strategy_lab.api.auth import router as auth_router
 from strategy_lab.api.errors import ApiError, api_error_handler, validation_error_handler
 from strategy_lab.api.history import router as history_router
 from strategy_lab.api.markets import router as markets_router
+from strategy_lab.api.modellab import router as modellab_router
 from strategy_lab.api.paper import router as paper_router
 from strategy_lab.api.reference import router as reference_router
 from strategy_lab.api.replay import router as replay_router
@@ -72,11 +73,14 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         )
     connection = connect(settings.database)
     try:
+        from strategy_lab.modellab.store import initialise as initialise_modellab
+
+        initialise_modellab(connection)
         if settings.database_url is not None:
             row = connection.execute(
                 "SELECT value FROM schema_meta WHERE key='postgres'"
             ).fetchone()
-            if not row or row[0] != "2":
+            if not row or row[0] != "3":
                 raise RuntimeError("Apply the PostgreSQL migration before serving requests")
     finally:
         connection.close()
@@ -130,6 +134,7 @@ app.add_exception_handler(RequestValidationError, validation_error_handler)
 app.include_router(reference_router)
 app.include_router(research_router)
 app.include_router(markets_router)
+app.include_router(modellab_router)
 app.include_router(runs_router)
 app.include_router(replay_router)
 app.include_router(auth_router)

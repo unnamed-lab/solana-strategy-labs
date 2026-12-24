@@ -64,6 +64,7 @@ class Settings(BaseSettings):
     public_access: bool = False
     backtest_free_daily: int = Field(default=3, ge=0, le=50)
     backtest_judge_daily: int = Field(default=12, ge=0, le=100)
+    backtest_basic_daily: int = Field(default=12, ge=0, le=100)
     backtest_global_daily: int = Field(default=30, ge=0, le=500)
     backtest_max_concurrency: int = Field(default=1, ge=1, le=4)
     backtest_max_days: int = Field(default=90, ge=1, le=366)
@@ -92,6 +93,8 @@ class Settings(BaseSettings):
     # Shared judge access code for the hosted gate. Unset means the gate is
     # hidden and wallet sign-in is the only restricted-mode identity.
     judge_access_code: SecretStr | None = None
+    # Owner X account whose posts unlock the basic-tier claim (see DECISIONS 261).
+    x_handle: str = Field(default="unnamedcodes", pattern=r"^[A-Za-z0-9_]{1,15}$")
     siws_domain: str = "localhost:3000"
     solana_rpc_url: str = "https://api.devnet.solana.com"
     solana_network: str = Field(default="devnet", pattern="^(devnet|mainnet-beta)$")

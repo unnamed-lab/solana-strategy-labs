@@ -168,12 +168,16 @@ def migrate(
                 counts[table] = _copy(db, source, table)
         # Later v4 installations have the additive access schema. Import after runs
         # so completed jobs retain their result links. Older copies lack all four.
+        # `basic_claims` is newer than some backups: the schema apply below
+        # creates it fresh, and only tables the backup actually holds copy.
+        _access_core = [table for table in _ACCESS_TABLES if table != "basic_claims"]
         if not market_only and existing.intersection(_ACCESS_TABLES):
-            if not set(_ACCESS_TABLES) <= existing:
+            if not set(_access_core) <= existing:
                 raise ValueError("Incomplete access schema in backup")
             db.execute(sql.SQL(ACCESS_SCHEMA))
             for table in _ACCESS_TABLES:
-                counts[table] = _copy(db, source, table)
+                if table in existing:
+                    counts[table] = _copy(db, source, table)
         install_paper(db)
         if not market_only:
             marker = source.execute("SELECT value FROM schema_meta WHERE key='paper'").fetchone()

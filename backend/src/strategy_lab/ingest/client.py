@@ -25,6 +25,7 @@ import structlog
 
 from strategy_lab.config import DEMO_BASE_URL, DEMO_HOST, PRO_BASE_URL, PRO_HOST, Settings
 from strategy_lab.ingest.cache import CandleCache
+from strategy_lab.ingest.capabilities import coin_cache_max_age
 from strategy_lab.ingest.ledger import ApiLedger, BudgetGuard
 from strategy_lab.ingest.limiter import RetryPolicy, TokenBucket, parse_retry_after
 from strategy_lab.ingest.models import Candle, Interval, PoolMeta, PoolQuality, Timeframe
@@ -544,7 +545,7 @@ class CoinGeckoClient:
             params,
             RawStore.key_of(path, params),
             label="coin OHLC history",
-            cache_max_age=31_536_000,
+            cache_max_age=coin_cache_max_age(end, self._now()),
         )
         if not isinstance(payload, list) or len(payload) > 745:
             raise CoinGeckoError("Unexpected coin OHLC response")

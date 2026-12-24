@@ -68,6 +68,20 @@ def rollback_paper(db: psycopg.Connection[tuple[object, ...]]) -> None:
         db.execute("DELETE FROM schema_meta WHERE key='paper'")
 
 
+def postgres_marker_next(current: tuple[str] | None) -> str | None:
+    """Next postgres schema marker, or None when already current.
+
+    Marker 3 adds the additive access schema of its day (`basic_claims`):
+    applying `ACCESS_SCHEMA` is idempotent, so marker 2 installs simply
+    gain any missing tables before the marker advances.
+    """
+    if current == ("3",):
+        return None
+    if current in (("1",), ("2",)):
+        return "3"
+    raise ValueError("Expected bootstrap version 1, access version 2, or current version 3")
+
+
 def main() -> None:
     url = get_settings().database_url
     if url is None:
@@ -79,20 +93,25 @@ def main() -> None:
             current = db.execute(
                 "SELECT value FROM schema_meta WHERE key='postgres' FOR UPDATE"
             ).fetchone()
-            if current not in (("1",), ("2",)):
-                raise SystemExit("Expected bootstrap version 1 or access version 2")
+            try:
+                nxt = postgres_marker_next(current)
+            except ValueError:
+                raise SystemExit(
+                    "Expected bootstrap version 1, access version 2, or current version 3"
+                ) from None
             install_paper(db)
-            if current == ("2",):
+            if nxt is None:
                 return
             db.execute(sql.SQL(ACCESS_SCHEMA))
-            db.execute("""INSERT INTO accounts SELECT owner, min(started_at) FROM runs
-                       WHERE owner IS NOT NULL AND owner NOT LIKE 'guest:%' GROUP BY owner
-                       ON CONFLICT DO NOTHING""")
-            db.execute("""INSERT INTO accounts SELECT substr(owner,8),min(created_at)
-                       FROM saved_strategies WHERE owner LIKE 'wallet:%' GROUP BY owner
-                       ON CONFLICT(address) DO UPDATE SET created_at =
-                       LEAST(accounts.created_at, EXCLUDED.created_at)""")
-            db.execute("UPDATE schema_meta SET value='2' WHERE key='postgres'")
+            if current == ("1",):
+                db.execute("""INSERT INTO accounts SELECT owner, min(started_at) FROM runs
+                           WHERE owner IS NOT NULL AND owner NOT LIKE 'guest:%' GROUP BY owner
+                           ON CONFLICT DO NOTHING""")
+                db.execute("""INSERT INTO accounts SELECT substr(owner,8),min(created_at)
+                           FROM saved_strategies WHERE owner LIKE 'wallet:%' GROUP BY owner
+                           ON CONFLICT(address) DO UPDATE SET created_at =
+                           LEAST(accounts.created_at, EXCLUDED.created_at)""")
+            db.execute("UPDATE schema_meta SET value=%s WHERE key='postgres'", (nxt,))
     except psycopg.Error as exc:
         raise SystemExit(f"Access migration refused: {type(exc).__name__}") from None
 

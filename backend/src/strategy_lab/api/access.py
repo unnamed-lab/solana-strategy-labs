@@ -68,10 +68,18 @@ def _bounded_timeout_seconds(settings: Settings) -> int:
 def daily_limit(db: sqlite3.Connection, settings: Settings, owner: str, now: int) -> int:
     if owner == JUDGE_OWNER:
         return settings.backtest_judge_daily
+    limits = [settings.backtest_free_daily]
+    basic = db.execute(
+        "SELECT 1 FROM basic_claims WHERE address=? AND expires_at>?", (owner, now)
+    ).fetchone()
+    if basic:
+        limits.append(settings.backtest_basic_daily)
     row = db.execute(
         "SELECT 1 FROM judge_grants WHERE address=? AND expires_at>?", (owner, now)
     ).fetchone()
-    return settings.backtest_judge_daily if row else settings.backtest_free_daily
+    if row:
+        limits.append(settings.backtest_judge_daily)
+    return max(limits)
 
 
 def reserve(
