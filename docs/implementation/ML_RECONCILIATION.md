@@ -464,3 +464,41 @@ defensible and that is the correct outcome to publish.
   `ML_CURRENT_STATE_AUDIT.md` (post-audit drift addendum) amended.
 - `DECISIONS.md` reconciliation entry added. No code changed; no training
   run; no live execution enabled.
+
+## ML-NEXT implementation record, 25 December 2026
+
+Implemented on synthetic data only (no CoinGecko training ingestion, per
+D1). New modules, leaving concurrent dirty-tree files untouched:
+
+- `modellab/events.py`: independent per-signal events at fixed notional
+  with `CostProfile` (base vs pessimistic trade-through plus per-side
+  bps), statuses `closed|died|unfilled|open_at_end`, R multiples, and
+  average-uniqueness weights. Dying-pool censoring via declared
+  `terminal_haircut`.
+- `modellab/event_splits.py`: calendar cuts with `t1` purge and embargo,
+  joint-time across instruments, leakage validator refusing crossing
+  hand-built splits.
+- `modellab/verdict.py`: detectable-effect precondition, filter value,
+  grouped random-veto percentile, moving-block bootstrap CI, and the
+  inconclusive-default verdict ladder (`worse|candidate|confirmed|
+  inconclusive` outcomes via `evaluate_verdict`).
+- `modellab/artifact.py` + `modellab/fit.py`: JSON-only logistic artifacts
+  (`ml-linear/v1`) with pure-Python prediction, unweighted fitting, and
+  sigmoid calibration fitted on purged out-of-fold training predictions.
+
+Tests (21 new): event independence and zero-cost return identity, wick
+target base-vs-pessimistic divergence, dying-pool haircut labelling,
+engine parity for the taken signal at equal notional, uniqueness weights;
+`t1` purge, forged-split refusal, variable-exit purge; detectable-effect
+table values, filter value, random-veto percentile, verdict ladder;
+JSON round-trip, prevalence preservation without class weights, OOF
+calibration, schema refusal; noise pipeline (AUC near 0.5, never candidate
+over six seeds) and planted-edge detection beating random veto.
+Verified: new suites plus prior `test_modellab_models`/`test_modellab_splits`
+pass offline; Ruff and strict mypy clean on the five new modules. Full
+`pnpm check` not rerun (concurrent dirty tree owned by other sessions).
+Known limits: event fill pricing approximates engine participation on the
+signal bar (exact under `referencePrice` parity test); trailing/exit timing
+mirrors the documented engine order but complex margin/liquidation paths
+are out of scope for events; logistic `C` parameter emits an sklearn 1.10
+deprecation warning (results unaffected).
