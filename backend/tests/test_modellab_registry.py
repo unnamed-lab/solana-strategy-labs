@@ -181,6 +181,53 @@ def test_transitions_need_a_reason_and_the_right_owner(tmp_path: Path) -> None:
     assert current_champion(connection, OWNER, "signal-quality") is None
 
 
+def test_a_recorded_inconclusive_verdict_blocks_promotion(tmp_path: Path) -> None:
+    # given two candidates carrying recorded verdicts
+    connection = _connect(tmp_path)
+    blocked = register_model(
+        connection,
+        owner=OWNER,
+        experiment_id=_experiment(connection, "e1"),
+        family="signal-quality",
+        artifact_hash="artifact-blocked",
+        artifact_ref="models/blocked.json",
+        evaluation={"verdict": "inconclusive"},
+        nonce="m-blocked",
+        now=NOW,
+    )
+    allowed = register_model(
+        connection,
+        owner=OWNER,
+        experiment_id=_experiment(connection, "e2"),
+        family="signal-quality",
+        artifact_hash="artifact-allowed",
+        artifact_ref="models/allowed.json",
+        evaluation={"verdict": "candidate"},
+        nonce="m-allowed",
+        now=NOW,
+    )
+
+    # when / then the inconclusive verdict can never promote, the candidate can
+    with pytest.raises(ModelLabStoreError, match="recorded verdict"):
+        transition_model(
+            connection,
+            owner=OWNER,
+            model_id=blocked,
+            action="promote",
+            reason="try anyway",
+            now=NOW + 1,
+        )
+    state = transition_model(
+        connection,
+        owner=OWNER,
+        model_id=allowed,
+        action="promote",
+        reason="gates passed",
+        now=NOW + 1,
+    )
+    assert state is ModelState.CHAMPION
+
+
 def test_registration_requires_a_stored_experiment(tmp_path: Path) -> None:
     # given
     connection = _connect(tmp_path)

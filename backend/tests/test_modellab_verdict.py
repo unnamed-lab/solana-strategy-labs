@@ -48,6 +48,7 @@ def test_verdict_defaults_to_inconclusive() -> None:
         random_veto_pct=0.5,
         noise_passed=False,
         pessimistic_passed=True,
+        min_events=4,
     )
 
     # when / then
@@ -58,7 +59,7 @@ def test_verdict_defaults_to_inconclusive() -> None:
 def test_verdict_candidate_requires_all_gates() -> None:
     # given interval above zero, noise passed, veto percentile 0.99, pessimistic passed
     record = evaluate_verdict(
-        paired_differences=[0.01] * 20,
+        paired_differences=[0.01] * 30,
         ci=(0.002, 0.02),
         random_veto_pct=0.99,
         noise_passed=True,

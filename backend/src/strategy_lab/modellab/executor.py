@@ -24,10 +24,11 @@ from pathlib import Path
 
 from strategy_lab.ingest.cache import CandleCache
 from strategy_lab.ingest.datasets import coin_id_of
+from strategy_lab.modellab.artifact import LinearArtifact
 from strategy_lab.modellab.datasets import DatasetKind, build_snapshot
 from strategy_lab.modellab.features import FeatureSpec, build_features
+from strategy_lab.modellab.fit import oof_calibration
 from strategy_lab.modellab.labels import align_samples, forward_labels
-from strategy_lab.modellab.models import train_signal_quality
 from strategy_lab.modellab.splits import chronological_split
 from strategy_lab.modellab.store import (
     claim_next_job,
@@ -169,23 +170,74 @@ def run_next_training_job(
             horizon_bars=horizon,
             embargo_bars=_int_field(document, "embargoBars", default=0),
         )
-        result = train_signal_quality(samples, split, seed=_int_field(document, "seed", default=0))
+        # JSON linear artifact (ML-NEXT D12): unweighted fit on the train
+        # segment only, sigmoid calibration from purged out-of-fold train
+        # predictions. No pickle is written or loaded anywhere in this path.
+        seed = _int_field(document, "seed", default=0)
+        train_rows = [samples.rows[i] for i in range(split.train.start, split.train.end)]
+        train_targets = [
+            1 if samples.favourable[i] else 0 for i in range(split.train.start, split.train.end)
+        ]
+        artifact, calibration = oof_calibration(
+            train_rows,
+            train_targets,
+            feature_names=samples.feature_names,
+            seed=seed,
+        )
+
+        def segment_metrics(start: int, end: int) -> dict[str, object]:
+            probs = [artifact.predict_proba(samples.rows[i]) for i in range(start, end)]
+            targets = [1 if samples.favourable[i] else 0 for i in range(start, end)]
+            n = len(targets)
+            prevalence = sum(targets) / n if n else 0.0
+            accuracy = (
+                sum(1 for y, p in zip(targets, probs, strict=True) if (p >= 0.5) == bool(y)) / n
+                if n
+                else 0.0
+            )
+            brier = sum((p - y) ** 2 for y, p in zip(targets, probs, strict=True)) / n if n else 0.0
+            return {
+                "n": n,
+                "prevalence": prevalence,
+                "accuracy": accuracy,
+                "brier": brier,
+            }
+
+        segments = {
+            segment.name: segment_metrics(segment.start, segment.end) for segment in split.segments
+        }
+        artifact_bytes = artifact.to_json().encode("utf-8")
+        artifact_hash = hashlib.sha256(artifact_bytes).hexdigest()
         models_dir.mkdir(parents=True, exist_ok=True)
-        artifact_path = models_dir / f"{result.artifact_hash}.pkl"
-        artifact_path.write_bytes(result.artifact)
-        if hashlib.sha256(artifact_path.read_bytes()).hexdigest() != result.artifact_hash:
-            raise ValueError("Written artifact does not hash-match the trained model")
-        complete_job(connection, job.job_id, metrics=result.document, now=now)
+        artifact_path = models_dir / f"{artifact_hash}.json"
+        artifact_path.write_bytes(artifact_bytes)
+        restored = LinearArtifact.from_json(artifact_path.read_text(encoding="utf-8"))
+        if restored.to_json() != artifact.to_json():
+            raise ValueError("Written artifact does not round-trip to the trained model")
+        result_document: dict[str, object] = {
+            "family": "logistic-json",
+            "seed": seed,
+            "features": list(samples.feature_names),
+            "split": split.document(),
+            "labels": {
+                "horizonBars": samples.horizon_bars,
+                "roundTripCostBps": samples.round_trip_cost_bps,
+            },
+            "segments": segments,
+            "calibration": calibration.document(),
+            "artifactHash": artifact_hash,
+        }
+        complete_job(connection, job.job_id, metrics=result_document, now=now)
         model_id = register_model(
             connection,
             owner=job.owner,
             experiment_id=job.experiment_id,
             family="signal-quality",
-            artifact_hash=result.artifact_hash,
+            artifact_hash=artifact_hash,
             artifact_ref=str(artifact_path),
             evaluation={
-                "segments": result.document["segments"],
-                "testCalibration": result.document["testCalibration"],
+                "segments": segments,
+                "calibration": calibration.document(),
             },
             nonce=f"exec-{job.job_id}",
             now=now,

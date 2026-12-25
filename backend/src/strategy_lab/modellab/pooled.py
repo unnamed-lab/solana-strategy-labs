@@ -785,8 +785,21 @@ def run_max_training(
     *,
     out_dir: Path,
     now: int | None = None,
+    allow_legacy_forward_labels: bool = False,
 ) -> dict[str, Any]:
-    """Train pooled coin-hourly and pool-15m models from cache. No provider calls."""
+    """Train pooled coin-hourly and pool-15m models from cache. No provider calls.
+
+    Legacy guard (ML-NEXT D3/D12): this path still uses forward-return
+    labels, pickle artifacts and validation-fitted calibration. It is
+    retained for historical reproduction only and refuses to run unless
+    the caller explicitly acknowledges the legacy path.
+    """
+    if not allow_legacy_forward_labels:
+        raise RuntimeError(
+            "Legacy forward-label pooled trainer is stopped for promotion-grade "
+            "work; pass allow_legacy_forward_labels=True only to reproduce "
+            "historical Stage A results (see ML_03E_EXPANSION_DECISION.md)"
+        )
     started = int(time.time()) if now is None else now
     initialise_modellab(connection)
     out_dir.mkdir(parents=True, exist_ok=True)

@@ -56,6 +56,7 @@ __all__ = [
     "CostProfile",
     "Event",
     "average_uniqueness",
+    "haircut_grid_returns",
     "label_events",
 ]
 
@@ -453,6 +454,51 @@ def _trail(
     if previous is None:
         return candidate
     return max(previous, candidate) if long_side else min(previous, candidate)
+
+
+def haircut_grid_returns(
+    events: Sequence[Event],
+    *,
+    base_haircut: float,
+    grid: Sequence[float] = (0.0, 0.25, 0.5, 0.75, 1.0),
+) -> dict[float, tuple[float | None, ...]]:
+    """Net returns of `died` events repriced over a declared haircut grid.
+
+    Closed events keep their labelled return at every grid point;
+    unlabelled events (`open_at_end`, `unfilled`) stay censored (`None`)
+    at every point and are never converted into outcomes. The repricing
+    scales the stored exit price by the haircut ratio and ignores the
+    second-order slippage change, so it is a sensitivity grid for verdict
+    reporting, not a relabelling: exact grid values come from re-running
+    `label_events` per haircut. Total loss (haircut 1.0) is included for
+    longs, where the adjusted exit is zero.
+    """
+    if not 0.0 <= base_haircut < 1.0:
+        raise ValueError("base_haircut must be at least 0 and under 1")
+    if not grid or any(not 0.0 <= h <= 1.0 for h in grid):
+        raise ValueError("haircut grid values must lie between 0 and 1 inclusive")
+    output: dict[float, tuple[float | None, ...]] = {}
+    for haircut in grid:
+        values: list[float | None] = []
+        for event in events:
+            if (
+                event.status == "died"
+                and event.net_return is not None
+                and event.exit_price is not None
+            ):
+                if event.side == "long":
+                    factor = (1.0 - haircut) / (1.0 - base_haircut)
+                    delta = (factor - 1.0) * (event.exit_price / event.entry_price)
+                else:
+                    factor = (1.0 + haircut) / (1.0 + base_haircut)
+                    delta = -(factor - 1.0) * (event.exit_price / event.entry_price)
+                values.append(event.net_return + delta)
+            elif event.status == "closed":
+                values.append(event.net_return)
+            else:
+                values.append(None)
+        output[float(haircut)] = tuple(values)
+    return output
 
 
 def average_uniqueness(events: Sequence[Event]) -> tuple[float, ...]:

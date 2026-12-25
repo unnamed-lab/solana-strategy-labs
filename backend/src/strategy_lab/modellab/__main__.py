@@ -90,7 +90,17 @@ def _train(settings: Settings, out: Path | None) -> dict[str, object]:
         initialise_markets(connection)
         initialise_modellab(connection)
         out_dir = out or (settings.cache_path / "modellab" / "max-training")
-        return run_max_training(connection, settings, out_dir=out_dir, now=int(time.time()))
+        print(
+            "WARNING: legacy forward-label trainer (historical reproduction only)",
+            file=sys.stderr,
+        )
+        return run_max_training(
+            connection,
+            settings,
+            out_dir=out_dir,
+            now=int(time.time()),
+            allow_legacy_forward_labels=True,
+        )
     finally:
         connection.close()
 

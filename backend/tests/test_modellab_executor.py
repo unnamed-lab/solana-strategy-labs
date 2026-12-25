@@ -115,7 +115,13 @@ def test_a_claimed_job_trains_registers_and_stores_its_artifact(tmp_path: Path) 
     assert len(models) == 1
     artifact_path = Path(models[0].artifact_ref)
     assert artifact_path.is_file()
+    assert artifact_path.suffix == ".json"
     assert hashlib.sha256(artifact_path.read_bytes()).hexdigest() == models[0].artifact_hash
+    from strategy_lab.modellab.artifact import LinearArtifact
+
+    restored = LinearArtifact.from_json(artifact_path.read_text(encoding="utf-8"))
+    assert record.metrics is not None
+    assert list(restored.feature_names) == record.metrics["features"]
 
 
 def test_a_changed_cache_fails_the_job_instead_of_training(tmp_path: Path) -> None:

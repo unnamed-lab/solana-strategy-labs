@@ -21,13 +21,17 @@ from dataclasses import dataclass
 from statistics import NormalDist
 
 __all__ = [
+    "MIN_EVENTS_FLOOR",
     "VerdictRecord",
     "block_bootstrap_ci",
     "detectable_effect",
     "evaluate_verdict",
     "filter_value",
     "random_veto_percentile",
+    "select_threshold_by_filter_value",
 ]
+
+MIN_EVENTS_FLOOR = 30
 
 _NORM = NormalDist()
 
@@ -154,6 +158,41 @@ def block_bootstrap_ci(
     return means[low_idx], means[high_idx]
 
 
+def select_threshold_by_filter_value(
+    probabilities: Sequence[float],
+    returns: Sequence[float],
+    *,
+    thresholds: Sequence[float] = (0.5, 0.55, 0.6, 0.65, 0.7),
+    min_kept: int = MIN_EVENTS_FLOOR,
+) -> tuple[float, float | None]:
+    """Pick the threshold maximising filter value. Validation data only.
+
+    Callers must pass validation-segment probabilities and returns; this
+    function has no access to any holdout and cannot leak it. Returns
+    `(0.5, None)` when no grid threshold keeps at least `min_kept` trades,
+    so absence of an eligible operating point is explicit, never a
+    silently chosen default.
+    """
+    if len(probabilities) != len(returns) or not probabilities:
+        raise ValueError("threshold selection needs aligned non-empty probabilities and returns")
+    if min_kept < 1:
+        raise ValueError("min_kept must be at least 1")
+    best_threshold: float | None = None
+    best_value: float | None = None
+    for threshold in thresholds:
+        if not 0.0 < threshold < 1.0:
+            raise ValueError("thresholds must lie above 0 and below 1")
+        keep = [p >= threshold for p in probabilities]
+        if sum(keep) < min_kept:
+            continue
+        value = filter_value(returns, keep)
+        if best_value is None or value > best_value:
+            best_threshold, best_value = float(threshold), value
+    if best_threshold is None or best_value is None:
+        return 0.5, None
+    return best_threshold, best_value
+
+
 def evaluate_verdict(
     *,
     paired_differences: Sequence[float],
@@ -165,12 +204,15 @@ def evaluate_verdict(
     risk_ok: bool = True,
     forward_passed: bool = False,
     keep_fraction: float = 0.5,
+    min_events: int = MIN_EVENTS_FLOOR,
     ci: tuple[float, float] | None = None,
 ) -> VerdictRecord:
     """Apply the inconclusive-default ladder to one candidate evaluation."""
     diffs = list(paired_differences)
     if not diffs:
         raise ValueError("A verdict needs at least one paired difference")
+    if min_events < 1:
+        raise ValueError("min_events must be at least 1")
     n = len(diffs)
     low, high = ci if ci is not None else (min(diffs), max(diffs))
     value: float | None = None
@@ -186,6 +228,9 @@ def evaluate_verdict(
         reasons.append("interval below zero")
     if reasons:
         verdict = "worse"
+    elif n < min_events:
+        reasons.append(f"insufficient events: {n} < {min_events}")
+        verdict = "inconclusive"
     elif low > 0 and noise_passed and random_veto_pct is not None and random_veto_pct >= 0.95:
         verdict = "confirmed" if forward_passed else "candidate"
     else:

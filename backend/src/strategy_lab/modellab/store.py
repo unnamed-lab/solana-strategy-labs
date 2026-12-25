@@ -781,12 +781,22 @@ def transition_model(
         raise ModelLabStoreError("A registry transition needs a written reason")
     with _transaction(connection):
         row = connection.execute(
-            "SELECT owner, family, state FROM ml_models WHERE model_id=?", (model_id,)
+            "SELECT owner, family, state, evaluation FROM ml_models WHERE model_id=?",
+            (model_id,),
         ).fetchone()
         if row is None:
             raise ModelLabStoreError("Unknown model")
         if str(row[0]) != owner:
             raise ModelLabStoreError("Model belongs to a different owner")
+        if action in ("promote", "rollback"):
+            # Gate: a recorded verdict must actually permit promotion. Models
+            # registered without a verdict keep the manual owner decision;
+            # a recorded inconclusive/worse verdict can never promote.
+            recorded = _document(str(row[3])).get("verdict")
+            if recorded is not None and recorded not in ("candidate", "confirmed"):
+                raise ModelLabStoreError(
+                    f"Cannot {action} a model whose recorded verdict is {recorded!r}"
+                )
         family = str(row[1])
         current = ModelState(str(row[2]))
         if current not in _TRANSITIONS[action]:
