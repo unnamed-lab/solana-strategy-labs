@@ -23,7 +23,7 @@ dependencies = [
 ml = [
   "numpy>=2.0,<3",
   "scipy>=1.14,<2",
-  "scikit-learn>=1.5,<2",
+  "scikit-learn>=1.6,<2",
 ]
 dev = [
   "mypy>=1.13,<2",

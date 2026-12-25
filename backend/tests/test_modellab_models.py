@@ -10,7 +10,7 @@ from strategy_lab.ingest.models import Candle  # noqa: E402
 from strategy_lab.modellab.features import FeatureSpec, build_features  # noqa: E402
 from strategy_lab.modellab.labels import AlignedSamples, align_samples, forward_labels  # noqa: E402
 from strategy_lab.modellab.models import train_signal_quality  # noqa: E402
-from strategy_lab.modellab.regime import classify_regime  # noqa: E402
+from strategy_lab.modellab.regime import REGIME_NAMES, classify_regime, classify_series  # noqa: E402
 from strategy_lab.modellab.splits import chronological_split  # noqa: E402
 from strategy_lab.timeframes import Timeframe  # noqa: E402
 
@@ -78,6 +78,17 @@ def test_forward_labels_use_next_open_to_horizon_close() -> None:
     # then: entry is next bar open, so flat-to-up moves label by the following bars
     assert labels.bar_indices == (0, 1, 2, 3)
     assert labels.favourable == (False, True, True, False)
+
+
+def test_classify_series_produces_real_labels_from_bars() -> None:
+    # given / when
+    series = classify_series(_wave(), timeframe=Timeframe.M15)
+
+    # then: every label is a known regime and most bars are classified
+    labels = {label for _index, label in series}
+    assert labels <= set(REGIME_NAMES)
+    assert len(series) > 100
+    assert sum(1 for _i, label in series if label != "unknown") > 50
 
 
 def test_regime_rules_prefer_volatility_then_trend_then_range() -> None:

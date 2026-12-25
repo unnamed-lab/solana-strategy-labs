@@ -21,7 +21,7 @@ from strategy_lab.ingest.client import CoinGeckoClient
 from strategy_lab.ingest.ledger import ApiLedger
 from strategy_lab.markets.store import MarketStore
 from strategy_lab.markets.store import initialise as initialise_markets
-from strategy_lab.modellab.fetch import fetch_max_history, plan_max_fetch
+from strategy_lab.modellab.fetch import SUBSET_TICKERS, fetch_max_history, plan_max_fetch
 from strategy_lab.modellab.store import initialise as initialise_modellab
 from strategy_lab.store import connect
 
@@ -34,16 +34,24 @@ def _parser() -> argparse.ArgumentParser:
         "--yes", action="store_true", help="Execute provider calls (default: dry run)"
     )
     fetch.add_argument("--years", type=float, default=2.0)
+    fetch.add_argument(
+        "--subset", action="store_true", help="Stage A subset tickers and top-3 pools only"
+    )
     train = commands.add_parser("train", help="Train pooled models from the local cache only")
     train.add_argument("--out", type=Path, default=None)
     both = commands.add_parser("all", help="Fetch (with --yes) then train")
     both.add_argument("--yes", action="store_true")
     both.add_argument("--years", type=float, default=2.0)
+    both.add_argument(
+        "--subset", action="store_true", help="Stage A subset tickers and top-3 pools only"
+    )
     both.add_argument("--out", type=Path, default=None)
     return parser
 
 
-async def _fetch(settings: Settings) -> dict[str, object]:
+async def _fetch(
+    settings: Settings, *, subset: bool = False, years: float = 2.0
+) -> dict[str, object]:
     run_settings = settings.model_copy(update={"coingecko_max_attempts": 3})
     connection = connect(run_settings.database)
     try:
@@ -54,7 +62,13 @@ async def _fetch(settings: Settings) -> dict[str, object]:
         before = ledger.budget_calls()
         async with CoinGeckoClient(run_settings, CandleCache(connection), ledger) as client:
             report = await fetch_max_history(
-                client, store, connection, years=2.0, ledger_before=before
+                client,
+                store,
+                connection,
+                years=years,
+                pool_limit=3 if subset else 6,
+                ledger_before=before,
+                tickers=SUBSET_TICKERS if subset else None,
             )
         report.ledger_after = ledger.budget_calls()
         document = report.document()
@@ -90,13 +104,22 @@ def main(argv: Sequence[str] | None = None) -> int:
                 connection = connect(settings.database, read_only=True)
                 try:
                     print(
-                        json.dumps(plan_max_fetch(settings, connection, years=args.years), indent=2)
+                        json.dumps(
+                            plan_max_fetch(
+                                settings,
+                                connection,
+                                years=args.years,
+                                pool_limit=3 if args.subset else 6,
+                                tickers=SUBSET_TICKERS if args.subset else None,
+                            ),
+                            indent=2,
+                        )
                     )
                 finally:
                     connection.close()
                 print("Dry run. No provider calls made. Add --yes to fetch.", file=sys.stderr)
                 return 0
-            document = asyncio.run(_fetch(settings))
+            document = asyncio.run(_fetch(settings, subset=args.subset, years=args.years))
             print(json.dumps(document, indent=2, sort_keys=True))
             return 0
         if args.command == "train":
@@ -110,7 +133,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 2
-        document = asyncio.run(_fetch(settings))
+        document = asyncio.run(_fetch(settings, subset=args.subset, years=args.years))
         print(json.dumps(document, indent=2, sort_keys=True))
         summary = _train(settings, args.out)
         print(json.dumps(summary, indent=2, sort_keys=True, default=str))

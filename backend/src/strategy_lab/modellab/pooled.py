@@ -530,11 +530,14 @@ def _evaluate_horizon(
     regime_labels: Mapping[tuple[str, int], str] | None = None,
 ) -> dict[str, Any]:
     from sklearn.calibration import CalibratedClassifierCV
+    from sklearn.frozen import FrozenEstimator
 
     print(f"[train] {label} horizon={samples.horizon_bars} rows={len(samples)}", flush=True)
     runs = train_candidates(samples, split, seed=seed, names=names)
     selected = min(runs, key=lambda run: float(run.validation["brier"]))
-    calibrator = CalibratedClassifierCV(selected.estimator, method="sigmoid", cv="prefit")
+    # sklearn >= 1.6 removed cv="prefit"; a FrozenEstimator carries the
+    # train-fitted model into calibrator fitting on validation only.
+    calibrator = CalibratedClassifierCV(FrozenEstimator(selected.estimator), method="sigmoid")
     x_val, y_val = _xy(samples, split["validation"])
     x_test, y_test = _xy(samples, split["test"])
     calibrator.fit(x_val, y_val)

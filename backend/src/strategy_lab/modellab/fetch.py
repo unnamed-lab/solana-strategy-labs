@@ -26,6 +26,7 @@ from strategy_lab.timeframes import Timeframe
 __all__ = [
     "PAIR_WINDOW_SECONDS",
     "STABLECOIN_SYMBOLS",
+    "SUBSET_TICKERS",
     "UNIVERSE_TICKERS",
     "AssetFetchReport",
     "MaxFetchReport",
@@ -48,6 +49,11 @@ UNIVERSE_TICKERS = (
     "AXS", "BTC", "THETA", "BONK", "RENDER", "LTC", "OP", "SOL", "CHZ", "BNB",
     "IMX", "XLM", "ARB", "SUI", "FLOKI", "SHIB", "GRT", "ATOM", "FLOW", "ETH",
 )
+
+# Stage A subset (approved 2026-12-24): behaviour-diverse, all resolved and
+# eligible in the ML-U50 snapshot. Expansion to the full eligible universe
+# happens only after this subset verifies end to end.
+SUBSET_TICKERS = ("BTC", "ETH", "SOL", "BNB", "DOGE", "LTC", "NEAR", "SUI")
 PAIR_WINDOW_SECONDS = 180 * 86_400
 _HOUR = 3_600
 _BATCH = 8
@@ -77,19 +83,24 @@ def chunk_ranges(start: int, end: int, step: int, max_span: int) -> list[tuple[i
 
 
 def select_training_assets(
-    assets: Sequence[MarketAsset], *, snapshot_size: int = 10
+    assets: Sequence[MarketAsset],
+    *,
+    snapshot_size: int = 10,
+    tickers: Sequence[str] | None = None,
 ) -> tuple[MarketAsset, ...]:
-    """The 50-asset candidate universe as verified in the catalogue snapshot.
+    """The candidate universe as verified in the catalogue snapshot.
 
     `snapshot_size` is retained for call compatibility; selection follows
-    UNIVERSE_TICKERS order by exact symbol match and simply skips tickers
-    absent from the snapshot (the fetch report resolves or names them
-    rather than inventing identities or substituting unrelated assets).
+    the requested ticker order (the full UNIVERSE_TICKERS by default, or a
+    bounded subset such as SUBSET_TICKERS) by exact symbol match and simply
+    skips tickers absent from the snapshot (the fetch report resolves or
+    names them rather than inventing identities).
     """
+    wanted = tuple(tickers) if tickers else UNIVERSE_TICKERS
     by_symbol = {asset.symbol.upper(): asset for asset in assets}
     return tuple(
         by_symbol[ticker]
-        for ticker in UNIVERSE_TICKERS
+        for ticker in wanted
         if ticker in by_symbol and by_symbol[ticker].symbol.upper() not in STABLECOIN_SYMBOLS
     )
 
@@ -105,11 +116,12 @@ def plan_max_fetch(
     years: float = 2.0,
     snapshot_size: int = 10,
     pool_limit: int = 6,
+    tickers: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """Dry-run plan from stored catalogue ranks. Performs no provider calls."""
     store = MarketStore(connection)
     assets, _total = store.search(kind="crypto", limit=100)
-    selected = select_training_assets(assets, snapshot_size=snapshot_size)
+    selected = select_training_assets(assets, snapshot_size=snapshot_size, tickers=tickers)
     now = int(time.time())
     end = _aligned_end(now, _HOUR)
     start = end - int(years * 365.25 * 86_400)
@@ -258,6 +270,7 @@ async def fetch_max_history(
     snapshot_size: int = 10,
     pool_limit: int = 6,
     ledger_before: int = 0,
+    tickers: Sequence[str] | None = None,
 ) -> MaxFetchReport:
     """Fetch the snapshot catalogue, coin hourly history, then pool 15m."""
     now = int(time.time())
@@ -273,9 +286,9 @@ async def fetch_max_history(
     # stored candles still reference (foreign-key constraint).
     store.save_assets(assets)
     report.catalogue_assets = len(assets)
-    selected = select_training_assets(assets, snapshot_size=snapshot_size)
+    selected = select_training_assets(assets, snapshot_size=snapshot_size, tickers=tickers)
     present_symbols = {asset.symbol.upper() for asset in selected}
-    for ticker in UNIVERSE_TICKERS:
+    for ticker in tickers or UNIVERSE_TICKERS:
         if ticker in present_symbols:
             continue
         try:

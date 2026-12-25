@@ -36,6 +36,7 @@ from strategy_lab.modellab.features import (
     build_features,
 )
 from strategy_lab.modellab.fetch import (
+    SUBSET_TICKERS,
     UNIVERSE_TICKERS,
     chunk_ranges,
     fetch_max_history,
@@ -132,6 +133,7 @@ __all__ = [
     "POOL_OHLCV_ROWS_PER_CALL",
     "REGIME_FEATURE_SPECS",
     "SEGMENT_NAMES",
+    "SUBSET_TICKERS",
     "TRIGGER_NAMES",
     "UNIVERSE_TICKERS",
     "AlignedSamples",

@@ -25,9 +25,9 @@ __all__ = [
 ]
 
 REGIME_FEATURE_SPECS: tuple[FeatureSpec, ...] = (
-    FeatureSpec(indicator="adx", output="adx"),
-    FeatureSpec(indicator="realised_vol", output="value"),
-    FeatureSpec(indicator="ema_slope", output="pct"),
+    FeatureSpec(indicator="adx", output="adx", params=(("period", 14),)),
+    FeatureSpec(indicator="realised_vol", output="value", params=(("period", 20),)),
+    FeatureSpec(indicator="ema_slope", output="pct", params=(("period", 20),)),
 )
 
 REGIME_NAMES = ("trending_up", "trending_down", "ranging", "high_volatility", "unknown")
