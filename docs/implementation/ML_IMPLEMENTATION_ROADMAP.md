@@ -161,3 +161,21 @@ No data migration is destructive.
 Remaining credits, Twelve Data validity, hosted training capacity,
 out-of-sample improvement existence. Each phase exit names which remain
 unverified; none is silently assumed closed.
+
+## Reconciliation addendum, 25 December 2026 (supersedes Phases 0 to 4 above)
+
+Full reasoning in [ML_RECONCILIATION.md](ML_RECONCILIATION.md). The phase
+table above is replaced by: **Now** (CoinGecko written enquiry, 31 December
+expiry decision, push/review branch); **R0** censoring and pessimistic-fill
+profiles at labeller level; **R1** independent event labeller, `t1` purge,
+uniqueness weights, parity golden test; **R2** verdict judge (detectable
+effect precondition, random veto, block bootstrap, noise nulls, ledgers,
+noise/planted-edge pipeline tests, JSON artifacts, no class weights);
+**R3** first local-CLI evidence on licence-permitted data only;
+**R4** read-only ML page over stored reports; **R5** forward shadow with
+pre-registration anchors; **R6** gated breadth (pools, EWMA sizing,
+boosting gate). Dropped: hosted ML image, worker split, trigger/hosted
+automation, SMC build, pickle, validation calibration. **Single best next
+milestone: R1+R2 on synthetic data (ML-NEXT), enquiry in parallel.**
+Post-audit commits added API/UI and a pooled trainer; they must rewire
+through R1/R2 contracts before R3.

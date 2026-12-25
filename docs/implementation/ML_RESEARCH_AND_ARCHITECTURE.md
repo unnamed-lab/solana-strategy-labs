@@ -423,3 +423,24 @@ build, with revisit conditions stated above.
 
 See [ML_EXTERNAL_REVIEW_BRIEF.md](ML_EXTERNAL_REVIEW_BRIEF.md) for the full
 challenge list.
+
+## Reconciliation addendum, 25 December 2026 (supersedes conflicting text above)
+
+Full reasoning in [ML_RECONCILIATION.md](ML_RECONCILIATION.md) (D3, D6, D7,
+D12, D13). In summary: the learned target is the independent per-signal
+event (D3), not executed-engine-trades-only and not the forward-direction
+label (kept only as a named research comparator). No class weights:
+probabilities stay at natural prevalence (van den Goorbergh et al. 2022
+showed resampling corrections badly miscalibrate logistic models without
+improving discrimination; weighting was not directly tested there, so the
+case rests on mechanism plus the calibration requirement). Calibration is
+diagnosed by intercept/slope and, if needed, a sigmoid fitted on purged
+out-of-fold training predictions, never on the selection segment; isotonic
+only with ample out-of-fold samples. Gradient boosting stays gated
+(2,000 uniqueness-weighted training events over 12 months and 10 assets,
+500 validation events, paired log-loss win with block-bootstrap interval
+above zero) and must disable random early stopping or pass a chronological
+validation set to `fit`. Artifacts for linear models are versioned JSON
+(coefficients, scaler, calibrator), not pickle. Smart Money Concepts
+features are removed from the roadmap; learned regimes stay deferred;
+triggers and drift automation are inert until forward evidence exists.

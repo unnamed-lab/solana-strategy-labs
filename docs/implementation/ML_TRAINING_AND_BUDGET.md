@@ -177,3 +177,17 @@ surface (roadmap).
    only if server-side drafting is ever proposed).
 5. Whether GBM beats logistic enough to pay its (small) extra compute;
    S2 answers with measured times and holdout deltas.
+
+## Reconciliation addendum, 25 December 2026 (supersedes conflicting text above)
+
+Full reasoning in [ML_RECONCILIATION.md](ML_RECONCILIATION.md) (D1, D11).
+The market-data training budget is **zero until written licensing answers
+exist**: CoinGecko's current licences do not permit AI model training, and
+stored data must be deleted when access ends (dated published reports
+excepted). Quota arithmetic (full coin history about 105 calls per asset)
+is retained only as feasibility information for a future permitted source.
+Training runs locally from the command line. The Render free tier
+(verified: 0.1 CPU, 512 MB, spin-down with filesystem loss, no background
+workers) cannot train; the hosted image (Python 3.12) serves stored JSON
+reports only and needs no scikit-learn. Staged scaling S0 to S6 is replaced
+by reconciled phases R0 to R6, R3 being the first licence-gated evidence run.

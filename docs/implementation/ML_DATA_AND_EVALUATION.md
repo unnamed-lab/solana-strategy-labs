@@ -29,7 +29,7 @@ Cold-cache call arithmetic from verified caps (estimates, basis stated):
 | 10 assets, 1h, 2 years | 240 | 730 days / 31 per call = 24 per asset |
 | 10 assets, 1d, 2 years | 50 | 730 / 180 = 5 per asset (rounded up) |
 | 1 pool, 15m, 6 months | 18 | 17,520 bars / 1,000 rows |
-| 10 pools, 15m, 1 year | 350 | 35,040 bars / 1,000 = 36 per pool (rounded) |
+| 10 pools, 15m, 1 year | 360 | 35,040 bars / 1,000 = 36 per pool (rounded up) |
 | Top-10 snapshot refresh (catalogue) | 1 to few | `/coins/markets` one page |
 
 These are calls, not credits: a 200 costs one credit, errors cost none but
@@ -161,9 +161,11 @@ ablation (feature-group removal) reported on validation:
 Explicitly deprioritised: raw price levels (non-stationary, asset-specific
 memorisation), calendar dummies without a hypothesis, and indicator
 "shotgun" sets of 50+ correlated transforms. Gu, Kelly and Xiu,
-"Empirical Asset Pricing via Machine Learning" (2020), is the standing
-warning that flexible models mostly repackage known signals out of sample;
-the local analogue is feature-group ablation before any flexible model.
+"Empirical Asset Pricing via Machine Learning" (2020) report large gains
+from trees and neural networks through nonlinear interactions in US equity
+cross-sections, a far larger sample than anything available here; the local
+analogue is feature-group ablation before any flexible model (corrected
+25 December 2026, see ML_RECONCILIATION.md D5).
 
 ### 2.5 Smart Money Concepts as causal event features
 
@@ -347,3 +349,32 @@ returns as a new model id with a new experiment.
    defaults, or should they scale with search attempts?
 
 See [ML_EXTERNAL_REVIEW_BRIEF.md](ML_EXTERNAL_REVIEW_BRIEF.md).
+
+## Reconciliation addendum, 25 December 2026 (supersedes conflicting text above)
+
+Full reasoning in [ML_RECONCILIATION.md](ML_RECONCILIATION.md). In summary:
+
+- **Licensing is a blocker (D1).** CoinGecko FAQ 12: current licences do
+  not permit AI model training or public dataset creation; FAQ 13: caching
+  only under an active paid subscription (display caches refresh at least
+  every 24 hours, secure storage), delete stored data on termination,
+  dated published reports excepted. No training ingestion until the owner
+  holds written answers; "permitted history" means licence-permitted.
+- **Labels are events (D3).** Every entry-rule firing is independently
+  simulated (next-open entry, strategy stop/target/trailing/hold/exit,
+  fixed notional) recording `t0`, `t1`, status, net return and R.
+  Purge by `t1` plus embargo, never by fixed sample horizon, for event
+  datasets. Dying pools record censored `died` outcomes on a declared
+  haircut grid including total loss; `open_at_end` excluded from training
+  (D2). Engine parity at equal notional is a golden test.
+- **Pessimistic fills gate every claim (D4).** Trade-through targets
+  (close beyond, or next-open fill) plus declared pool stress add-ons.
+  Base engine semantics unchanged in the ML slice.
+- **Verdicts default to inconclusive (D8).** Four-verdict ladder
+  (Worse / Inconclusive / Candidate / Confirmed-forward); detectable
+  effect computed before any run; project-wide trial and holdout-look
+  ledgers; random-veto and noise-search nulls; per-asset worst-case and
+  leave-one-out reporting.
+- **Point-in-time universes (D14).** Pool creation-window selection is
+  retained; coin top-N results are labelled current-constituent biased
+  until a point-in-time membership source exists.

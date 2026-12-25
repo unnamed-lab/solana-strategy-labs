@@ -455,3 +455,19 @@ Next: [ML_RESEARCH_AND_ARCHITECTURE.md](ML_RESEARCH_AND_ARCHITECTURE.md)
 evaluates model options against this baseline;
 [ML_IMPLEMENTATION_ROADMAP.md](ML_IMPLEMENTATION_ROADMAP.md) sequences the
 smallest safe fixes before any new modelling.
+
+## Post-audit drift addendum, 25 December 2026
+
+Concurrent commits after the audited HEAD `8520a42` changed two findings:
+`bc18454` added the Model Lab API (`api/app.py:32,137`) and
+`/model-lab` workspace, closing the wiring gap G1 in form (scope and
+hosting role per ML_RECONCILIATION.md D11: read surfaces, training stays
+local); `303b6e3` landed canonical dataset v2; `e80905e`/`435859c` added
+pooled multi-asset training (`modellab/pooled.py`, joint-time splits,
+scale-free features), superseding single-instrument gap G5 in form while
+retaining `forward_labels` and pickle artifacts (G3/G9 open). The branch
+remains unpushed with ongoing dirty-tree work; a scoped re-audit of the new
+surfaces against reconciled R1/R2 contracts is required before building on
+them. Engine findings re-verified 25 December on this branch: `POOL_ENDED`
+never emitted, optimistic wick target fills, flat-only entries
+(see ML_RECONCILIATION.md D2 to D4).
