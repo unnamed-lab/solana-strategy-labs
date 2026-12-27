@@ -22,6 +22,11 @@ from strategy_lab.ingest.ledger import ApiLedger
 from strategy_lab.markets.store import MarketStore
 from strategy_lab.markets.store import initialise as initialise_markets
 from strategy_lab.modellab.fetch import SUBSET_TICKERS, fetch_max_history, plan_max_fetch
+from strategy_lab.modellab.manifest import (
+    ManifestWindow,
+    build_hourly_manifest,
+    power_preflight,
+)
 from strategy_lab.modellab.store import initialise as initialise_modellab
 from strategy_lab.store import connect
 
@@ -37,6 +42,10 @@ def _parser() -> argparse.ArgumentParser:
     fetch.add_argument(
         "--subset", action="store_true", help="Stage A subset tickers and top-3 pools only"
     )
+    manifest = commands.add_parser(
+        "manifest", help="Build an offline cache-aware request and power preflight"
+    )
+    manifest.add_argument("--config", type=Path, required=True)
     train = commands.add_parser("train", help="Run the stopped legacy pooled trainer")
     train.add_argument("--out", type=Path, default=None)
     train.add_argument(
@@ -125,6 +134,95 @@ def _train(
         connection.close()
 
 
+def _manifest_from_config(path: Path) -> dict[str, object]:
+    """Build the manifest from a JSON file without opening a provider client."""
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Cannot read manifest config: {path}") from exc
+    if not isinstance(document, dict):
+        raise ValueError("Manifest config must be a JSON object")
+
+    def value(key: str) -> object:
+        if key not in document:
+            raise ValueError(f"Manifest config is missing {key}")
+        return document[key]
+
+    def integer(key: str) -> int:
+        raw = value(key)
+        if type(raw) is not int:
+            raise ValueError(f"Manifest config field {key} must be an integer")
+        return raw
+
+    assets_raw = value("assets")
+    windows_raw = value("windows")
+    coverage_raw = value("coverage")
+    if (
+        not isinstance(assets_raw, list)
+        or not all(isinstance(asset, str) for asset in assets_raw)
+        or not isinstance(windows_raw, list)
+        or not isinstance(coverage_raw, dict)
+    ):
+        raise ValueError("Manifest config has invalid assets, windows or coverage")
+
+    windows: list[ManifestWindow] = []
+    for raw_window in windows_raw:
+        if not isinstance(raw_window, dict):
+            raise ValueError("Every manifest window must be an object")
+        try:
+            windows.append(
+                ManifestWindow(
+                    name=str(raw_window["name"]),
+                    score_start=int(raw_window["scoreStart"]),
+                    score_end=int(raw_window["scoreEnd"]),
+                    warmup_hours=int(raw_window["warmupHours"]),
+                    settlement_hours=int(raw_window["settlementHours"]),
+                    embargo_hours=int(raw_window["embargoHours"]),
+                )
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("Manifest config has an invalid window") from exc
+
+    coverage: dict[str, tuple[tuple[int, int], ...]] = {}
+    for asset, raw_intervals in coverage_raw.items():
+        if not isinstance(asset, str) or not isinstance(raw_intervals, list):
+            raise ValueError("Manifest coverage must map asset ids to interval lists")
+        intervals: list[tuple[int, int]] = []
+        for raw_interval in raw_intervals:
+            if (
+                not isinstance(raw_interval, list)
+                or len(raw_interval) != 2
+                or not all(type(item) is int for item in raw_interval)
+            ):
+                raise ValueError("Manifest coverage intervals must be [start, end] integers")
+            intervals.append((raw_interval[0], raw_interval[1]))
+        coverage[asset] = tuple(intervals)
+
+    power_raw = value("power")
+    if not isinstance(power_raw, dict):
+        raise ValueError("Manifest power must be an object")
+    try:
+        manifest = build_hourly_manifest(
+            assets=tuple(assets_raw),
+            windows=tuple(windows),
+            coverage=coverage,
+            max_attempts=integer("maxAttempts"),
+            max_credits=integer("maxCredits"),
+            credit_per_call=(integer("creditPerCall") if "creditPerCall" in document else 1),
+        )
+        power = power_preflight(
+            closed_kept=int(power_raw["closedKept"]),
+            vetoed_opportunities=int(power_raw["vetoedOpportunities"]),
+            effective_observations=int(power_raw["effectiveObservations"]),
+            calendar_blocks=int(power_raw["calendarBlocks"]),
+            paired_sd_bps=float(power_raw["pairedSdBps"]),
+            mde_limit_bps=float(power_raw.get("mdeLimitBps", 10.0)),
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError(f"Manifest preflight refused: {exc}") from exc
+    return {"configPath": str(path), "manifest": manifest.document(), "power": power.document()}
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     settings = get_settings()
@@ -151,6 +249,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 0
             document = asyncio.run(_fetch(settings, subset=args.subset, years=args.years))
             print(json.dumps(document, indent=2, sort_keys=True))
+            return 0
+        if args.command == "manifest":
+            print(json.dumps(_manifest_from_config(args.config), indent=2, sort_keys=True))
             return 0
         if args.command == "train":
             if not args.allow_legacy_forward_labels:

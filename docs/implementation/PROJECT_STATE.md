@@ -27,7 +27,7 @@ Latest direction (24 Dec): market-agnostic reassessment complete, audit pack in 
 - Full integrated checks remain red in this mixed working tree. `pnpm check` stops at format findings in concurrent strategy-v2 files and `modellab/fetch.py`. `pnpm typecheck` reports dirty-checkout errors plus two Model Lab errors subsequently fixed; the changed Model Lab paths have a clean scoped typecheck. `pnpm test` timed out at 42% after 15 minutes. No clean-checkout or full-suite pass is claimed.
 - `/key` on 27 Dec reported 499,359 remaining credits; the 20% reserve is 99,872, and 399,487 is only an upper bound before endpoint weights and commitments. The key expires 31 Dec, before the first allowed 2027 fresh window. No candle request, market training, model promotion or provider spend was performed.
 - Branch `feat/m1-canonical-dataset-basic-claim` retains a mixed, uncommitted working tree with strategy-v2/API/web and audit changes. No paths were staged or committed. Resume by rechecking provider access and freezing an exact cache-aware manifest plus trial/credit caps after 1 Jan; obtain explicit approval before any paid request.
-- The cache-aware manifest and power preflight are now implemented offline in `modellab/manifest.py`; they do not verify provider access, replace the post-expiry quota check or authorise a request.
+- The cache-aware manifest and power preflight are now implemented offline in `modellab/manifest.py`, with the network-free operator command `python -m strategy_lab.modellab manifest --config <path>`. They do not verify provider access, replace the post-expiry quota check or authorise a request.
 
 ## Blockers and known checks
 
