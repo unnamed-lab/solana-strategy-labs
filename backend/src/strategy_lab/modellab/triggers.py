@@ -25,7 +25,14 @@ __all__ = [
     "mean_shift_z",
 ]
 
-TRIGGER_NAMES = ("schedule", "new_evidence", "decay", "drift")
+TRIGGER_NAMES = (
+    "schedule",
+    "new_evidence",
+    "decay",
+    "drift",
+    "prediction_error",
+    "interval_coverage",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +43,10 @@ class TriggerConfig:
     min_forward_samples: int = 30
     decay_below_return: float = -0.05
     drift_z_min: float = 3.0
+    prediction_error_ratio_trigger: float = 1.25
+    interval_coverage_trigger: float = 0.8
+    min_degraded_windows: int = 2
+    min_decay_windows: int = 2
 
     def __post_init__(self) -> None:
         if self.schedule_interval_seconds < 1:
@@ -50,6 +61,20 @@ class TriggerConfig:
             raise ValueError("decay_below_return must be finite")
         if not math.isfinite(self.drift_z_min) or self.drift_z_min <= 0:
             raise ValueError("drift_z_min must be finite and above 0")
+        if (
+            not math.isfinite(self.prediction_error_ratio_trigger)
+            or self.prediction_error_ratio_trigger <= 1.0
+        ):
+            raise ValueError("prediction_error_ratio_trigger must be finite and above 1")
+        if (
+            not math.isfinite(self.interval_coverage_trigger)
+            or not 0.0 < self.interval_coverage_trigger < 1.0
+        ):
+            raise ValueError("interval_coverage_trigger must be finite and between 0 and 1")
+        if self.min_degraded_windows < 1:
+            raise ValueError("min_degraded_windows must be at least 1")
+        if self.min_decay_windows < 1:
+            raise ValueError("min_decay_windows must be at least 1")
 
     def document(self) -> dict[str, object]:
         return {
@@ -59,6 +84,10 @@ class TriggerConfig:
             "minForwardSamples": self.min_forward_samples,
             "decayBelowReturn": self.decay_below_return,
             "driftZMin": self.drift_z_min,
+            "predictionErrorRatioTrigger": self.prediction_error_ratio_trigger,
+            "intervalCoverageTrigger": self.interval_coverage_trigger,
+            "minDegradedWindows": self.min_degraded_windows,
+            "minDecayWindows": self.min_decay_windows,
         }
 
 
@@ -73,16 +102,39 @@ class TriggerState:
     forward_samples: int
     forward_return: float | None
     drift_z: float | None
+    prediction_error_ratio: float | None = None
+    interval_coverage: float | None = None
+    error_breach_windows: int = 0
+    coverage_breach_windows: int = 0
+    decay_breach_windows: int = 0
 
     def __post_init__(self) -> None:
         if self.current_bars < 0 or self.bars_at_last_training < 0:
             raise ValueError("bar counts must not be negative")
+        if self.current_bars < self.bars_at_last_training:
+            raise ValueError("current_bars must not precede bars_at_last_training")
+        if self.last_training_at is not None and self.now < self.last_training_at:
+            raise ValueError("now must not precede last_training_at")
         if self.forward_samples < 0:
             raise ValueError("forward_samples must not be negative")
         if self.forward_return is not None and not math.isfinite(self.forward_return):
             raise ValueError("forward_return must be finite when measured")
-        if self.drift_z is not None and not math.isfinite(self.drift_z):
-            raise ValueError("drift_z must be finite when measured")
+        if self.drift_z is not None and math.isnan(self.drift_z):
+            raise ValueError("drift_z must not be NaN when measured")
+        if self.prediction_error_ratio is not None and (
+            not math.isfinite(self.prediction_error_ratio) or self.prediction_error_ratio < 0
+        ):
+            raise ValueError("prediction_error_ratio must be finite and not negative")
+        if self.interval_coverage is not None and (
+            not math.isfinite(self.interval_coverage) or not 0.0 <= self.interval_coverage <= 1.0
+        ):
+            raise ValueError("interval_coverage must be finite and between 0 and 1")
+        if self.error_breach_windows < 0:
+            raise ValueError("error_breach_windows must not be negative")
+        if self.coverage_breach_windows < 0:
+            raise ValueError("coverage_breach_windows must not be negative")
+        if self.decay_breach_windows < 0:
+            raise ValueError("decay_breach_windows must not be negative")
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,8 +200,22 @@ def evaluate_triggers(state: TriggerState, config: TriggerConfig | None = None) 
         state.forward_samples >= cfg.min_forward_samples
         and state.forward_return is not None
         and state.forward_return < cfg.decay_below_return
+        and state.decay_breach_windows >= cfg.min_decay_windows
     ):
         reasons.append("decay")
     if state.drift_z is not None and abs(state.drift_z) >= cfg.drift_z_min:
         reasons.append("drift")
+    if state.forward_samples >= cfg.min_forward_samples:
+        if (
+            state.prediction_error_ratio is not None
+            and state.prediction_error_ratio > cfg.prediction_error_ratio_trigger
+            and state.error_breach_windows >= cfg.min_degraded_windows
+        ):
+            reasons.append("prediction_error")
+        if (
+            state.interval_coverage is not None
+            and state.interval_coverage < cfg.interval_coverage_trigger
+            and state.coverage_breach_windows >= cfg.min_degraded_windows
+        ):
+            reasons.append("interval_coverage")
     return TriggerDecision(triggered=bool(reasons), reasons=tuple(reasons), suppressed=())

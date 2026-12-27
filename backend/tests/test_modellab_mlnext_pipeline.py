@@ -48,10 +48,9 @@ def test_noise_labels_yield_auc_near_half_and_no_candidate_verdicts() -> None:
         assert 0.3 < auc < 0.7
         keep = [s >= 0.5 for s in scores]
         returns = [0.01 if y else -0.01 for y in test_y]
-        diffs = [r for r, k in zip(returns, keep, strict=True) if k]
-        ci = block_bootstrap_ci(diffs, seed=seed, draws=200) if len(diffs) >= 4 else (0.0, 0.0)
+        ci = block_bootstrap_ci(returns, seed=seed, draws=200)
         record = evaluate_verdict(
-            paired_differences=diffs or [0.0],
+            paired_differences=returns,
             all_returns=returns,
             keep=keep,
             ci=ci,

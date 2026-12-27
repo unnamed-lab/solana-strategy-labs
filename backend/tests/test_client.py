@@ -112,6 +112,66 @@ def build_client(
     )
 
 
+async def test_api_usage_reads_remaining_account_credits_without_exposing_key(
+    settings: Settings, cache: CandleCache, ledger: ApiLedger
+) -> None:
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "plan": "Analyst",
+                "rate_limit_request_per_minute": 500,
+                "monthly_call_credit": 500_000,
+                "current_total_monthly_calls": 123_456,
+                "current_remaining_monthly_calls": 376_544,
+                "api_key_rate_limit_request_per_minute": 500,
+                "api_key_monthly_call_credit": 500_000,
+                "api_key_current_total_monthly_calls": 12_345,
+            },
+        )
+
+    # when
+    async with build_client(settings, cache, ledger, handler) as client:
+        usage = await client.fetch_api_usage()
+
+    # then account scope is explicit, the credential stays in the header,
+    # and this authenticated request is included in local usage accounting
+    assert usage.plan == "Analyst"
+    assert usage.current_remaining_monthly_calls == 376_544
+    assert usage.api_key_current_total_monthly_calls == 12_345
+    assert len(calls) == 1
+    assert calls[0].url.path.endswith("/api/v3/key")
+    assert calls[0].headers[settings.coingecko_key_header] == "placeholder-test-key"
+    assert ledger.budget_calls() == 1
+
+
+async def test_api_usage_refuses_malformed_credit_counts(
+    settings: Settings, cache: CandleCache, ledger: ApiLedger
+) -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "plan": "Analyst",
+                "rate_limit_request_per_minute": 500,
+                "monthly_call_credit": 500_000,
+                "current_total_monthly_calls": -1,
+                "current_remaining_monthly_calls": 376_544,
+                "api_key_rate_limit_request_per_minute": 500,
+                "api_key_monthly_call_credit": 500_000,
+                "api_key_current_total_monthly_calls": 12_345,
+            },
+        )
+
+    # when / then malformed usage never becomes a spend budget
+    async with build_client(settings, cache, ledger, handler) as client:
+        with pytest.raises(CoinGeckoError, match="API usage"):
+            await client.fetch_api_usage()
+
+
 async def test_pages_backwards_until_the_range_is_covered(
     settings: Settings, cache: CandleCache, ledger: ApiLedger
 ) -> None:

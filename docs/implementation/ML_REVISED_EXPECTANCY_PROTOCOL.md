@@ -1,9 +1,18 @@
-# Revised expectancy experiment: protocol, licensing gate and readiness
+# Revised expectancy experiment: protocol and readiness
 
-**Date:** 2026-12-25. **Status: BLOCKED — LICENSING EVIDENCE.** The pipeline
-below is implementable and tested on synthetic data only. No market-data
-ingestion, paid training or promotion is authorised by this document, and
-none was performed for it. **Companions:**
+**Updated 2026-12-27. Status: A1–A3 scoped offline gates pass; no candle request, market training, promotion or exact manifest approval.**
+The [current evaluation policy](ML_EVALUATION_AND_PROMOTION_POLICY.md) and
+[roadmap](ML_ADVANCED_RESEARCH_ROADMAP.md) supersede the preliminary
+design and historical verification below. The owner requested paid-API
+training on 27 December. `/key` reported plan `Other`, 500,000 monthly
+credits, 641 calls made and 499,359 remaining. A 20% reserve is 99,872,
+leaving at most 399,487 before endpoint weights and outstanding commitments.
+The key expires 31 December, before the first permitted fresh window on
+1 January 2027. A1 evidence integrity, A2 global trial reservations and A3
+synthetic controls pass their scoped gates, but there is no exact API
+manifest, market-data call or promotion. Do not prefetch substitutes.
+**Companions:**
+[cached Stage A lineage](ML_CACHED_STAGE_A_DIAGNOSTIC.md),
 [ML_NEGATIVE_RESULTS_REVIEW.md](ML_NEGATIVE_RESULTS_REVIEW.md),
 [ML_4H_SIGNAL_INVESTIGATION.md](ML_4H_SIGNAL_INVESTIGATION.md),
 [ML_03E_EXPANSION_DECISION.md](ML_03E_EXPANSION_DECISION.md),
@@ -17,13 +26,28 @@ none was performed for it. **Companions:**
   artifacts**), which already implements most of this protocol's machinery
   on synthetic data. No later commit supersedes the negative findings;
   the review's conclusions were re-verified against current code.
-- The working tree carries extensive unrelated concurrent-session changes
-  (strategy v2 API/engine/web, ~46 files) plus untracked audit/video
-  material. This slice did not reset, overwrite or stage any of it; ledger
-  and session-log updates were staged hunk-precisely (same method as the
-  review commit).
+- The working tree carries extensive concurrent-session changes (strategy
+  v2 API/engine/web, ~46 files), a separate dirty runs/strategies worktree,
+  and untracked audit/video material. Preserve them. `events.py` imports
+  `StrategyV2`, which exists only in the current uncommitted schema/compiler
+  edits, not at this document's `HEAD`. Do not stage those UI/API changes or
+  describe them as independent of Model Lab. No commit is represented by
+  this update.
 
-## 2. Licensing evidence gate: NOT verified
+## 2. Owner decision, 27 December 2026
+
+The owner confirms permission to use CoinGecko data for training and
+removes the D1 written-evidence requirement. No letter is required to
+proceed. Account terms were not independently verified. This statement
+does not establish redistribution, post-expiry retention or deployment
+rights. Keep data private and observe applicable retention obligations.
+The 27 December paid-API request authorises preparation of a bounded run,
+not an exact manifest or spend. `/key` returned 499,359 remaining credits
+at that time. The key expires 31 December, before the first permitted
+window. A new usable key and current quota must be confirmed before any
+post-expiry request.
+
+### Historical evidence review, 25 December (superseded)
 
 Searches performed: repository docs (`licence|license|permission|clearance`
 across `docs/implementation/`), workspace file names (no licence, letter,
@@ -41,11 +65,7 @@ DECISIONS record. Findings:
   path, issuing party, date, account scope or terms were supplied or found
   in the workspace**. A user report is not evidence this gate can verify.
 
-**Gate status: BLOCKED.** Nothing in this protocol may execute on
-CoinGecko-derived data until the evidence below is supplied and filed.
-
-Clarification request to send (exact questions; answers must name the
-issuing party and the account/plan they bind):
+Questions recorded at that time for context only:
 
 1. Does the written clearance permit using CoinGecko historical data to
    train, fine-tune, evaluate or otherwise develop ML models, for this
@@ -66,34 +86,49 @@ issuing party and the account/plan they bind):
 
 Verified against current code (post-`3e8876c`):
 
-- **Events (ML-NEXT):** `modellab/events.py` independently simulates every
-  entry-rule firing at fixed notional with shared stop/target/trailing/
-  hold logic, `t1` exit timestamps, `died` censoring at a declared
-  haircut, `open_at_end` excluded from labelling, and average-uniqueness
-  weights. Engine `mark-last-close` semantics are untouched, as required.
-- **Splits:** `event_splits.py` purges by actual `t1` with embargo and
-  refuses leaking hand-built splits. Legacy fixed-horizon splits remain
-  only in the stopped pooled path (now guarded, §5).
+- **Events (ML-NEXT):** `modellab/events.py` provides independent events,
+  variable `t1`, censoring and uniqueness. Synthetic fixes now apply
+  pessimism adversely on long and short entry and exit, price exits with
+  prior completed turnover, charge exit fees on executed notional, and
+  represent a full long-side pool loss as a write-off without a zero-price
+  sale fee. Terminal haircut grids reprice exit slippage and fees from
+  stored close/volume and refuse a cost-profile hash mismatch. Tests compare
+  a non-zero-cost event with the shared engine and check adverse long/short
+  entry cases. The module still depends on
+  concurrent uncommitted `StrategyV2` compiler work, so that integration
+  must be reviewed with its owning slice before this can become a clean
+  checkout claim.
+- **Splits:** `event_splits.py` purges outer segments by actual `t1` and
+  embargo. `fit.oof_calibration` accepts aligned, chronologically ordered
+  `event_t0`/`event_t1` for joint-time, `t1`-purged inner folds. Synthetic
+  tests capture actual fit rows, including a label ending exactly at the
+  embargo boundary and unsorted-input refusal. The legacy executor does not
+  pass those values and still uses fixed-horizon labels.
 - **Fitting:** `fit.py` fits unweighted logistic regression (no class
   weights), exports JSON-only artifacts (`artifact.py`, schema-checked,
   pure-Python predictable), and fits sigmoid calibration on purged
   out-of-fold *training* predictions only.
-- **Verdicts:** `verdict.py` implements the inconclusive-default ladder
-  with detectable-effect precomputation, block bootstrap, random-veto
-  percentile and pessimistic/noise/risk gates.
-- **Executor gap (fixed this slice):** the per-asset executor still used
-  the legacy balanced/pickle/validation-calibration trainer. It now fits
-  through `oof_calibration`, writes hash-verified JSON artifacts and
-  registers them; pooled legacy training is behind an explicit
-  acknowledgement guard.
-- **Promotion enforcement gap (fixed this slice):** `transition_model`
-  now refuses promote/rollback when the model's recorded evaluation
-  verdict is present and not `candidate`/`confirmed`. Models without a
-  recorded verdict keep the manual owner decision (existing behaviour).
-- **Remaining known limits:** event fill pricing approximates engine
-  participation on the signal bar (exact under the reference-price parity
-  test); margin/liquidation paths are out of scope for events; logistic
-  `C` emits an sklearn 1.10 deprecation warning (results unaffected).
+- **Verdicts:** synthetic tests require an explicit confidence interval,
+  risk evidence, positive kept net expectancy, positive filter value and a
+  detectable effect within its declared limit. Invalid values are refused.
+  The pure evaluator can issue `candidate`, never `confirmed`; persisted
+  forward evidence is validated by the store before a confirmed family can
+  promote.
+- **Family policy:** `signal-quality` promotion/rollback is stopped;
+  `expectancy-v1` requires a `confirmed` verdict. Unconfigured families
+  retain the manual owner transition. Tests verify refused transitions do
+  not mutate state or evidence and archive transitions preserve recorded
+  evaluation. The historical CLI refuses legacy forward-label training
+  unless an explicit reproduction-only flag is provided, and it checks
+  that before `all` can fetch.
+- **Remaining limits:** per-asset executor still consumes fixed-horizon
+  outcomes and has not been rewired to canonical event folds. A2 implements
+  global immutable future-window reservations, 25-hour minimum embargo,
+  leases and atomic result publication. A3 runs IID synthetic ridge controls;
+  this does not replace calendar-block market inference, independent risk
+  evidence or the non-atomic training-job/model-registration path. Risk data
+  is not an operational feed. No paid candle call, market training or
+  promotion was performed.
 
 ## 4. Revised expectancy protocol (pre-registered shape)
 
@@ -122,8 +157,8 @@ profitable expectancy (see ML_4H_SIGNAL_INVESTIGATION.md).
    wins/losses.
 4. **Splits:** joint-time calendar cuts via `split_events` (t1 purge +
    embargo ≥ maximum hold), identical across instruments. Overlapping
-   events carry average-uniqueness weights into fitting and effective-n
-   counting.
+   events carry average uniqueness into effective sample sizing. The
+   first fit is unweighted.
 5. **Fitting discipline:** features causal at `t0` (registry outputs);
    scaler/fit on train only; sigmoid calibration on purged out-of-fold
    train predictions only; threshold/policy selected on validation only
@@ -134,7 +169,7 @@ profitable expectancy (see ML_4H_SIGNAL_INVESTIGATION.md).
    interval, random-veto ≥95th percentile, noise null, pessimistic
    pass, risk caps intact. Inconclusive is the default; missing evidence
    can never be positive. Promotion additionally requires the store
-   gate (recorded verdict candidate/confirmed) and an explicit human
+    gate (confirmed evidence) and an explicit human
    transition with reason.
 7. **Fresh holdout:** evaluation window begins no earlier than
    2027-01-01 and contains no bar used in any prior experiment. The
@@ -145,82 +180,71 @@ profitable expectancy (see ML_4H_SIGNAL_INVESTIGATION.md).
    reconciliation D8 protocol. Negative and inconclusive outcomes are
    preserved without retuning.
 
-## 5. Synthetic tests and actual results (this slice)
+## 5. Synthetic tests and actual results (27 December)
 
-New/updated tests, run 2026-12-25 (focused suites: 37 passed across
-expectancy, executor, registry, verdict, events, event-splits, artifact
-and ML-NEXT pipeline files; full counts in §9):
+The full `backend/tests/test_modellab*.py` suite and the directly related
+CoinGecko client tests passed after the A1–A3 changes. The seeded A3 run
+uses 10,000 synthetic events in each fixture:
 
-- Haircut grid: died long events reprice monotonically to total loss
-  (−1.0) at haircut 1.0; `open_at_end` stays censored (`None`) at every
-  grid point. Censored grid is approximate repricing from stored fields;
-  exact values come from relabelling per haircut (documented).
-- Cost-scaled labels: every closed event nets strictly less at 2× costs,
-  with distinct cost-profile hashes.
-- Verdict minimum events: 10 events with all other gates passing →
-  `inconclusive` ("insufficient events"); 30 events → `candidate`.
-- Threshold selection: validation-only helper picks the constructed
-  optimum and returns explicit `None` value when no threshold keeps the
-  minimum trade count.
-- Noise false positives: 20 seeded noise worlds through block-bootstrap
-  CI + random-veto + verdict ladder → **0/20 candidate verdicts**
-  (assertion allows ≤2; deterministic seeds recorded in the test).
-- Planted edge: existing ML-NEXT pipeline test (AUC > 0.75, filter value
-  positive, random-veto ≥95th percentile) still passes.
-- Store gate: recorded `inconclusive` verdict blocks promotion;
-  `candidate` promotes. Zero-champion state preserved by the full suite.
-- Executor: JSON artifact round-trips and hash-verifies; unknown-feature
-  and tampered-cache failures unchanged.
-- Legacy guard: pooled trainer refuses without explicit acknowledgement.
+- Noise controls: 0 of 200 trials passed the candidate gate.
+- Planted edge controls: 100 of 100 trials were recovered.
+- Maximum detectable effect: 6.148 bps.
+- Repeating the complete seeded rehearsal produced the same report hash.
+- Fitting and validation policy selection are independent of perturbed
+  holdout outcomes. The policy uses the fixed 0, 10 and 25 bps threshold
+  grid and an explicit no-trade fallback.
+- Cost stress, stale-input and risk-cap refusals have separate tests.
+- Terminal haircut repricing uses stored close/volume, re-computes exit
+  fees and slippage, refuses a mismatched cost-profile hash, and leaves
+  censored events unlabelled.
+- A2 tests cover global overlap races, future-window and embargo checks,
+  cancellation, expiry, worker crash, failure, late completion and atomic
+  complete-only publication.
 
-Synthetic tests verify machinery correctness only. They establish
-nothing about real-market profitability and were run on synthetic data
-exclusively.
+These are synthetic control results only. The rehearsal's IID uncertainty
+and finite seeded random-veto draws do not establish market profitability
+or replace the registered calendar-block inference protocol.
 
 ## 6. Data, API and compute requirements (unknowns explicit)
 
 - **Data:** Stage A stored bars already held locally (8 coins hourly 2y,
   daily 400 bars for 41 assets, pool 15m partial). The fresh evaluation
-  window needs post-2026-12-24 hourly bars: about 24 calls per asset per
-  month of window at the verified 31-day hourly cap, via the existing
-  guarded client. No calls were made for this protocol slice.
-- **API quota:** remaining provider credits are **unknown** (local ledger
-  counts 633 paid attempts against the 200k/350k local guard; that is not
-  a provider balance). No estimate is asserted.
+  window needs untouched bars from 2027-01-01 or later. At 31 days per
+  hourly request, 24 requests cover about two years per asset or 90 days
+  across eight assets before retries. See [budget](ML_API_BUDGET_PLAN.md).
+- **API quota:** the 27 December `/key` response reported 499,359 credits
+  remaining and 641 calls made on the `Other` plan. Preserve 99,872
+  credits (20% of that observed balance); 399,487 is only an upper bound
+  before endpoint weights and outstanding commitments. The key expires
+  31 December. The local ledger and guard are not provider billing data.
 - **Compute:** local CLI only (8-core developer machine measured earlier);
   hosted training remains out of scope per reconciliation D11. Executor
   jobs are bounded by existing deadlines/concurrency when run locally.
-- **Licence:** blocked as §2. This dominates every other requirement.
 
 ## 7. Conditions still preventing execution
 
-1. Written licensing evidence not supplied/found — **the blocking gate**.
-2. Explicit user authorisation for the exact experiment (assets, window,
-   call ceiling) — this protocol is preparation, not execution approval.
-3. Fresh untouched window data does not begin until 2027-01-01.
+1. Freeze the exact manifest, coverage and power preflight without opening
+   a market-data window or fetching substitute data.
+2. Verify a usable provider key, current balance, endpoint weights and
+   expiry for the post-1 January window; the queried key expires first.
+3. Obtain explicit approval for the exact assets, window, purpose, attempt
+   ceiling and credit cap. Recheck the 20% reserve before dispatch.
 
 ## 8. Next decision required from the user
 
-Supply the written clearance evidence (file path in the workspace) answering
-§2 questions 1–6, or approve sending the clarification request verbatim.
-On satisfactory evidence, approve or amend the §4 experiment shape and its
-call ceiling; only then may ingestion of the fresh window and training run.
-Status until then: **BLOCKED — LICENSING EVIDENCE**.
+Approve the primary rule, assumptions and frozen development design first.
+Authorise any cache-only market research and each paid request manifest
+separately. The historical checks below do not establish market validity.
 
 ## 9. Files changed and verification
 
-Code: `modellab/events.py` (haircut grid), `modellab/verdict.py`
-(minimum-events gate, validation threshold selection), `modellab/store.py`
-(recorded-verdict promotion gate), `modellab/executor.py` (JSON artifacts,
-OOF calibration, unweighted fit), `modellab/pooled.py` (legacy guard),
-`modellab/__main__.py` (acknowledgement plumbing). Tests:
-`tests/test_modellab_expectancy.py` (new), `test_modellab_executor.py`,
-`test_modellab_registry.py`, `test_modellab_verdict.py` (updated).
+Code: `modellab/{events,verdict,store,triggers,rehearsal}.py` and the
+previously updated fit, executor and CLI paths. Tests include
+`test_modellab_trials.py` and `test_modellab_rehearsal.py`, plus the
+existing Model Lab suite and `test_client.py`.
 
-Commands run (2026-12-25): focused pytest suites above (37 passed);
-full Model Lab backend sweep in the Stage A session (80 passed, prior
-code state); `ruff check` and `ruff format` on touched files clean;
-strict `mypy` clean on modellab modules and suites; boundary and secret
-scans clean at Stage A close (rerun recorded in the session log). Full
-`pnpm check` was not rerun this slice (concurrent dirty tree); focused
-suites above are the evidence claimed.
+Verification is recorded in the 27 December session-log entry. Full
+`pnpm check` is blocked by formatting findings in concurrent strategy-v2
+and existing fetch files; the broader typecheck has unrelated errors in
+the dirty checkout, and the full backend suite timed out. Scoped tests and
+checks are reported there without claiming a clean integrated build.

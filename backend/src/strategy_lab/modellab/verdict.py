@@ -1,10 +1,12 @@
 """Promotion verdicts for Model Lab candidates (ML-NEXT R2).
 
 Default is inconclusive. A candidate earns `candidate` only with a paired
-confidence interval above zero, a passed noise null, a random-veto
-percentile at or above 95, passing pessimistic fills, and no broken risk
-cap. `confirmed` additionally requires positive forward evidence on data
-that did not exist when the model was frozen, at a predeclared size.
+confidence interval above zero, positive net expectancy on kept events,
+positive filter value, a passed noise null, a random-veto percentile at or
+above 95, passing pessimistic fills and explicit risk evidence. Missing
+evidence is inconclusive. `confirmed` additionally requires positive
+forward evidence on data that did not exist when the model was frozen, at
+a predeclared size.
 Detectable effect is computed before any holdout look so hopeless runs
 stop before spending evidence.
 
@@ -14,6 +16,8 @@ returns, never inside the deterministic engine.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import random
 from collections.abc import Sequence
@@ -22,6 +26,7 @@ from statistics import NormalDist
 
 __all__ = [
     "MIN_EVENTS_FLOOR",
+    "ForwardEvidence",
     "VerdictRecord",
     "block_bootstrap_ci",
     "detectable_effect",
@@ -37,6 +42,48 @@ _NORM = NormalDist()
 
 
 @dataclass(frozen=True, slots=True)
+class ForwardEvidence:
+    """Claimed forward evidence; persistence must be verified by the store."""
+
+    experiment_id: str
+    dataset_hash: str
+    result_hash: str
+    frozen_at: int
+    window_start: int
+    window_end: int
+    observed_at: int
+    event_count: int
+
+    def __post_init__(self) -> None:
+        if not self.experiment_id.strip():
+            raise ValueError("forward evidence needs a persisted experiment id")
+        for name, value in (("dataset_hash", self.dataset_hash), ("result_hash", self.result_hash)):
+            if len(value) != 64 or any(char not in "0123456789abcdef" for char in value):
+                raise ValueError(f"forward evidence {name} must be a lowercase SHA-256 hash")
+        if self.window_start <= self.frozen_at:
+            raise ValueError("forward evidence window must start after the model freeze")
+        if self.window_end <= self.window_start or self.observed_at < self.window_end:
+            raise ValueError("forward evidence must be complete before it is observed")
+        if self.event_count < MIN_EVENTS_FLOOR:
+            raise ValueError("forward evidence is below the minimum event count")
+
+    def document(self) -> dict[str, object]:
+        payload: dict[str, object] = {
+            "experimentId": self.experiment_id,
+            "datasetHash": self.dataset_hash,
+            "resultHash": self.result_hash,
+            "frozenAt": self.frozen_at,
+            "windowStart": self.window_start,
+            "windowEnd": self.window_end,
+            "observedAt": self.observed_at,
+            "eventCount": self.event_count,
+        }
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+        payload["evidenceHash"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        return payload
+
+
+@dataclass(frozen=True, slots=True)
 class VerdictRecord:
     verdict: str
     n_events: int
@@ -45,6 +92,9 @@ class VerdictRecord:
     ci_low: float | None
     ci_high: float | None
     random_veto_percentile: float | None
+    detectable_effect_bps: float | None
+    detectable_effect_limit_bps: float
+    forward_evidence: ForwardEvidence | None
     reasons: tuple[str, ...]
 
     def document(self) -> dict[str, object]:
@@ -56,6 +106,11 @@ class VerdictRecord:
             "ciLow": self.ci_low,
             "ciHigh": self.ci_high,
             "randomVetoPercentile": self.random_veto_percentile,
+            "detectableEffectBps": self.detectable_effect_bps,
+            "detectableEffectLimitBps": self.detectable_effect_limit_bps,
+            "forwardEvidence": (
+                self.forward_evidence.document() if self.forward_evidence is not None else None
+            ),
             "reasons": list(self.reasons),
         }
 
@@ -199,10 +254,12 @@ def evaluate_verdict(
     all_returns: Sequence[float] | None = None,
     keep: Sequence[bool] | None = None,
     random_veto_pct: float | None = None,
-    noise_passed: bool = False,
-    pessimistic_passed: bool = False,
-    risk_ok: bool = True,
-    forward_passed: bool = False,
+    noise_passed: bool | None = None,
+    pessimistic_passed: bool | None = None,
+    risk_ok: bool | None = None,
+    forward_evidence: ForwardEvidence | None = None,
+    detectable_effect_bps: float | None = None,
+    detectable_effect_limit_bps: float = 10.0,
     keep_fraction: float = 0.5,
     min_events: int = MIN_EVENTS_FLOOR,
     ci: tuple[float, float] | None = None,
@@ -211,31 +268,102 @@ def evaluate_verdict(
     diffs = list(paired_differences)
     if not diffs:
         raise ValueError("A verdict needs at least one paired difference")
+    if not all(math.isfinite(value) for value in diffs):
+        raise ValueError("paired differences must be finite")
     if min_events < 1:
         raise ValueError("min_events must be at least 1")
+    if not math.isfinite(detectable_effect_limit_bps) or detectable_effect_limit_bps <= 0:
+        raise ValueError("detectable-effect limit must be finite and above zero")
+    if detectable_effect_bps is not None and (
+        not math.isfinite(detectable_effect_bps) or detectable_effect_bps < 0
+    ):
+        raise ValueError("detectable effect must be finite and not negative")
+    if (all_returns is None) != (keep is None):
+        raise ValueError("economic returns and keep flags must be provided together")
+    if all_returns is not None and keep is not None:
+        if len(all_returns) != len(diffs) or len(keep) != len(diffs):
+            raise ValueError("economic evidence must align with paired differences")
+        if not all(math.isfinite(value) for value in all_returns):
+            raise ValueError("economic returns must be finite")
+        if not all(isinstance(value, bool) for value in keep):
+            raise ValueError("keep flags must be boolean")
+    if random_veto_pct is not None and (
+        not math.isfinite(random_veto_pct) or not 0.0 <= random_veto_pct <= 1.0
+    ):
+        raise ValueError("random-veto percentile must be finite and between 0 and 1")
+    if ci is not None and (
+        len(ci) != 2 or not all(math.isfinite(value) for value in ci) or ci[0] > ci[1]
+    ):
+        raise ValueError("confidence interval must be finite and ordered")
     n = len(diffs)
-    low, high = ci if ci is not None else (min(diffs), max(diffs))
+    low, high = ci if ci is not None else (None, None)
     value: float | None = None
+    kept_mean: float | None = None
     if all_returns is not None and keep is not None:
         value = filter_value(all_returns, keep)
+        kept = [result for result, accepted in zip(all_returns, keep, strict=True) if accepted]
+        if kept:
+            kept_mean = sum(kept) / len(kept)
     detectable = detectable_effect(n, keep_fraction=keep_fraction)
     reasons: list[str] = []
-    if not risk_ok:
+    fatal = False
+    if risk_ok is False:
         reasons.append("risk cap broken")
-    if not pessimistic_passed:
+        fatal = True
+    elif risk_ok is None:
+        reasons.append("risk evidence missing")
+    if pessimistic_passed is False:
         reasons.append("pessimistic fills not passed")
-    if high < 0:
+        fatal = True
+    elif pessimistic_passed is None:
+        reasons.append("pessimistic fill evidence missing")
+    if high is not None and high < 0:
         reasons.append("interval below zero")
-    if reasons:
+        fatal = True
+    if ci is None:
+        reasons.append("confidence interval missing")
+    elif low is not None and low <= 0:
+        reasons.append("interval includes zero")
+    if value is None:
+        reasons.append("economic evidence missing")
+    else:
+        if kept_mean is None:
+            reasons.append("no trades kept")
+        elif kept_mean <= 0:
+            reasons.append("kept net expectancy is not positive")
+            if kept_mean < 0:
+                fatal = True
+        if value <= 0:
+            reasons.append("filter value is not positive")
+    if detectable_effect_bps is None:
+        reasons.append("detectable effect evidence missing")
+    elif detectable_effect_bps > detectable_effect_limit_bps:
+        reasons.append("detectable effect exceeds limit")
+    if forward_evidence is not None:
+        reasons.append("forward evidence requires persistent verification")
+    if fatal:
         verdict = "worse"
     elif n < min_events:
         reasons.append(f"insufficient events: {n} < {min_events}")
         verdict = "inconclusive"
-    elif low > 0 and noise_passed and random_veto_pct is not None and random_veto_pct >= 0.95:
-        verdict = "confirmed" if forward_passed else "candidate"
+    elif (
+        ci is not None
+        and low is not None
+        and low > 0
+        and value is not None
+        and value > 0
+        and kept_mean is not None
+        and kept_mean > 0
+        and risk_ok is True
+        and pessimistic_passed is True
+        and noise_passed is True
+        and random_veto_pct is not None
+        and random_veto_pct >= 0.95
+        and detectable_effect_bps is not None
+        and detectable_effect_bps <= detectable_effect_limit_bps
+    ):
+        verdict = "candidate"
     else:
-        if low <= 0:
-            reasons.append("interval includes zero")
         if not noise_passed:
             reasons.append("noise null not passed")
         if random_veto_pct is None or random_veto_pct < 0.95:
@@ -249,5 +377,8 @@ def evaluate_verdict(
         ci_low=low,
         ci_high=high,
         random_veto_percentile=random_veto_pct,
+        detectable_effect_bps=detectable_effect_bps,
+        detectable_effect_limit_bps=detectable_effect_limit_bps,
+        forward_evidence=forward_evidence,
         reasons=tuple(reasons),
     )

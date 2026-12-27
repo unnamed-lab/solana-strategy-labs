@@ -58,7 +58,7 @@ MAX_PAGES_PER_REQUEST = 200
 MAX_RANGE_SECONDS = 6 * 30 * 86_400  # the API caps a single range at six months
 MAX_RESPONSE_BYTES = 12 * 1024 * 1024
 _ROUTE = re.compile(
-    r"/coins/(?:markets|list|[a-z0-9-]{1,128}/ohlc/range)|/search|/onchain/search/pools|"
+    r"/key|/coins/(?:markets|list|[a-z0-9-]{1,128}/ohlc/range)|/search|/onchain/search/pools|"
     r"/onchain/networks/solana/(?:dexes|trending_pools|new_pools|"
     r"pools(?:/[A-Za-z0-9_-]{1,128}(?:/ohlcv/(?:day|hour|minute))?)?)"
 )
@@ -104,6 +104,46 @@ class FetchOutcome:
     @property
     def fetched_from_cache(self) -> bool:
         return self.api_calls == 0
+
+
+@dataclass(frozen=True, slots=True)
+class ApiUsage:
+    """Validated account and API-key credit counters from the paid /key endpoint."""
+
+    plan: str
+    rate_limit_request_per_minute: int
+    monthly_call_credit: int
+    current_total_monthly_calls: int
+    current_remaining_monthly_calls: int
+    api_key_rate_limit_request_per_minute: int
+    api_key_monthly_call_credit: int
+    api_key_current_total_monthly_calls: int
+
+    @classmethod
+    def from_payload(cls, payload: object) -> ApiUsage:
+        if not isinstance(payload, dict):
+            raise CoinGeckoError("CoinGecko API usage response was not an object")
+        plan = payload.get("plan")
+        if not isinstance(plan, str) or not plan.strip():
+            raise CoinGeckoError("CoinGecko API usage response had no plan")
+        names = (
+            "rate_limit_request_per_minute",
+            "monthly_call_credit",
+            "current_total_monthly_calls",
+            "current_remaining_monthly_calls",
+            "api_key_rate_limit_request_per_minute",
+            "api_key_monthly_call_credit",
+            "api_key_current_total_monthly_calls",
+        )
+        values: dict[str, int] = {}
+        for name in names:
+            value = payload.get(name)
+            if type(value) is not int or value < 0:
+                raise CoinGeckoError(f"CoinGecko API usage response had an invalid {name}")
+            values[name] = value
+        if values["current_remaining_monthly_calls"] > values["monthly_call_credit"]:
+            raise CoinGeckoError("CoinGecko API usage response had inconsistent account credits")
+        return cls(plan=plan.strip(), **values)
 
 
 class RawStore:
@@ -281,6 +321,14 @@ class CoinGeckoClient:
         return self._dispatched_attempts
 
     # Public API ------------------------------------------------------------
+
+    async def fetch_api_usage(self) -> ApiUsage:
+        """Read validated account and key credit counters through the ledgered client."""
+        path = "/key"
+        params: dict[str, QueryValue] = {}
+        key = RawStore.key_of(path, params)
+        payload = await self._request_payload(path, params, key, label="API usage")
+        return ApiUsage.from_payload(payload)
 
     async def _market_payload(
         self, path: str, params: dict[str, QueryValue], *, ttl: int

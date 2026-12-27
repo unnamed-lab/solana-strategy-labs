@@ -38,7 +38,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from strategy_lab.engine.costs import CostModel
+from strategy_lab.engine.costs import CostModel, OrderRejected
 from strategy_lab.ingest.models import Candle
 from strategy_lab.strategy.compile import CompiledStrategy, compile_strategy
 from strategy_lab.strategy.indicators import Series
@@ -109,8 +109,11 @@ class Event:
     t1_ts: int | None
     status: EventStatus
     exit_reason: str | None
-    entry_price: float
+    entry_price: float | None
     exit_price: float | None
+    terminal_close_price: float | None
+    terminal_prior_volume_usd: float | None
+    terminal_haircut: float | None
     notional_usd: float
     net_return: float | None
     r_multiple: float | None
@@ -137,6 +140,9 @@ class Event:
             "exitReason": self.exit_reason,
             "entryPrice": self.entry_price,
             "exitPrice": self.exit_price,
+            "terminalClosePrice": self.terminal_close_price,
+            "terminalPriorVolumeUsd": self.terminal_prior_volume_usd,
+            "terminalHaircut": self.terminal_haircut,
             "notionalUsd": self.notional_usd,
             "netReturn": self.net_return,
             "rMultiple": self.r_multiple,
@@ -202,9 +208,9 @@ def _levels(
     return stop_price, target_price, None, trailing_atr, None
 
 
-def _apply_pessimism(price: float, side: str, bps: float) -> float:
+def _apply_pessimism(price: float, *, is_buy: bool, bps: float) -> float:
     factor = bps / 10_000.0
-    return price * (1.0 - factor) if side == "long" else price * (1.0 + factor)
+    return price * (1.0 + factor) if is_buy else price * (1.0 - factor)
 
 
 def label_events(
@@ -226,8 +232,8 @@ def label_events(
         raise ValueError("Events need at least one bar")
     if not math.isfinite(notional_usd) or notional_usd <= 0:
         raise ValueError("Event notional must be positive and finite")
-    if terminal_haircut is not None and not 0.0 <= terminal_haircut < 1.0:
-        raise ValueError("terminal_haircut must be at least 0 and under 1")
+    if terminal_haircut is not None and not 0.0 <= terminal_haircut <= 1.0:
+        raise ValueError("terminal_haircut must be between 0 and 1 inclusive")
     costs = profile.costs
     compiled = compile_strategy(strategy, candles)
     bars = compiled.bars
@@ -244,16 +250,45 @@ def label_events(
                 continue
             entry_index = index + 1
             entry_bar = bars[entry_index]
-            prior_volume = bars[index].v
-            if long_side:
-                fill = costs.buy_price(entry_bar.o, notional_usd, prior_volume)
-            else:
-                fill = costs.sell_price(entry_bar.o, notional_usd, prior_volume)
-            fill = _apply_pessimism(fill, side, profile.pessimistic_bps)
-            if not math.isfinite(fill) or fill <= 0:
+            prior_volume = _prior_volume(bars, entry_index, compiled.base_timeframe.seconds)
+            try:
+                if long_side:
+                    fill = costs.buy_price(entry_bar.o, notional_usd, prior_volume)
+                else:
+                    fill = costs.sell_price(entry_bar.o, notional_usd, prior_volume)
+                fill = _apply_pessimism(fill, is_buy=long_side, bps=profile.pessimistic_bps)
+                if not math.isfinite(fill) or fill <= 0:
+                    raise OrderRejected("entry price is outside the executable price domain")
+                entry_fee = costs.fee_usd(notional_usd)
+            except OrderRejected:
+                events.append(
+                    Event(
+                        event_id=f"{instrument_id}:{side}:{index}:{strategy_hash[:8]}",
+                        instrument_id=instrument_id,
+                        strategy_hash=strategy_hash,
+                        side=side,
+                        t0_index=index,
+                        t0_ts=bars[index].ts,
+                        entry_index=entry_index,
+                        entry_ts=entry_bar.ts,
+                        t1_index=None,
+                        t1_ts=None,
+                        status="unfilled",
+                        exit_reason="entryUnfilled",
+                        entry_price=None,
+                        exit_price=None,
+                        terminal_close_price=None,
+                        terminal_prior_volume_usd=None,
+                        terminal_haircut=None,
+                        notional_usd=notional_usd,
+                        net_return=None,
+                        r_multiple=None,
+                        fees_usd=0.0,
+                        cost_profile_hash=profile_hash,
+                    )
+                )
                 continue
             quantity = notional_usd / fill
-            entry_fee = costs.fee_usd(notional_usd)
             stop_price, target_price, _, trailing_atr, _ = _levels(
                 compiled, side=side, fill=fill, signal_index=index
             )
@@ -268,21 +303,26 @@ def label_events(
             exit_reason: str | None = None
             exit_price: float | None = None
             t1_index: int | None = None
+            outcome_known_ts: int | None = None
             exit_fee = 0.0
             scheduled: str | None = None
+            written_off = False
 
             for j in range(entry_index, len(bars)):
                 bar = bars[j]
                 if scheduled is not None:
                     # Exit rule or hold limit fired at the previous close;
                     # fills at this bar's open.
-                    ref = bar.o
-                    exit_price = _close_price(costs, profile, side, ref, quantity, bar.v, fill)
-                    exit_fee = costs.fee_usd(quantity * ref)
-                    exit_reason = scheduled
-                    status = "closed"
-                    t1_index = j
-                    break
+                    exit_volume = _prior_volume(bars, j, compiled.base_timeframe.seconds)
+                    closed = _try_event_close(costs, profile, side, bar.o, quantity, exit_volume)
+                    if closed is not None:
+                        exit_price, exit_fee = closed
+                        exit_reason = scheduled
+                        status = "closed"
+                        t1_index = j
+                        outcome_known_ts = bar.ts
+                        break
+                    scheduled = None
                 effective_stop = stop_price
                 if trailing_stop is not None:
                     if effective_stop is None:
@@ -317,23 +357,30 @@ def label_events(
                         stop_hit = False
                 if stop_hit and effective_stop is not None:
                     ref = min(bar.o, effective_stop) if long_side else max(bar.o, effective_stop)
-                    exit_price = _close_price(costs, profile, side, ref, quantity, bar.v, fill)
-                    exit_fee = costs.fee_usd(quantity * ref)
-                    exit_reason = "stopLoss"
-                    status = "closed"
-                    t1_index = j
-                    break
+                    exit_volume = _prior_volume(bars, j, compiled.base_timeframe.seconds)
+                    closed = _try_event_close(costs, profile, side, ref, quantity, exit_volume)
+                    target_hit = False
+                    if closed is not None:
+                        exit_price, exit_fee = closed
+                        exit_reason = "stopLoss"
+                        status = "closed"
+                        t1_index = j
+                        outcome_known_ts = bar.ts + compiled.base_timeframe.seconds
+                        break
                 if target_hit and target_price is not None:
                     if profile.trade_through_targets:
                         ref = bar.c
                     else:
                         ref = max(bar.o, target_price) if long_side else min(bar.o, target_price)
-                    exit_price = _close_price(costs, profile, side, ref, quantity, bar.v, fill)
-                    exit_fee = costs.fee_usd(quantity * ref)
-                    exit_reason = "takeProfit"
-                    status = "closed"
-                    t1_index = j
-                    break
+                    exit_volume = _prior_volume(bars, j, compiled.base_timeframe.seconds)
+                    closed = _try_event_close(costs, profile, side, ref, quantity, exit_volume)
+                    if closed is not None:
+                        exit_price, exit_fee = closed
+                        exit_reason = "takeProfit"
+                        status = "closed"
+                        t1_index = j
+                        outcome_known_ts = bar.ts + compiled.base_timeframe.seconds
+                        break
                 # Trailing candidate from this completed bar, effective next bar.
                 trailing_stop = _trail(
                     stops.trailing,
@@ -361,19 +408,39 @@ def label_events(
 
             if status == "open_at_end" and terminal_haircut is not None and exit_price is None:
                 last = bars[-1]
-                raw = last.c
-                adjusted = (
-                    raw * (1.0 - terminal_haircut) if long_side else raw * (1.0 + terminal_haircut)
-                )
-                exit_price = _close_price(costs, profile, side, adjusted, quantity, last.v, fill)
-                exit_fee = costs.fee_usd(quantity * adjusted)
-                exit_reason = "poolEnded"
-                status = "died"
-                t1_index = len(bars) - 1
+                if terminal_haircut == 1.0 and long_side:
+                    exit_reason = "poolWrittenOff"
+                    status = "died"
+                    t1_index = len(bars) - 1
+                    outcome_known_ts = last.ts + compiled.base_timeframe.seconds
+                    written_off = True
+                else:
+                    raw = last.c
+                    adjusted = (
+                        raw * (1.0 - terminal_haircut)
+                        if long_side
+                        else raw * (1.0 + terminal_haircut)
+                    )
+                    exit_volume = _prior_volume(
+                        bars, len(bars) - 1, compiled.base_timeframe.seconds
+                    )
+                    exit_reason = "poolEnded"
+                    status = "died"
+                    t1_index = len(bars) - 1
+                    outcome_known_ts = last.ts + compiled.base_timeframe.seconds
+                    closed = _try_event_close(costs, profile, side, adjusted, quantity, exit_volume)
+                    if closed is None:
+                        exit_reason = "poolEndedUnfilled"
+                    else:
+                        exit_price, exit_fee = closed
 
             net_return: float | None = None
             r_multiple: float | None = None
-            if exit_price is not None and t1_index is not None:
+            if written_off:
+                net_return = -1.0 - entry_fee / notional_usd
+                if planned_risk is not None and planned_risk > 0:
+                    r_multiple = (-notional_usd - entry_fee) / planned_risk
+            elif exit_price is not None and t1_index is not None:
                 gross = (exit_price - fill) * quantity * (1.0 if long_side else -1.0)
                 net = gross - entry_fee - exit_fee
                 net_return = net / notional_usd
@@ -390,11 +457,18 @@ def label_events(
                     entry_index=entry_index,
                     entry_ts=entry_bar.ts,
                     t1_index=t1_index,
-                    t1_ts=bars[t1_index].ts if t1_index is not None else None,
+                    t1_ts=outcome_known_ts,
                     status=status,
                     exit_reason=exit_reason,
                     entry_price=fill,
                     exit_price=exit_price,
+                    terminal_close_price=bars[-1].c if status == "died" else None,
+                    terminal_prior_volume_usd=(
+                        _prior_volume(bars, len(bars) - 1, compiled.base_timeframe.seconds)
+                        if status == "died"
+                        else None
+                    ),
+                    terminal_haircut=(terminal_haircut if status == "died" else None),
                     notional_usd=notional_usd,
                     net_return=net_return,
                     r_multiple=r_multiple,
@@ -414,15 +488,38 @@ def _close_price(
     reference: float,
     quantity: float,
     bar_volume: float,
-    entry_fill: float,
 ) -> float:
     notional_ref = quantity * reference
     if side == "long":
         price = costs.sell_price(reference, notional_ref, bar_volume)
     else:
         price = costs.cover_price(reference, notional_ref, bar_volume)
-    del entry_fill
-    return _apply_pessimism(price, side, profile.pessimistic_bps)
+    return _apply_pessimism(price, is_buy=side == "short", bps=profile.pessimistic_bps)
+
+
+def _try_event_close(
+    costs: CostModel,
+    profile: CostProfile,
+    side: str,
+    reference: float,
+    quantity: float,
+    bar_volume: float,
+) -> tuple[float, float] | None:
+    try:
+        price = _close_price(costs, profile, side, reference, quantity, bar_volume)
+        fee = costs.fee_usd(quantity * price)
+    except OrderRejected:
+        return None
+    return price, fee
+
+
+def _prior_volume(bars: Sequence[Candle], index: int, timeframe_seconds: int) -> float:
+    if index < 1:
+        return 0.0
+    previous = bars[index - 1]
+    if previous.ts + timeframe_seconds != bars[index].ts:
+        return 0.0
+    return previous.v
 
 
 def _trail(
@@ -460,39 +557,73 @@ def haircut_grid_returns(
     events: Sequence[Event],
     *,
     base_haircut: float,
+    profile: CostProfile | None = None,
     grid: Sequence[float] = (0.0, 0.25, 0.5, 0.75, 1.0),
 ) -> dict[float, tuple[float | None, ...]]:
     """Net returns of `died` events repriced over a declared haircut grid.
 
     Closed events keep their labelled return at every grid point;
     unlabelled events (`open_at_end`, `unfilled`) stay censored (`None`)
-    at every point and are never converted into outcomes. The repricing
-    scales the stored exit price by the haircut ratio and ignores the
-    second-order slippage change, so it is a sensitivity grid for verdict
-    reporting, not a relabelling: exact grid values come from re-running
-    `label_events` per haircut. Total loss (haircut 1.0) is included for
-    longs, where the adjusted exit is zero.
+    at every point and are never converted into outcomes. Repricing requires
+    the original cost profile and stored terminal close/volume, then computes
+    slippage and fees again for each haircut. A full long-side write-off has
+    no executable exit price and remains a total loss.
     """
-    if not 0.0 <= base_haircut < 1.0:
-        raise ValueError("base_haircut must be at least 0 and under 1")
+    if not 0.0 <= base_haircut <= 1.0:
+        raise ValueError("base_haircut must be between 0 and 1 inclusive")
     if not grid or any(not 0.0 <= h <= 1.0 for h in grid):
         raise ValueError("haircut grid values must lie between 0 and 1 inclusive")
+    if (
+        any(event.status == "died" and event.exit_reason == "poolWrittenOff" for event in events)
+        and base_haircut != 1.0
+    ):
+        raise ValueError("pool write-off events require base_haircut 1.0")
+    if profile is None and any(event.status == "died" for event in events):
+        raise ValueError("haircut repricing requires the original cost profile")
+    if profile is not None and any(
+        event.status == "died" and event.cost_profile_hash != profile.profile_hash()
+        for event in events
+    ):
+        raise ValueError("haircut cost profile does not match the recorded event profile")
+    if any(event.status == "died" and event.terminal_haircut != base_haircut for event in events):
+        raise ValueError("base_haircut must match the stored terminal event haircut")
     output: dict[float, tuple[float | None, ...]] = {}
     for haircut in grid:
         values: list[float | None] = []
         for event in events:
             if (
                 event.status == "died"
-                and event.net_return is not None
-                and event.exit_price is not None
+                and event.entry_price is not None
+                and event.terminal_close_price is not None
+                and event.terminal_prior_volume_usd is not None
+                and profile is not None
             ):
-                if event.side == "long":
-                    factor = (1.0 - haircut) / (1.0 - base_haircut)
-                    delta = (factor - 1.0) * (event.exit_price / event.entry_price)
-                else:
-                    factor = (1.0 + haircut) / (1.0 + base_haircut)
-                    delta = -(factor - 1.0) * (event.exit_price / event.entry_price)
-                values.append(event.net_return + delta)
+                if haircut == 1.0 and event.side == "long":
+                    entry_fee = profile.costs.fee_usd(event.notional_usd)
+                    values.append(-1.0 - entry_fee / event.notional_usd)
+                    continue
+                reference = event.terminal_close_price * (
+                    1.0 - haircut if event.side == "long" else 1.0 + haircut
+                )
+                quantity = event.notional_usd / event.entry_price
+                closed = _try_event_close(
+                    profile.costs,
+                    profile,
+                    event.side,
+                    reference,
+                    quantity,
+                    event.terminal_prior_volume_usd,
+                )
+                if closed is None:
+                    values.append(None)
+                    continue
+                exit_price, exit_fee = closed
+                side_sign = 1.0 if event.side == "long" else -1.0
+                entry_fee = profile.costs.fee_usd(event.notional_usd)
+                gross = (exit_price - event.entry_price) * quantity * side_sign
+                values.append((gross - entry_fee - exit_fee) / event.notional_usd)
+            elif event.status == "died" and event.exit_reason == "poolWrittenOff":
+                values.append(event.net_return if haircut == 1.0 else None)
             elif event.status == "closed":
                 values.append(event.net_return)
             else:

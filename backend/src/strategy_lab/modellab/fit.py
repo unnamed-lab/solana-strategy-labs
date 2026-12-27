@@ -7,9 +7,9 @@ Probabilities stay at natural prevalence: asymmetry is handled by the
 decision threshold, not by distorting the fit. Optional sigmoid calibration
 is fitted on purged out-of-fold predictions inside the training segment
 only, never on the selection or holdout segments. Expanding chronological
-folds with a sample purge gap stand in for `t1` purge when callers pass
-time-ordered rows without event times; event callers should pre-split with
-`event_splits.split_events` and pass each segment separately.
+folds with a sample purge gap stand in for `t1` purge only when callers pass
+time-ordered rows without event times. Event callers pass aligned `event_t0`
+and `event_t1` timestamps for joint-time inner-fold purging.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Any
 
 from strategy_lab.modellab.artifact import LinearArtifact
@@ -88,9 +89,10 @@ def fit_logistic(
     Pipeline, StandardScaler, LogisticRegression = _sklearn()
     import numpy as np
 
-    matrix = np.asarray(rows, dtype=float)
-    labels = np.asarray(targets, dtype=int)
-    weights = None if sample_weight is None else np.asarray(sample_weight, dtype=float)
+    # The optional NumPy extra is intentionally skipped by this project's mypy config.
+    matrix: Any = np.asarray(rows, dtype=float)
+    labels: Any = np.asarray(targets, dtype=int)
+    weights: Any = None if sample_weight is None else np.asarray(sample_weight, dtype=float)
     pipeline = Pipeline(
         [
             ("scale", StandardScaler()),
@@ -126,6 +128,52 @@ def _logit(p: float) -> float:
     return math.log(clipped / (1.0 - clipped))
 
 
+def _purged_event_folds(
+    event_t0: Sequence[int],
+    event_t1: Sequence[int],
+    *,
+    folds: int,
+    embargo_seconds: int,
+) -> tuple[tuple[tuple[int, ...], tuple[int, ...]], ...]:
+    if len(event_t0) != len(event_t1) or not event_t0:
+        raise ValueError("event fold timestamps must be aligned and non-empty")
+    if (
+        type(folds) is not int
+        or folds < 2
+        or type(embargo_seconds) is not int
+        or embargo_seconds < 0
+    ):
+        raise ValueError("event folds need at least two folds and a non-negative embargo")
+    for start, end in zip(event_t0, event_t1, strict=True):
+        if type(start) is not int or type(end) is not int or end < start:
+            raise ValueError("event fold timestamps must be integer t0/t1 pairs with t1 >= t0")
+
+    unique_t0 = sorted(set(event_t0))
+    if any(left > right for left, right in pairwise(event_t0)):
+        raise ValueError("event fold rows must be sorted by non-decreasing t0")
+    if len(unique_t0) < folds * 2:
+        raise ValueError("event folds need at least two distinct t0 timestamps per fold")
+    edges = [unique_t0[(len(unique_t0) * fold) // folds] for fold in range(folds)]
+    output: list[tuple[tuple[int, ...], tuple[int, ...]]] = []
+    for fold in range(1, folds):
+        test_start = edges[fold]
+        test_end = edges[fold + 1] if fold + 1 < folds else None
+        training = tuple(
+            index
+            for index, (start, end) in enumerate(zip(event_t0, event_t1, strict=True))
+            if start < test_start and end < test_start - embargo_seconds
+        )
+        validation = tuple(
+            index
+            for index, start in enumerate(event_t0)
+            if start >= test_start and (test_end is None or start < test_end)
+        )
+        if not training or not validation:
+            raise ValueError("event folds need non-empty past-training and later-validation rows")
+        output.append((training, validation))
+    return tuple(output)
+
+
 def oof_calibration(
     rows: Sequence[Sequence[float]],
     targets: Sequence[int],
@@ -136,36 +184,61 @@ def oof_calibration(
     purge: int = 4,
     sample_weight: Sequence[float] | None = None,
     force: bool = False,
+    event_t0: Sequence[int] | None = None,
+    event_t1: Sequence[int] | None = None,
+    embargo_seconds: int = 0,
 ) -> tuple[LinearArtifact, CalibrationReport]:
     """Fit on all rows; diagnose calibration on expanding out-of-fold rows.
 
     Returns the fitted artifact (with a sigmoid calibrator attached only
     when `force` is set or the out-of-fold slope/intercept diagnostics are
     clearly off) plus the diagnostics document. The calibrator is fitted
-    on out-of-fold logits only.
+    on out-of-fold logits only. Event callers pass actual times so each
+    inner fold purges training labels that reach its calendar start.
     """
     _check(rows, targets)
     n = len(rows)
+    if (event_t0 is None) != (event_t1 is None):
+        raise ValueError("OOF event calibration needs both event_t0 and event_t1")
+    if sample_weight is not None and len(sample_weight) != n:
+        raise ValueError("sample_weight must align with rows")
     if folds < 2 or n < folds * 4:
         raise ValueError("out-of-fold calibration needs more rows per fold")
     oof_probs: list[float] = []
     oof_targets: list[int] = []
-    chunk = n // folds
-    for fold in range(1, folds):
-        train_end = fold * chunk
-        test_start = min(n, train_end + purge)
-        test_end = n if fold == folds - 1 else min(n, (fold + 1) * chunk + purge)
-        if test_start >= test_end:
-            continue
-        weights_slice = None if sample_weight is None else sample_weight[:train_end]
+    if event_t0 is not None and event_t1 is not None:
+        if len(event_t0) != n or len(event_t1) != n:
+            raise ValueError("OOF event timestamps must align with rows")
+        fold_indices = _purged_event_folds(
+            event_t0,
+            event_t1,
+            folds=folds,
+            embargo_seconds=embargo_seconds,
+        )
+    else:
+        chunk = n // folds
+        sample_folds: list[tuple[tuple[int, ...], tuple[int, ...]]] = []
+        for fold in range(1, folds):
+            train_end = fold * chunk
+            test_start = min(n, train_end + purge)
+            test_end = n if fold == folds - 1 else min(n, (fold + 1) * chunk + purge)
+            if test_start < test_end:
+                sample_folds.append((tuple(range(train_end)), tuple(range(test_start, test_end))))
+        fold_indices = tuple(sample_folds)
+    for train_indices, test_indices in fold_indices:
+        fold_rows = [rows[index] for index in train_indices]
+        fold_targets = [targets[index] for index in train_indices]
+        weights_slice = (
+            None if sample_weight is None else [sample_weight[index] for index in train_indices]
+        )
         artifact = fit_logistic(
-            rows[:train_end],
-            targets[:train_end],
+            fold_rows,
+            fold_targets,
             feature_names=feature_names,
             seed=seed,
             sample_weight=weights_slice,
         )
-        for i in range(test_start, test_end):
+        for i in test_indices:
             oof_probs.append(artifact.predict_proba(rows[i]))
             oof_targets.append(targets[i])
     if len(set(oof_targets)) < 2 or len(oof_probs) < 8:
@@ -177,8 +250,9 @@ def oof_calibration(
     _, _, LogisticRegression = _sklearn()
     import numpy as np
 
-    logits = np.asarray([_logit(p) for p in oof_probs], dtype=float).reshape(-1, 1)
-    y = np.asarray(oof_targets, dtype=int)
+    # The optional NumPy extra is intentionally skipped by this project's mypy config.
+    logits: Any = np.asarray([_logit(p) for p in oof_probs], dtype=float).reshape(-1, 1)
+    y: Any = np.asarray(oof_targets, dtype=int)
     model = LogisticRegression(C=1e6, max_iter=1000, random_state=seed)
     model.fit(logits, y)
     slope = float(model.coef_[0][0])

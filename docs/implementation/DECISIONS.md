@@ -1,5 +1,11 @@
 # Decisions
 
+## Model Lab evidence integrity, 27 December 2026
+
+- The owner confirms permission for CoinGecko training. This supersedes D1 and the 25 December written-evidence stop below. No independent account terms verification or broader retention/redistribution rights claimed. On 27 December `/key` reported plan `Other`, 500,000 monthly credits, 641 calls made and 499,359 remaining. With a 20% reserve, at most 399,487 credits are available before endpoint weights and outstanding commitments. One usage-check request was recorded locally; no candle request or training run has occurred. The key expires on 31 December 2026, before the first permitted fresh evaluation window. Do not prefetch substitute data.
+- Use [the advanced roadmap](ML_ADVANCED_RESEARCH_ROADMAP.md) and its linked policy. A1 evidence-integrity checks, A2 immutable trial reservations and A3 synthetic IID controls are implemented with scoped tests. The pure verdict evaluator can produce `candidate` only; confirmation requires store-verified completed forward evidence. Stop `signal-quality` promotion and rollback. Unconfigured families retain the existing manual owner transition. Historical forward-label CLI runs require an explicit reproduction flag and remain non-promotable. No new engine or UI scope is inferred from concurrent strategy-v2 work. A fresh API manifest is not approved.
+- Trial windows are reserved globally across owners because every owner shares the same calendar holdout. Reservations are append-only and require a whole-hour window after 1 January 2027, at least a 25-hour embargo, and a lease-guarded atomic result publication. Repricing a terminal event requires the exact recorded cost-profile hash; the pure event evaluator never confers persistence-backed confirmation.
+
 ## Model Lab audit and foundation, 24 December 2026
 
 - Phase 0 audit recorded in [MODEL_LAB_AUDIT.md](MODEL_LAB_AUDIT.md). No ML library is installed yet: scikit-learn with numpy and scipy is the recommended optional extra for ML-03, installed then with its own entry. Deep learning is deferred (no measured GPU, small datasets) and the browser copilot stays drafting-only; quantitative claims come from engine evaluation, never from LLM text.

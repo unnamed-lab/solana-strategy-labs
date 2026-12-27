@@ -37,8 +37,13 @@ def _parser() -> argparse.ArgumentParser:
     fetch.add_argument(
         "--subset", action="store_true", help="Stage A subset tickers and top-3 pools only"
     )
-    train = commands.add_parser("train", help="Train pooled models from the local cache only")
+    train = commands.add_parser("train", help="Run the stopped legacy pooled trainer")
     train.add_argument("--out", type=Path, default=None)
+    train.add_argument(
+        "--allow-legacy-forward-labels",
+        action="store_true",
+        help="Explicitly reproduce historical forward-label training; results are not promotable",
+    )
     both = commands.add_parser("all", help="Fetch (with --yes) then train")
     both.add_argument("--yes", action="store_true")
     both.add_argument("--years", type=float, default=2.0)
@@ -46,6 +51,11 @@ def _parser() -> argparse.ArgumentParser:
         "--subset", action="store_true", help="Stage A subset tickers and top-3 pools only"
     )
     both.add_argument("--out", type=Path, default=None)
+    both.add_argument(
+        "--allow-legacy-forward-labels",
+        action="store_true",
+        help="Explicitly reproduce historical forward-label training; results are not promotable",
+    )
     return parser
 
 
@@ -82,7 +92,17 @@ async def _fetch(
         connection.close()
 
 
-def _train(settings: Settings, out: Path | None) -> dict[str, object]:
+def _train(
+    settings: Settings,
+    out: Path | None,
+    *,
+    allow_legacy_forward_labels: bool = False,
+) -> dict[str, object]:
+    if not allow_legacy_forward_labels:
+        raise RuntimeError(
+            "Legacy forward-label training is stopped; use "
+            "--allow-legacy-forward-labels only for historical reproduction"
+        )
     from strategy_lab.modellab.pooled import run_max_training
 
     connection = connect(settings.database)
@@ -133,10 +153,22 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(document, indent=2, sort_keys=True))
             return 0
         if args.command == "train":
-            summary = _train(settings, args.out)
+            if not args.allow_legacy_forward_labels:
+                print(
+                    "Legacy forward-label training is stopped; no training was run.",
+                    file=sys.stderr,
+                )
+                return 2
+            summary = _train(settings, args.out, allow_legacy_forward_labels=True)
             print(json.dumps(summary, indent=2, sort_keys=True, default=str))
             return 0
         # all
+        if not args.allow_legacy_forward_labels:
+            print(
+                "Legacy forward-label training is stopped; no fetch or training was run.",
+                file=sys.stderr,
+            )
+            return 2
         if not args.yes:
             print(
                 "Dry run only: fetch needs --yes before training can use fresh data.",
@@ -145,7 +177,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 2
         document = asyncio.run(_fetch(settings, subset=args.subset, years=args.years))
         print(json.dumps(document, indent=2, sort_keys=True))
-        summary = _train(settings, args.out)
+        summary = _train(settings, args.out, allow_legacy_forward_labels=True)
         print(json.dumps(summary, indent=2, sort_keys=True, default=str))
         return 0
     except Exception as exc:

@@ -38,7 +38,8 @@ def test_haircut_grid_reprices_died_events_and_keeps_open_ones_censored() -> Non
     assert died
 
     # when the same events are repriced over the declared grid
-    grid = haircut_grid_returns(events, base_haircut=0.5)
+    profile = CostProfile(costs=_free_costs())
+    grid = haircut_grid_returns(events, base_haircut=0.5, profile=profile)
 
     # then long died returns fall monotonically to total loss at 100%
     idx = events.index(died[0])
@@ -58,7 +59,7 @@ def test_haircut_grid_reprices_died_events_and_keeps_open_ones_censored() -> Non
         instrument_id="synthetic",
         profile=CostProfile(costs=_free_costs()),
     )
-    open_grid = haircut_grid_returns(open_events, base_haircut=0.5)
+    open_grid = haircut_grid_returns(open_events, base_haircut=0.5, profile=profile)
     for e in open_events:
         if e.status == "open_at_end":
             pos = open_events.index(e)
@@ -109,6 +110,10 @@ def test_verdict_needs_the_minimum_event_count() -> None:
         random_veto_pct=0.99,
         noise_passed=True,
         pessimistic_passed=True,
+        risk_ok=True,
+        detectable_effect_bps=5.0,
+        all_returns=[0.02] * 15 + [-0.01] * 15,
+        keep=[True] * 15 + [False] * 15,
     )
     assert enough.verdict == "candidate"
 

@@ -1,13 +1,10 @@
-"""Model Lab persistence: dataset snapshots, experiments and training jobs.
+"""Model Lab persistence for datasets, experiments, trials and model records.
 
-Additive tables only (`ml_datasets`, `ml_experiments`, `ml_jobs`), created
-with the MarketStore rules: per-statement DDL so the PostgreSQL session
-wrapper can run it, BIGINT timestamps there, and no change to any existing
-table. Nothing here executes training; ML-03 supplies the executor. This
-layer owns admission and lifecycle, mirroring `backtest_jobs`: deadline
-expiry sweeps stale running jobs, identical work digests dedupe, at most a
-bounded number of jobs run at once, and every transition is state-guarded
-so a second completion or a cancel-after-complete is refused, not ignored.
+Additive tables use the MarketStore rules: per-statement DDL for the
+PostgreSQL session wrapper, BIGINT timestamps there, and no change to any
+existing table. Training and trial execution stay outside the store. Trial
+reservation fields are immutable; lifecycle transitions and result publication
+are atomic and state-guarded.
 
 Clocks are caller-supplied (`now` epoch seconds) so tests and the worker
 stay deterministic about expiry.
@@ -22,6 +19,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import cast
 
 from strategy_lab.modellab.datasets import DatasetSnapshot
 
@@ -34,14 +32,21 @@ __all__ = [
     "ModelRecord",
     "ModelState",
     "TrainingJob",
+    "TrialReservation",
+    "TrialState",
+    "cancel_trial",
     "claim_next_job",
     "complete_job",
+    "complete_trial",
     "create_experiment",
     "current_champion",
     "enqueue_job",
+    "expire_trials",
     "fail_job",
+    "fail_trial",
     "get_dataset",
     "get_experiment",
+    "get_trial",
     "initialise",
     "list_datasets",
     "list_experiments",
@@ -50,7 +55,9 @@ __all__ = [
     "make_experiment_id",
     "model_events",
     "register_model",
+    "reserve_trial",
     "save_dataset",
+    "start_trial",
     "transition_model",
 ]
 
@@ -73,6 +80,15 @@ class JobState(StrEnum):
     COMPLETED = "completed"
     FAILED = "failed"
     CANCELLED = "cancelled"
+
+
+class TrialState(StrEnum):
+    RESERVED = "reserved"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+    EXPIRED = "expired"
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +114,28 @@ class TrainingJob:
     state: JobState
     created_at: int
     deadline: int
+    failure_reason: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class TrialReservation:
+    reservation_id: str
+    owner: str
+    experiment_id: str
+    trial_key: str
+    trial_document: dict[str, object]
+    trial_hash: str
+    dataset_hash: str
+    window_start: int
+    window_end: int
+    embargo_seconds: int
+    state: TrialState
+    reserved_at: int
+    reservation_expires_at: int
+    lease_expires_at: int | None
+    completed_at: int | None
+    result_hash: str | None
+    result: dict[str, object] | None
     failure_reason: str | None
 
 
@@ -151,6 +189,30 @@ CREATE TABLE IF NOT EXISTS ml_jobs (
         "CREATE INDEX IF NOT EXISTS ml_jobs_state_created ON ml_jobs(state, created_at)",
         "CREATE INDEX IF NOT EXISTS ml_jobs_owner_digest ON ml_jobs(owner, digest)",
         f"""
+CREATE TABLE IF NOT EXISTS ml_trial_attempts (
+    reservation_id TEXT PRIMARY KEY,
+    owner TEXT NOT NULL,
+    experiment_id TEXT NOT NULL,
+    trial_key TEXT NOT NULL,
+    trial_document TEXT NOT NULL,
+    trial_hash TEXT NOT NULL,
+    dataset_hash TEXT NOT NULL,
+    window_start {big} NOT NULL,
+    window_end {big} NOT NULL,
+    embargo_seconds {big} NOT NULL,
+    state TEXT NOT NULL,
+    reserved_at {big} NOT NULL,
+    reservation_expires_at {big} NOT NULL,
+    lease_expires_at {big},
+    completed_at {big},
+    result_hash TEXT,
+    result TEXT,
+    failure_reason TEXT
+)
+""",
+        "CREATE INDEX IF NOT EXISTS ml_trial_attempts_owner_window "
+        "ON ml_trial_attempts(owner, window_start, window_end)",
+        f"""
 CREATE TABLE IF NOT EXISTS ml_models (
     model_id TEXT PRIMARY KEY,
     owner TEXT NOT NULL,
@@ -187,11 +249,7 @@ def initialise(connection: sqlite3.Connection) -> None:
 
 @contextmanager
 def _transaction(connection: sqlite3.Connection) -> Iterator[None]:
-    """sqlite3 connections are context managers; the PostgreSQL wrapper is not."""
-    if hasattr(connection, "__enter__"):
-        with connection:
-            yield
-        return
+    """Acquire the store's write lock before reading state for a transition."""
     connection.execute("BEGIN IMMEDIATE")
     try:
         yield
@@ -462,7 +520,6 @@ def claim_next_job(
             deadline=job.deadline,
             failure_reason=None,
         )
-    return None
 
 
 def _finish_job(
@@ -601,8 +658,7 @@ def list_experiments(
 ) -> tuple[ExperimentRecord, ...]:
     """Recent experiments for one owner, newest first."""
     rows = connection.execute(
-        _EXPERIMENT_SELECT
-        + " WHERE owner=? ORDER BY created_at DESC, experiment_id DESC LIMIT ?",
+        _EXPERIMENT_SELECT + " WHERE owner=? ORDER BY created_at DESC, experiment_id DESC LIMIT ?",
         (owner, max(1, min(limit, 200))),
     ).fetchall()
     return tuple(_experiment_from_row(row) for row in rows)
@@ -632,6 +688,302 @@ def list_jobs(
     return tuple(_job_from_row(row) for row in rows)
 
 
+_TRIAL_SELECT = (
+    "SELECT reservation_id, owner, experiment_id, trial_key, trial_document, trial_hash,"
+    " dataset_hash, window_start, window_end, embargo_seconds, state, reserved_at,"
+    " reservation_expires_at, lease_expires_at, completed_at, result_hash, result,"
+    " failure_reason FROM ml_trial_attempts"
+)
+_FRESH_TRIAL_EPOCH = 1_798_761_600
+_MIN_TRIAL_EMBARGO_SECONDS = 25 * 3_600
+
+
+def _trial_from_row(row: Sequence[object]) -> TrialReservation:
+    return TrialReservation(
+        reservation_id=str(row[0]),
+        owner=str(row[1]),
+        experiment_id=str(row[2]),
+        trial_key=str(row[3]),
+        trial_document=_document(str(row[4])),
+        trial_hash=str(row[5]),
+        dataset_hash=str(row[6]),
+        window_start=int(str(row[7])),
+        window_end=int(str(row[8])),
+        embargo_seconds=int(str(row[9])),
+        state=TrialState(str(row[10])),
+        reserved_at=int(str(row[11])),
+        reservation_expires_at=int(str(row[12])),
+        lease_expires_at=None if row[13] is None else int(str(row[13])),
+        completed_at=None if row[14] is None else int(str(row[14])),
+        result_hash=None if row[15] is None else str(row[15]),
+        result=None if row[16] is None else _document(str(row[16])),
+        failure_reason=None if row[17] is None else str(row[17]),
+    )
+
+
+def _trial_row(
+    connection: sqlite3.Connection, owner: str, reservation_id: str
+) -> Sequence[object] | None:
+    row = connection.execute(
+        _TRIAL_SELECT + " WHERE reservation_id=? AND owner=?",
+        (reservation_id, owner),
+    ).fetchone()
+    return cast(Sequence[object] | None, row)
+
+
+def reserve_trial(
+    connection: sqlite3.Connection,
+    *,
+    owner: str,
+    experiment_id: str,
+    trial_key: str,
+    trial_document: dict[str, object],
+    window_start: int,
+    window_end: int,
+    embargo_seconds: int,
+    expires_at: int,
+    nonce: str,
+    now: int,
+) -> TrialReservation:
+    """Append a chargeable reservation whose outcome window can never be reused."""
+    if not owner or not trial_key.strip() or not nonce:
+        raise ModelLabStoreError("A trial reservation needs an owner, key and nonce")
+    if window_start >= window_end or window_start % 3600 or window_end % 3600:
+        raise ModelLabStoreError("Trial windows must be non-empty whole UTC hours")
+    if window_start < _FRESH_TRIAL_EPOCH or window_start <= now:
+        raise ModelLabStoreError("Trial window must be fresh and start after the reservation")
+    if embargo_seconds < _MIN_TRIAL_EMBARGO_SECONDS:
+        raise ModelLabStoreError("Trial embargo must be at least 25 hours")
+    if expires_at <= now:
+        raise ModelLabStoreError("Trial reservation expiry must be in the future")
+    try:
+        trial_hash = _digest(trial_document)
+    except (TypeError, ValueError) as exc:
+        raise ModelLabStoreError("Trial document must be canonical JSON data") from exc
+    reservation_id = f"trial_{_digest([owner, experiment_id, trial_key, trial_hash, nonce])[:32]}"
+    with _transaction(connection):
+        experiment = connection.execute(
+            "SELECT owner, dataset_hash FROM ml_experiments WHERE experiment_id=?",
+            (experiment_id,),
+        ).fetchone()
+        if experiment is None:
+            raise ModelLabStoreError("Unknown experiment for trial reservation")
+        if str(experiment[0]) != owner:
+            raise ModelLabStoreError("Experiment belongs to a different owner")
+        existing = connection.execute(
+            "SELECT window_start, window_end, embargo_seconds FROM ml_trial_attempts"
+        ).fetchall()
+        for prior in existing:
+            prior_start, prior_end, prior_embargo = (int(str(value)) for value in prior)
+            separation = max(embargo_seconds, prior_embargo)
+            if window_start < prior_end + separation and prior_start < window_end + separation:
+                raise ModelLabStoreError("Trial window overlaps an existing trial reservation")
+        if _trial_row(connection, owner, reservation_id) is not None:
+            raise ModelLabStoreError("This trial attempt already exists; every look is chargeable")
+        connection.execute(
+            "INSERT INTO ml_trial_attempts(reservation_id, owner, experiment_id, trial_key,"
+            " trial_document, trial_hash, dataset_hash, window_start, window_end, embargo_seconds,"
+            " state, reserved_at, reservation_expires_at, lease_expires_at, completed_at,"
+            " result_hash, result, failure_reason)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL)",
+            (
+                reservation_id,
+                owner,
+                experiment_id,
+                trial_key,
+                _canonical(trial_document),
+                trial_hash,
+                str(experiment[1]),
+                window_start,
+                window_end,
+                embargo_seconds,
+                TrialState.RESERVED.value,
+                now,
+                expires_at,
+            ),
+        )
+        row = _trial_row(connection, owner, reservation_id)
+        assert row is not None
+        return _trial_from_row(row)
+
+
+def get_trial(
+    connection: sqlite3.Connection, owner: str, reservation_id: str
+) -> TrialReservation | None:
+    """Read one trial attempt for its owner; other owners see nothing."""
+    row = _trial_row(connection, owner, reservation_id)
+    return None if row is None else _trial_from_row(row)
+
+
+def start_trial(
+    connection: sqlite3.Connection,
+    owner: str,
+    reservation_id: str,
+    *,
+    lease_expires_at: int,
+    now: int,
+) -> TrialReservation:
+    if lease_expires_at <= now:
+        raise ModelLabStoreError("Trial worker lease expiry must be in the future")
+    expired = False
+    with _transaction(connection):
+        row = _trial_row(connection, owner, reservation_id)
+        if row is None:
+            raise ModelLabStoreError("Unknown trial reservation")
+        trial = _trial_from_row(row)
+        if trial.state is not TrialState.RESERVED:
+            raise ModelLabStoreError("Trial reservation is not reserved")
+        if trial.reservation_expires_at <= now:
+            connection.execute(
+                "UPDATE ml_trial_attempts SET state=?, completed_at=? WHERE reservation_id=?",
+                (TrialState.EXPIRED.value, now, reservation_id),
+            )
+            expired = True
+        else:
+            connection.execute(
+                "UPDATE ml_trial_attempts SET state=?, lease_expires_at=?"
+                " WHERE reservation_id=? AND owner=? AND state=?",
+                (
+                    TrialState.RUNNING.value,
+                    lease_expires_at,
+                    reservation_id,
+                    owner,
+                    TrialState.RESERVED.value,
+                ),
+            )
+    if expired:
+        raise ModelLabStoreError("Trial reservation expired before it started")
+    stored = get_trial(connection, owner, reservation_id)
+    assert stored is not None
+    return stored
+
+
+def _terminate_trial(
+    connection: sqlite3.Connection,
+    owner: str,
+    reservation_id: str,
+    *,
+    state: TrialState,
+    now: int,
+    reason: str | None = None,
+) -> TrialReservation:
+    if reason is not None and not reason.strip():
+        raise ModelLabStoreError("A failed trial needs a written reason")
+    with _transaction(connection):
+        row = _trial_row(connection, owner, reservation_id)
+        if row is None:
+            raise ModelLabStoreError("Unknown trial reservation")
+        trial = _trial_from_row(row)
+        if trial.state not in (TrialState.RESERVED, TrialState.RUNNING):
+            raise ModelLabStoreError("Trial reservation is already terminal")
+        connection.execute(
+            "UPDATE ml_trial_attempts SET state=?, completed_at=?, failure_reason=?"
+            " WHERE reservation_id=? AND owner=? AND state=?",
+            (state.value, now, reason, reservation_id, owner, trial.state.value),
+        )
+    stored = get_trial(connection, owner, reservation_id)
+    assert stored is not None
+    return stored
+
+
+def cancel_trial(
+    connection: sqlite3.Connection, owner: str, reservation_id: str, *, now: int
+) -> TrialReservation:
+    return _terminate_trial(connection, owner, reservation_id, state=TrialState.CANCELLED, now=now)
+
+
+def fail_trial(
+    connection: sqlite3.Connection,
+    owner: str,
+    reservation_id: str,
+    *,
+    reason: str,
+    now: int,
+) -> TrialReservation:
+    return _terminate_trial(
+        connection,
+        owner,
+        reservation_id,
+        state=TrialState.FAILED,
+        now=now,
+        reason=reason,
+    )
+
+
+def complete_trial(
+    connection: sqlite3.Connection,
+    owner: str,
+    reservation_id: str,
+    *,
+    result: dict[str, object],
+    now: int,
+) -> TrialReservation:
+    try:
+        result_document = _canonical(result)
+    except (TypeError, ValueError) as exc:
+        raise ModelLabStoreError("Trial result must be canonical JSON data") from exc
+    result_hash = hashlib.sha256(result_document.encode("utf-8")).hexdigest()
+    expired = False
+    with _transaction(connection):
+        row = _trial_row(connection, owner, reservation_id)
+        if row is None:
+            raise ModelLabStoreError("Unknown trial reservation")
+        trial = _trial_from_row(row)
+        if trial.state is not TrialState.RUNNING:
+            raise ModelLabStoreError("Trial reservation is not running")
+        if trial.lease_expires_at is None or trial.lease_expires_at <= now:
+            connection.execute(
+                "UPDATE ml_trial_attempts SET state=?, completed_at=?"
+                " WHERE reservation_id=? AND owner=? AND state=?",
+                (
+                    TrialState.EXPIRED.value,
+                    now,
+                    reservation_id,
+                    owner,
+                    TrialState.RUNNING.value,
+                ),
+            )
+            expired = True
+        else:
+            connection.execute(
+                "UPDATE ml_trial_attempts SET state=?, completed_at=?, result_hash=?, result=?"
+                " WHERE reservation_id=? AND owner=? AND state=?",
+                (
+                    TrialState.COMPLETED.value,
+                    now,
+                    result_hash,
+                    result_document,
+                    reservation_id,
+                    owner,
+                    TrialState.RUNNING.value,
+                ),
+            )
+    if expired:
+        raise ModelLabStoreError("Trial worker lease expired before publication")
+    stored = get_trial(connection, owner, reservation_id)
+    assert stored is not None
+    return stored
+
+
+def expire_trials(connection: sqlite3.Connection, *, now: int) -> tuple[str, ...]:
+    """Expire stale reservations and worker leases without publishing results."""
+    with _transaction(connection):
+        rows = connection.execute(
+            "SELECT reservation_id, state FROM ml_trial_attempts WHERE"
+            " (state=? AND reservation_expires_at<=?) OR"
+            " (state=? AND lease_expires_at<=?)",
+            (TrialState.RESERVED.value, now, TrialState.RUNNING.value, now),
+        ).fetchall()
+        identifiers = tuple(str(row[0]) for row in rows)
+        for reservation_id, state in rows:
+            connection.execute(
+                "UPDATE ml_trial_attempts SET state=?, completed_at=?"
+                " WHERE reservation_id=? AND state=?",
+                (TrialState.EXPIRED.value, now, str(reservation_id), str(state)),
+            )
+    return identifiers
+
+
 # --- Model registry (ML-05) -------------------------------------------------
 #
 # Promotion is an appended event, never an edit to history. At most one
@@ -650,6 +1002,8 @@ class ModelState(StrEnum):
 
 
 MODEL_ACTIONS = ("promote", "rollback", "reject", "archive", "deprecate")
+_STOPPED_PROMOTION_FAMILIES = frozenset({"signal-quality"})
+_CONFIRMED_VERDICT_FAMILIES = frozenset({"expectancy-v1"})
 
 _TRANSITIONS: dict[str, tuple[ModelState, ...]] = {
     "promote": (ModelState.CANDIDATE, ModelState.ARCHIVED, ModelState.DEPRECATED),
@@ -765,6 +1119,98 @@ def _append_event(
     )
 
 
+def _validate_forward_evidence(
+    connection: sqlite3.Connection,
+    evidence: object,
+    *,
+    owner: str,
+    frozen_at: int,
+    now: int,
+) -> None:
+    if not isinstance(evidence, dict):
+        raise ModelLabStoreError("Cannot promote an expectancy model without forward evidence")
+    required = {
+        "experimentId",
+        "datasetHash",
+        "resultHash",
+        "frozenAt",
+        "windowStart",
+        "windowEnd",
+        "observedAt",
+        "eventCount",
+        "evidenceHash",
+    }
+    if set(evidence) != required:
+        raise ModelLabStoreError("Forward evidence fields are incomplete or unexpected")
+    experiment_id = evidence["experimentId"]
+    dataset_hash = evidence["datasetHash"]
+    result_hash = evidence["resultHash"]
+    frozen = evidence["frozenAt"]
+    window_start = evidence["windowStart"]
+    window_end = evidence["windowEnd"]
+    observed_at = evidence["observedAt"]
+    event_count = evidence["eventCount"]
+    evidence_hash = evidence["evidenceHash"]
+    if not isinstance(experiment_id, str) or not experiment_id:
+        raise ModelLabStoreError("Forward evidence needs a persisted forward experiment")
+    for value in (frozen, window_start, window_end, observed_at, event_count):
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise ModelLabStoreError("Forward evidence timestamps and event count must be integers")
+    if (
+        not isinstance(dataset_hash, str)
+        or len(dataset_hash) != 64
+        or any(char not in "0123456789abcdef" for char in dataset_hash)
+        or not isinstance(result_hash, str)
+        or len(result_hash) != 64
+        or any(char not in "0123456789abcdef" for char in result_hash)
+    ):
+        raise ModelLabStoreError("Forward evidence needs valid dataset and result hashes")
+    if not isinstance(evidence_hash, str):
+        raise ModelLabStoreError("Forward evidence needs a content hash")
+    payload = {key: value for key, value in evidence.items() if key != "evidenceHash"}
+    if _digest(payload) != evidence_hash:
+        raise ModelLabStoreError("Forward evidence content hash does not match")
+    if frozen != frozen_at or window_start <= frozen or window_end <= window_start:
+        raise ModelLabStoreError("Forward evidence window is not after the model freeze")
+    if observed_at < window_end or observed_at > now or event_count < 30:
+        raise ModelLabStoreError(
+            "Forward evidence is incomplete, premature or below its event floor"
+        )
+
+    forward = connection.execute(
+        "SELECT dataset_hash, state, metrics, owner, created_at, updated_at"
+        " FROM ml_experiments WHERE experiment_id=?",
+        (experiment_id,),
+    ).fetchone()
+    if forward is None or str(forward[3]) != owner:
+        raise ModelLabStoreError("Forward evidence must link to a persisted forward experiment")
+    if str(forward[0]) != dataset_hash or str(forward[1]) != ExperimentState.COMPLETED.value:
+        raise ModelLabStoreError("Persisted forward experiment does not match its evidence")
+    if forward[2] is None:
+        raise ModelLabStoreError("Persisted forward experiment has no completed metrics")
+    forward_created_at = int(str(forward[4]))
+    forward_completed_at = int(str(forward[5]))
+    if forward_created_at < frozen or forward_completed_at > observed_at:
+        raise ModelLabStoreError(
+            "Forward evidence predates its persisted completion or freeze chronology"
+        )
+    metrics = _document(str(forward[2]))
+    if metrics.get("resultHash") != result_hash or metrics.get("eventCount") != event_count:
+        raise ModelLabStoreError("Persisted forward experiment result does not match its evidence")
+    dataset = connection.execute(
+        "SELECT window_start, window_end, created_at FROM ml_datasets WHERE dataset_hash=?",
+        (dataset_hash,),
+    ).fetchone()
+    if (
+        dataset is None
+        or int(str(dataset[0])) != window_start
+        or int(str(dataset[1])) != window_end
+    ):
+        raise ModelLabStoreError("Persisted forward dataset window does not match its evidence")
+    if int(str(dataset[2])) < frozen:
+        raise ModelLabStoreError("Forward dataset existed before the model freeze")
+
+
 def transition_model(
     connection: sqlite3.Connection,
     *,
@@ -781,23 +1227,47 @@ def transition_model(
         raise ModelLabStoreError("A registry transition needs a written reason")
     with _transaction(connection):
         row = connection.execute(
-            "SELECT owner, family, state, evaluation FROM ml_models WHERE model_id=?",
+            "SELECT owner, family, state, evaluation, created_at FROM ml_models WHERE model_id=?",
             (model_id,),
         ).fetchone()
         if row is None:
             raise ModelLabStoreError("Unknown model")
         if str(row[0]) != owner:
             raise ModelLabStoreError("Model belongs to a different owner")
+        family = str(row[1])
         if action in ("promote", "rollback"):
-            # Gate: a recorded verdict must actually permit promotion. Models
-            # registered without a verdict keep the manual owner decision;
-            # a recorded inconclusive/worse verdict can never promote.
-            recorded = _document(str(row[3])).get("verdict")
+            evaluation = _document(str(row[3]))
+            recorded = evaluation.get("verdict")
+            if family in _STOPPED_PROMOTION_FAMILIES:
+                raise ModelLabStoreError(
+                    f"Cannot {action} a model from the stopped {family!r} family"
+                )
+            if family in _CONFIRMED_VERDICT_FAMILIES and recorded != "confirmed":
+                raise ModelLabStoreError(
+                    f"Cannot {action} a {family!r} model without a confirmed verdict"
+                )
+            if family in _CONFIRMED_VERDICT_FAMILIES:
+                _validate_forward_evidence(
+                    connection,
+                    evaluation.get("forwardEvidence"),
+                    owner=owner,
+                    frozen_at=int(str(row[4])),
+                    now=now,
+                )
+            if action == "rollback":
+                approved = connection.execute(
+                    "SELECT 1 FROM ml_model_events WHERE model_id=? AND owner=?"
+                    " AND action IN ('promote', 'rollback') LIMIT 1",
+                    (model_id, owner),
+                ).fetchone()
+                if approved is None:
+                    raise ModelLabStoreError(
+                        "Cannot rollback a model that was not previously approved"
+                    )
             if recorded is not None and recorded not in ("candidate", "confirmed"):
                 raise ModelLabStoreError(
                     f"Cannot {action} a model whose recorded verdict is {recorded!r}"
                 )
-        family = str(row[1])
         current = ModelState(str(row[2]))
         if current not in _TRANSITIONS[action]:
             raise ModelLabStoreError(
