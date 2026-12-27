@@ -224,7 +224,9 @@ or replace the registered calendar-block inference protocol.
 ## 7. Conditions still preventing execution
 
 1. Freeze the exact manifest, coverage and power preflight without opening
-   a market-data window or fetching substitute data.
+   a market-data window or fetching substitute data. The offline manifest
+   builder records cold-cache and incremental calls, canonical params hashes,
+   two disjoint windows, and attempt/credit caps.
 2. Verify a usable provider key, current balance, endpoint weights and
    expiry for the post-1 January window; the queried key expires first.
 3. Obtain explicit approval for the exact assets, window, purpose, attempt
@@ -238,9 +240,10 @@ separately. The historical checks below do not establish market validity.
 
 ## 9. Files changed and verification
 
-Code: `modellab/{events,verdict,store,triggers,rehearsal}.py` and the
+Code: `modellab/{events,verdict,store,triggers,rehearsal,manifest}.py` and the
 previously updated fit, executor and CLI paths. Tests include
-`test_modellab_trials.py` and `test_modellab_rehearsal.py`, plus the
+`test_modellab_trials.py`, `test_modellab_rehearsal.py` and
+`test_modellab_manifest.py`, plus the
 existing Model Lab suite and `test_client.py`.
 
 Verification is recorded in the 27 December session-log entry. Full
