@@ -165,7 +165,7 @@ class PowerPreflight:
     def document(self) -> dict[str, object]:
         return {
             "eligible": self.eligible,
-            "mdeBps": self.mde_bps,
+            "mdeBps": self.mde_bps if math.isfinite(self.mde_bps) else None,
             "closedKept": self.closed_kept,
             "vetoedOpportunities": self.vetoed_opportunities,
             "effectiveObservations": self.effective_observations,

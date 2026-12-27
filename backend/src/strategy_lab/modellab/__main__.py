@@ -14,6 +14,7 @@ import sys
 import time
 from collections.abc import Sequence
 from pathlib import Path
+from typing import cast
 
 from strategy_lab.config import Settings, get_settings
 from strategy_lab.ingest.cache import CandleCache
@@ -143,6 +144,19 @@ def _manifest_from_config(path: Path) -> dict[str, object]:
     if not isinstance(document, dict):
         raise ValueError("Manifest config must be a JSON object")
 
+    allowed_fields = {
+        "assets",
+        "windows",
+        "coverage",
+        "maxAttempts",
+        "maxCredits",
+        "creditPerCall",
+        "power",
+    }
+    unknown_fields = sorted(set(document) - allowed_fields)
+    if unknown_fields:
+        raise ValueError(f"Manifest config has unsupported fields: {', '.join(unknown_fields)}")
+
     def value(key: str) -> object:
         if key not in document:
             raise ValueError(f"Manifest config is missing {key}")
@@ -153,6 +167,29 @@ def _manifest_from_config(path: Path) -> dict[str, object]:
         if type(raw) is not int:
             raise ValueError(f"Manifest config field {key} must be an integer")
         return raw
+
+    def required_string(fields: dict[str, object], key: str, label: str) -> str:
+        raw = fields.get(key)
+        if type(raw) is not str or not raw.strip():
+            raise ValueError(f"{label}.{key} must be a non-empty string")
+        return raw
+
+    def required_integer(fields: dict[str, object], key: str, label: str) -> int:
+        raw = fields.get(key)
+        if type(raw) is not int:
+            raise ValueError(f"{label}.{key} must be an integer")
+        return raw
+
+    def required_number(fields: dict[str, object], key: str, label: str) -> float:
+        raw = fields.get(key)
+        if type(raw) not in (int, float):
+            raise ValueError(f"{label}.{key} must be a number")
+        return float(cast(int | float, raw))
+
+    def reject_unknown(fields: dict[str, object], allowed: set[str], label: str) -> None:
+        unknown = sorted(set(fields) - allowed)
+        if unknown:
+            raise ValueError(f"{label} has unsupported fields: {', '.join(unknown)}")
 
     assets_raw = value("assets")
     windows_raw = value("windows")
@@ -169,19 +206,22 @@ def _manifest_from_config(path: Path) -> dict[str, object]:
     for raw_window in windows_raw:
         if not isinstance(raw_window, dict):
             raise ValueError("Every manifest window must be an object")
-        try:
-            windows.append(
-                ManifestWindow(
-                    name=str(raw_window["name"]),
-                    score_start=int(raw_window["scoreStart"]),
-                    score_end=int(raw_window["scoreEnd"]),
-                    warmup_hours=int(raw_window["warmupHours"]),
-                    settlement_hours=int(raw_window["settlementHours"]),
-                    embargo_hours=int(raw_window["embargoHours"]),
-                )
+        window = cast(dict[str, object], raw_window)
+        reject_unknown(
+            window,
+            {"name", "scoreStart", "scoreEnd", "warmupHours", "settlementHours", "embargoHours"},
+            "Manifest window",
+        )
+        windows.append(
+            ManifestWindow(
+                name=required_string(window, "name", "Manifest window"),
+                score_start=required_integer(window, "scoreStart", "Manifest window"),
+                score_end=required_integer(window, "scoreEnd", "Manifest window"),
+                warmup_hours=required_integer(window, "warmupHours", "Manifest window"),
+                settlement_hours=required_integer(window, "settlementHours", "Manifest window"),
+                embargo_hours=required_integer(window, "embargoHours", "Manifest window"),
             )
-        except (KeyError, TypeError, ValueError) as exc:
-            raise ValueError("Manifest config has an invalid window") from exc
+        )
 
     coverage: dict[str, tuple[tuple[int, int], ...]] = {}
     for asset, raw_intervals in coverage_raw.items():
@@ -201,6 +241,19 @@ def _manifest_from_config(path: Path) -> dict[str, object]:
     power_raw = value("power")
     if not isinstance(power_raw, dict):
         raise ValueError("Manifest power must be an object")
+    power = cast(dict[str, object], power_raw)
+    reject_unknown(
+        power,
+        {
+            "closedKept",
+            "vetoedOpportunities",
+            "effectiveObservations",
+            "calendarBlocks",
+            "pairedSdBps",
+            "mdeLimitBps",
+        },
+        "Manifest power",
+    )
     try:
         manifest = build_hourly_manifest(
             assets=tuple(assets_raw),
@@ -210,23 +263,39 @@ def _manifest_from_config(path: Path) -> dict[str, object]:
             max_credits=integer("maxCredits"),
             credit_per_call=(integer("creditPerCall") if "creditPerCall" in document else 1),
         )
-        power = power_preflight(
-            closed_kept=int(power_raw["closedKept"]),
-            vetoed_opportunities=int(power_raw["vetoedOpportunities"]),
-            effective_observations=int(power_raw["effectiveObservations"]),
-            calendar_blocks=int(power_raw["calendarBlocks"]),
-            paired_sd_bps=float(power_raw["pairedSdBps"]),
-            mde_limit_bps=float(power_raw.get("mdeLimitBps", 10.0)),
+        power_result = power_preflight(
+            closed_kept=required_integer(power, "closedKept", "Manifest power"),
+            vetoed_opportunities=required_integer(power, "vetoedOpportunities", "Manifest power"),
+            effective_observations=required_integer(
+                power, "effectiveObservations", "Manifest power"
+            ),
+            calendar_blocks=required_integer(power, "calendarBlocks", "Manifest power"),
+            paired_sd_bps=required_number(power, "pairedSdBps", "Manifest power"),
+            mde_limit_bps=(
+                required_number(power, "mdeLimitBps", "Manifest power")
+                if "mdeLimitBps" in power
+                else 10.0
+            ),
         )
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError(f"Manifest preflight refused: {exc}") from exc
-    return {"configPath": str(path), "manifest": manifest.document(), "power": power.document()}
+    return {
+        "configPath": str(path),
+        "manifest": manifest.document(),
+        "power": power_result.document(),
+    }
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    settings = get_settings()
     try:
+        if args.command == "manifest":
+            document = _manifest_from_config(args.config)
+            print(json.dumps(document, indent=2, sort_keys=True, allow_nan=False))
+            power = document["power"]
+            return 0 if isinstance(power, dict) and power.get("eligible") is True else 2
+
+        settings = get_settings()
         if args.command == "fetch":
             if not args.yes:
                 connection = connect(settings.database, read_only=True)
@@ -249,9 +318,6 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 0
             document = asyncio.run(_fetch(settings, subset=args.subset, years=args.years))
             print(json.dumps(document, indent=2, sort_keys=True))
-            return 0
-        if args.command == "manifest":
-            print(json.dumps(_manifest_from_config(args.config), indent=2, sort_keys=True))
             return 0
         if args.command == "train":
             if not args.allow_legacy_forward_labels:

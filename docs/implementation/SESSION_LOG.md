@@ -300,3 +300,9 @@ ode --check), full render + preview scripts, ffprobe and alpha measurements abov
 - Added `python -m strategy_lab.modellab manifest --config <path>`. The command accepts a reviewed JSON specification for assets, two windows, cache coverage, caps and power inputs, then emits the deterministic request manifest and power decision. It does not create a database connection, instantiate a CoinGecko client or make a provider request.
 - Added `test_manifest_command_is_offline_and_emits_manifest_and_power` to cover the JSON operator path. Scoped CLI and manifest tests passed (9 tests), strict mypy passed on the changed module and test, and Ruff lint/format passed. No provider request was made.
 - The full integrated check remains unclean because unrelated strategy-v2, API, engine, paper, web and audit edits are present in the worktree. Only the Model Lab CLI code, its test and the related documentation are owned by this checkpoint; preserve the other paths unstaged.
+
+## 2026-12-27 - Manifest CLI review hardening
+
+- Addressed the review findings with test-first regressions. The manifest command now rejects coercible values and unknown fields at every reviewed config level, bypasses environment/settings loading, guards all provider/database paths, refuses attempt and credit cap overruns, returns status 2 for an ineligible power decision, and emits strict JSON with `mdeBps: null` when MDE is undefined.
+- The new tests were red before the implementation and are green after the fix. The complete `test_modellab*.py` group plus `test_client.py` passed; scoped mypy, Ruff lint and format, and `git diff --check` passed. No provider request, database write or training run occurred.
+- Documentation now states that `coverage` must already be reconciled from immutable cache and `fetch_log`; the CLI intentionally does not inspect either source. Full `pnpm check` remains blocked by unrelated dirty paths.
