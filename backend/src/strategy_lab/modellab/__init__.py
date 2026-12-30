@@ -28,6 +28,12 @@ from strategy_lab.modellab.datasets import (
     build_snapshot,
     estimate_ingestion_calls,
 )
+from strategy_lab.modellab.evaluation import (
+    CalibrationBin,
+    EvaluationReport,
+    GroupEvaluation,
+    evaluate_probabilities,
+)
 from strategy_lab.modellab.executor import ExecutorOutcome, run_next_training_job
 from strategy_lab.modellab.features import (
     FEATURE_MATRIX_SCHEMA,
@@ -147,17 +153,20 @@ __all__ = [
     "UNIVERSE_TICKERS",
     "AlignedSamples",
     "BaselineSummary",
+    "CalibrationBin",
     "CandidateEvaluation",
     "ChronologicalSplit",
     "DatasetBuildError",
     "DatasetBuildResult",
     "DatasetSnapshot",
+    "EvaluationReport",
     "ExecutorOutcome",
     "ExperimentRecord",
     "ExperimentState",
     "FeatureMatrix",
     "FeatureSpec",
     "ForwardLabels",
+    "GroupEvaluation",
     "IngestionEstimate",
     "JobState",
     "ManifestError",
@@ -199,6 +208,7 @@ __all__ = [
     "enqueue_job",
     "estimate_ingestion_calls",
     "evaluate_baselines",
+    "evaluate_probabilities",
     "evaluate_triggers",
     "fail_job",
     "fetch_max_history",
