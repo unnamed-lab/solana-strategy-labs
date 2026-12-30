@@ -73,7 +73,7 @@ def test_overview_reports_an_empty_lab_honestly(api_client: TestClient) -> None:
     assert body["champions"] == []
 
 
-def test_models_are_listed_and_promotable_through_the_api(
+def test_stopped_signal_quality_model_is_listed_but_not_promotable_through_the_api(
     api_client: TestClient, settings: Settings
 ) -> None:
     # given
@@ -91,9 +91,11 @@ def test_models_are_listed_and_promotable_through_the_api(
     assert listed.status_code == 200
     assert listed.json()["models"][0]["modelId"] == model_id
     assert listed.json()["champion"] is None
-    assert promoted.status_code == 200
-    assert promoted.json()["state"] == "champion"
-    assert overview.json()["champions"][0]["modelId"] == model_id
+    assert promoted.status_code == 422
+    assert promoted.json()["error"]["code"] == "model_transition_refused"
+    assert "stopped" in promoted.json()["error"]["message"]
+    assert "signal-quality" in promoted.json()["error"]["message"]
+    assert overview.json()["champions"] == []
 
 
 def test_a_transition_without_a_reason_is_refused(

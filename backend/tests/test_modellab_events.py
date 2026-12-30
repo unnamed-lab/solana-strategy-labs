@@ -15,7 +15,8 @@ from strategy_lab.modellab.events import (
     label_events,
 )
 from strategy_lab.risk.config import RiskConfig
-from strategy_lab.strategy.schema import Strategy, StrategyV2, parse_strategy
+from strategy_lab.strategy import schema
+from strategy_lab.strategy.schema import Strategy, parse_strategy
 
 
 def _series(closes: list[float]) -> list[Candle]:
@@ -71,25 +72,21 @@ def _strategy(**stops_override: Any) -> Strategy:
     )
 
 
-def _short_strategy() -> StrategyV2:
-    parsed = parse_strategy(
+def _short_strategy() -> Strategy:
+    return Strategy.model_validate(
         {
-            "schema": "strategy/v2",
             "name": "synthetic short event",
+            "version": "1.0.0",
             "baseTimeframe": "15m",
-            "direction": "short",
-            "short": {
-                "entry": {"left": {"price": "close"}, "op": "<", "right": 95.0},
-                "stops": {
-                    "stopLoss": {"type": "percent", "pct": 50.0},
-                    "maxHoldBars": 100,
-                },
-                "sizing": {"type": "fixedUsd", "usd": 1_000.0},
+            "entry": {"left": {"price": "close"}, "op": ">", "right": 1_000.0},
+            "shortEntry": {"left": {"price": "close"}, "op": "<", "right": 95.0},
+            "stops": {
+                "stopLoss": {"type": "percent", "pct": 50.0},
+                "maxHoldBars": 100,
             },
+            "sizing": {"type": "pctEquity", "pct": 10.0},
         }
     )
-    assert isinstance(parsed, StrategyV2)
-    return parsed
 
 
 def _exit_strategy() -> Strategy:
@@ -283,7 +280,84 @@ def test_pessimistic_short_entry_price_is_adverse() -> None:
     )
 
     # then the short receives 1% less than its reference open
-    assert events[0].entry_price == 99.0
+    assert [(event.side, event.entry_price) for event in events] == [("short", 99.0)]
+
+
+@pytest.mark.skipif(not hasattr(schema, "StrategyV2"), reason="Requires the direction-first schema")
+@pytest.mark.parametrize(
+    ("high", "reason", "price"), [(101.0, "exitRule", 102.0), (106.0, "stopLoss", 105.0)]
+)
+def test_short_only_events_use_the_short_sides_stops_and_exit(
+    high: float, reason: str, price: float
+) -> None:
+    # given a short-only strategy with no shared stops or exit
+    strategy = parse_strategy(
+        {
+            "schema": "strategy/v2",
+            "name": "synthetic short event",
+            "baseTimeframe": "15m",
+            "direction": "short",
+            "short": {
+                "entry": {"left": {"price": "close"}, "op": "<", "right": 95.0},
+                "exit": {"left": {"price": "close"}, "op": ">", "right": 98.0},
+                "stops": {"stopLoss": {"type": "percent", "pct": 5.0}},
+                "sizing": {"type": "fixedUsd", "usd": 1_000.0},
+            },
+        }
+    )
+    candles = _bars(
+        [
+            (100.0, 101.0, 90.0, 94.0),
+            (100.0, high, 99.0, 100.0),
+            (102.0, 103.0, 99.0, 100.0),
+        ]
+    )
+
+    # when
+    events = label_events(
+        strategy, candles, instrument_id="synthetic", profile=CostProfile(costs=_free_costs())
+    )
+
+    # then a stop closes intrabar, otherwise the exit rule covers at the next open
+    assert [(e.side, e.exit_reason, e.exit_price) for e in events] == [("short", reason, price)]
+
+
+@pytest.mark.skipif(not hasattr(schema, "StrategyV2"), reason="Requires the direction-first schema")
+def test_opposite_signals_keep_their_own_exits_and_strategy_identity() -> None:
+    # given a short signal, then a short exit and long signal on the same close
+    strategy = parse_strategy(
+        {
+            "schema": "strategy/v2",
+            "name": "synthetic opposite signals",
+            "baseTimeframe": "15m",
+            "direction": "both",
+            "sizing": {"type": "fixedUsd", "usd": 1_000.0},
+            "long": {
+                "entry": {"left": {"price": "close"}, "op": ">", "right": 98.0},
+                "exit": {"left": {"price": "close"}, "op": ">", "right": 120.0},
+                "stops": {"stopLoss": {"type": "percent", "pct": 2.0}},
+            },
+            "short": {
+                "entry": {"left": {"price": "close"}, "op": "<", "right": 95.0},
+                "exit": {"left": {"price": "close"}, "op": ">", "right": 98.0},
+                "stops": {"stopLoss": {"type": "percent", "pct": 5.0}},
+            },
+        }
+    )
+    bars = _bars([(100, 101, 90, 94), (100, 103, 99, 99), (100, 101, 97, 100)])
+    digest = strategy.strategy_hash()
+
+    # when
+    events = label_events(
+        strategy, bars, instrument_id="synthetic", profile=CostProfile(costs=_free_costs())
+    )
+
+    # then the 3% excursion misses the short stop but hits the long stop
+    assert [(e.event_id, e.exit_reason, e.exit_price) for e in events] == [
+        (f"synthetic:short:0:{digest[:8]}", "exitRule", 100.0),
+        (f"synthetic:long:1:{digest[:8]}", "stopLoss", 98.0),
+    ]
+    assert all(e.strategy_hash == digest for e in events)
 
 
 def test_exit_fee_is_charged_on_the_executed_notional() -> None:

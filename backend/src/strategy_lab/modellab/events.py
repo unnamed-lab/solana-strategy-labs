@@ -34,9 +34,10 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from functools import partial
+from typing import Literal, Protocol, cast
 
 from strategy_lab.engine.costs import CostModel, OrderRejected
 from strategy_lab.ingest.models import Candle
@@ -46,8 +47,9 @@ from strategy_lab.strategy.schema import (
     AtrStop,
     PercentStop,
     RMultipleTarget,
+    Stops,
     Strategy,
-    StrategyV2,
+    parse_strategy,
 )
 from strategy_lab.timeframes import Timeframe
 
@@ -168,15 +170,41 @@ def _distance(
     return None if value is None else stop.mult * value
 
 
+class _StrategyDocument(Protocol):
+    def strategy_hash(self) -> str: ...
+
+
+class _DirectionalCompiler(Protocol):
+    def active_sides(self) -> tuple[str, ...]: ...
+    def stops_for(self, side: str) -> Stops: ...
+    def exit_at(self, index: int, *, side: str) -> bool | None: ...
+
+
+def _side_rules(
+    strategy: _StrategyDocument, compiled: CompiledStrategy
+) -> Iterator[tuple[str, Stops, Callable[[int], bool | None]]]:
+    # V1 shares stops and the exit condition between both entries. Its compiler
+    # predates the side-aware interface, so bind the rules once before simulation.
+    if isinstance(strategy, Strategy):
+        yield "long", strategy.stops, compiled.exit_at
+        if strategy.short_entry is not None:
+            yield "short", strategy.stops, compiled.exit_at
+        return
+
+    directional = cast(_DirectionalCompiler, compiled)
+    for side in directional.active_sides():
+        yield side, directional.stops_for(side), partial(directional.exit_at, side=side)
+
+
 def _levels(
     compiled: CompiledStrategy,
     *,
+    stops: Stops,
     side: str,
     fill: float,
     signal_index: int,
 ) -> tuple[float | None, float | None, float | None, Series | None, Series | None]:
     """(stop, target, trailing distance source series...) computed at entry."""
-    stops = compiled.stops_for(side)
     long_side = side == "long"
     stop_dist = _distance(
         stops.stop_loss if isinstance(stops.stop_loss, (AtrStop, PercentStop)) else None,
@@ -214,7 +242,7 @@ def _apply_pessimism(price: float, *, is_buy: bool, bps: float) -> float:
 
 
 def label_events(
-    strategy: Strategy | StrategyV2,
+    strategy: _StrategyDocument,
     candles: Sequence[Candle],
     *,
     instrument_id: str,
@@ -235,14 +263,13 @@ def label_events(
     if terminal_haircut is not None and not 0.0 <= terminal_haircut <= 1.0:
         raise ValueError("terminal_haircut must be between 0 and 1 inclusive")
     costs = profile.costs
-    compiled = compile_strategy(strategy, candles)
+    compiled = compile_strategy(parse_strategy(strategy), candles)
     bars = compiled.bars
     profile_hash = profile.profile_hash()
-    strategy_hash = strategy.strategy_hash()
+    strategy_hash = compiled.strategy.strategy_hash()
     events: list[Event] = []
 
-    for side in compiled.active_sides():
-        stops = compiled.stops_for(side)
+    for side, stops, exit_at in _side_rules(compiled.strategy, compiled):
         long_side = side == "long"
         for index in range(len(bars) - 1):
             fired = compiled.entry_at(index) if long_side else compiled.short_entry_at(index)
@@ -290,7 +317,7 @@ def label_events(
                 continue
             quantity = notional_usd / fill
             stop_price, target_price, _, trailing_atr, _ = _levels(
-                compiled, side=side, fill=fill, signal_index=index
+                compiled, stops=stops, side=side, fill=fill, signal_index=index
             )
             trailing_stop: float | None = None
             peak_high = fill
@@ -397,7 +424,7 @@ def label_events(
                 else:
                     peak_low = min(peak_low, bar.l)
                 held = j - entry_index + 1
-                exit_now = compiled.exit_at(j, side=side) is True
+                exit_now = exit_at(j) is True
                 hold_done = stops.max_hold_bars is not None and held >= stops.max_hold_bars
                 if exit_now or hold_done:
                     scheduled = "exitRule" if exit_now else "maxHold"

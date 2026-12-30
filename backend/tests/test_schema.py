@@ -99,6 +99,7 @@ def test_the_full_example_from_the_groundwork_document_parses() -> None:
     strategy = parse_strategy(payload)
 
     # then
+    assert isinstance(strategy, Strategy)
     assert strategy.stops.max_hold_bars == 96
     assert strategy.sizing.type == "riskPct"
 
@@ -323,6 +324,7 @@ def test_a_percent_stop_needs_no_timeframe() -> None:
     strategy = parse_strategy(payload)
 
     # then
+    assert isinstance(strategy, Strategy)
     assert strategy.stops.stop_loss is not None
 
 
@@ -376,7 +378,7 @@ def test_an_invalid_version_is_rejected() -> None:
 def test_the_wrong_schema_tag_is_rejected() -> None:
     # given
     payload = base_strategy()
-    payload["schema"] = "strategy/v2"
+    payload["schema"] = "strategy/v999"
 
     # when / then
     assert paths(payload) == ["schema"]
@@ -390,6 +392,7 @@ def test_not_is_accepted_as_an_alias() -> None:
     strategy = parse_strategy(with_entry(entry))
 
     # then
+    assert isinstance(strategy, Strategy)
     assert isinstance(strategy.entry, Condition)
     assert strategy.entry.not_ is not None
 
@@ -481,6 +484,7 @@ def test_a_percent_target_needs_no_stop_because_it_is_self_defined() -> None:
     parsed = parse_strategy(payload)
 
     # then
+    assert isinstance(parsed, Strategy)
     assert parsed.stops.take_profit is not None
 
 
