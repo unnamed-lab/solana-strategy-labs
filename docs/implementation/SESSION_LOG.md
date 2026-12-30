@@ -1,5 +1,10 @@
 # Strategy Lab session log
 
+## 2026-12-30 · Model Lab external reference note
+
+- Preserved the owner-supplied five-project survey in `ML_EXTERNAL_PLATFORM_SURVEY.md` and indexed it from `PROJECT_STATE.md`. Distinguishes candidate architectural and teaching patterns from verified upstream facts and from approved work. No code, dependency, provider call, data acquisition, model training or roadmap status changed. Working tree already held concurrent changes and was left intact.
+- `git diff --check` passed. `pnpm check` stopped at Ruff format on four existing concurrent edits: `api/build.py`, `engine/loop.py`, `modellab/fetch.py` and `strategy/compile.py`. No backend tests or web checks ran from that command. Those files were not changed for this note. Next: use this survey when scoping a separately approved architecture task; verify upstream terms and preserve the current rights and trial gates.
+
 ## 2026-12-30 · ARCHIVE-001 · hackathon rights reassessment and offline archive path
 
 - Revisited the preflight at `db9cb96`, section 11.3 of the published API Terms and the Trading track listing. Public access lasts through 31 December and explicitly references the API terms. It does not establish the reported private clearance for retention after expiry or internal ML training; no email or signed-off agreement text was accessible. These two activities remain scope questions, not a requirement to buy Enterprise. Prior owner training permission is recorded in DECISIONS but does not state the signed-off agreement text or post-expiry retention.
