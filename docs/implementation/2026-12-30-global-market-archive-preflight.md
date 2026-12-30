@@ -1,5 +1,7 @@
 # Global coin archive preflight, 30 December 2026
 
+**Reassessment:** See [decision update](DECISIONS.md#global-coin-archive-rights-reassessment-and-offline-engineering-30-december-2026) and the [task plan](2026-12-30-market-archive-task-plan.md). The standard-licence analysis below is not a finding that a specific hackathon agreement cannot override it. Section 11.3 gives an executed/signed-off specific agreement precedence. The public hackathon listing confirms complimentary access but not the reported private written clearance. Engineering is now continuing offline while that exact scope is checked.
+
 **Outcome: acquisition paused. No provider request or new dataset was downloaded in this session.** The requested durable use after subscription expiry and model training cannot be assumed under the published standard licence. This is a rights and product-purpose blocker, not a quota or engineering blocker. Do not delete or modify the pre-existing local cache without owner instruction and a review of the applicable agreement.
 
 ## Existing offline evidence

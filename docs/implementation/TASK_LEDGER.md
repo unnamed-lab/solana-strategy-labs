@@ -1,5 +1,14 @@
 # Strategy Lab task ledger
 
+**ARCHIVE-001 update, 30 December:** Offline ranked top-50 selection (including BTC/ETH/SOL/XRP), 1h/1d breadth-first chunk planning, completion checkpoints, bounded fetch interface and synthetic tests are IMPLEMENTED. Real acquisition remains BLOCKED only on examining the reported specific written clearance for retention after access expires and ML training, then verifying current `/key` quota and approving a bounded budget. The public hackathon listing alone does not specify those rights. See updated decision and task plan; do not conflate this ranked cohort with the earlier volatility-based 50-ticker cohort.
+
+## 30 December 2026 global coin archive request
+
+| ID and task | Priority / status | Dependencies or blockers | Paths and acceptance check | Evidence or remaining work |
+|---|---|---|---|---|
+| ARCHIVE-001 Post-expiry cross-asset data acquisition | P0 BLOCKED | Written rights for offline retention after provider access ends and for model training; confirm whether expiry terminates rights | `2026-12-30-global-market-archive-preflight.md`; freeze a truthful 50-ID universe, current `/key` reading, cache-aware ingestion and offline coverage report only after rights gate | Local read-only audit found 41 daily and eight hourly coin assets; no paid calls or new data, nine IDs unresolved, XRP absent. Preserve existing cached data pending review of applicable terms. |
+
+
 [Current state](PROJECT_STATE.md) · [Evidence by session](SESSION_LOG.md) · [Acceptance gates](ACCEPTANCE_CRITERIA.md)
 
 Last reviewed **2026-12-13** for every row unless dated separately. `engine/`, `api/`, `ingest/` and `paper/` below are under `backend/src/strategy_lab/`; `test_*.py` refers to `backend/tests/` unless qualified. A dash in dependencies/blockers means none known. Evidence refers to the working tree unless a commit is named. See ENG-002 before relying on a clean checkout.

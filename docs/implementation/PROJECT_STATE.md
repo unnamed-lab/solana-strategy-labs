@@ -1,5 +1,9 @@
 # Strategy Lab: current state
 
+**30 December archive reassessment:** Section 11.3 gives specific signed-off CoinGecko terms precedence over general terms. Public hackathon access covers the builder's project until 31 December; the reported private written clearance is not accessible, so its scope for retained data after access ends and ML training cannot yet be matched to the request. Offline work proceeded: a ranked 50-ID catalogue snapshot includes bitcoin, ethereum, solana and ripple; `modellab/coin_archive.py` now plans coin-only 1h/1d ranges with per-chunk checkpoints. Read-only local preflight counted 5,124 pending hourly and 918 daily request windows across 2018-01-01 to 2026-12-30, not made calls. Existing stored rows and other in-flight edits were preserved. See ARCHIVE-001 and DECISIONS.
+
+**30 December global-market archive addendum:** Requested acquisition for a durable post-expiry 50-coin ML archive is paused on documented CoinGecko retention and training rights, not on engineering throughput. Existing SQLite stores 16,400 daily coin OHLC rows across 41 IDs and 140,274 hourly rows across eight IDs; no new paid calls were made. The existing 50-ticker research list is not a market-cap top 50, excludes XRP and has nine unresolved identities. See [preflight](2026-12-30-global-market-archive-preflight.md) and the scoped task plan. Preserve the pre-existing dirty working tree.
+
 **Last verified update:** 2026-12-30 · [Ledger](TASK_LEDGER.md) · [Session log](SESSION_LOG.md) · [Performance audit](PERFORMANCE_AUDIT_2026-12-16.md) · [Model Lab audit](MODEL_LAB_AUDIT.md)
 
 ## Status and branch
